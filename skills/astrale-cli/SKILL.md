@@ -46,7 +46,15 @@ rules that hold across commands, and the traps.
   never reach the Admin kernel: Admin operations take `--admin [<bookmark>]` or `--admin-url`, and
   refuse `-i`.
 - **Identity.** `--as <identity>` picks a local identity; `--creds <token>` presents a token;
-  `--anonymous` sends none. They exclude each other.
+  `--anonymous` sends none. They exclude each other. Without them the command takes the instance
+  bookmark's identity, else the CLI default, which any `astrale use` changes for every terminal and
+  agent at once. As an agent, pass `-i <instance> --as <identity>` on every command that reaches an
+  instance as soon as `astrale identity list` shows more than one signed-in account, and never run
+  `astrale use` to switch for one command.
+- **Who called.** A command that left its instance or account implicit writes
+  `→ <instance> · as <identity> (<where it came from>)` on stderr before its first call (a terminal
+  always shows it); `⚠ ... no --as` means a default was used while several accounts are signed in:
+  check it is the account you meant, then name it with `--as`.
 - **Machine output.** `--json` prints one JSON document (NDJSON for `logs --follow`); `--raw`
   unwraps a scalar or writes raw bytes. For automation: `--ci --no-prompt`, explicit `-i`, `--as`
   and `--timeout`, not ambient state.

@@ -114,7 +114,7 @@ Then pick the instance:
   Instances where they are only an invited member are not candidates.
 - `astrale instance list` shows the instances you can use. If the instance is not there, you are most likely signed in with another account: check it as above. If the account is right, stop and tell the person; never create one.
 - `astrale whoami` confirms who you are signed in as (it reads the local identity and takes no `-i`).
-- Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance.
+- Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance, and `--as <identity>` too once more than one account is signed in. The `→ <instance> · as <identity>` line a command writes on stderr says which account it used: if it is not the person's, stop and fix the account before going on.
 
 ## 3. Clone the repository
 
