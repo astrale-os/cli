@@ -20,7 +20,8 @@ astrale domain install <url> -i acme-dev    # pin that release on the instance
 
 - A deploy makes one immutable deployment of one release (build + the Environment's frozen
   configuration) at `https://<line>-<content>.<routing domain>`, with its own generated signing key.
-  `line` = f(origin, Environment); `content` = f(build, configuration). The same release reuses its
+  `line` = f(origin, Environment), or a Service name its host assigned; `content` = f(build,
+  configuration). The same release reuses its
   deployment; other code, another variable or another set of secret names gives another URL.
   Earlier deployments keep serving.
 - A deployment without a version is a preview, installable by URL only. Hosts keep every deployment
@@ -95,9 +96,13 @@ CI, never both: one development Instance per developer (each passes their own `-
 name no Instance), and CI integration (staging installing every Domain together) on its own.
 
 Every Environment deploys as the authenticated `astrale` CLI identity (`--as`). A line's first
-deploy creates its Service, owned by that identity; an identity that neither is nor acts as the
-owner (`extends_with`) is refused `service-owned-elsewhere`. Share a line by giving its Service to a
-Group with the Service's `transfer` Method (`{ "owner" }`). `astrale()` refuses `organization`.
+deploy creates its Service. On Admin's Services an Organization owns every Service and pays for
+it: the one the Environment names (`astrale({ organization: '<id>' })`, which the deploying identity
+must belong to), or that identity's only Organization; an identity of several Organizations without
+`organization` is refused, with their ids. A Service still owned by a person or a Group moves to
+that Organization at its next deploy. An identity that neither owns nor acts as the owner
+(`extends_with`) is refused `service-owned-elsewhere`; the Service's `transfer` Method
+(`{ "owner" }`) gives it to another owner.
 
 ## Branch by branch
 

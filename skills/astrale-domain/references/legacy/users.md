@@ -1,4 +1,4 @@
-# Users and groups — subclass model (deprecated)
+# Users and groups: subclass model (deprecated)
 
 > **Deprecated (L-CLI-1).** This page describes the model before Shell Roles: Domains extend
 > `Shell.User` and `Shell.Group`, Shell maintains `member_of_group` beside `extends_with`, and a

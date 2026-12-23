@@ -391,8 +391,8 @@ A durable callable can start on its own: `trigger: onSchedule(...)` (`@astrale-o
 beside `execution`, 1 to 8 per callable. Every instance that installs the Domain starts one
 Execution per matching instant, acting as the Domain (executor and caller: its installation
 Identity), with no Worker, account or key to keep. A callable that declares
-`schedulable: { minInterval }` also accepts Schedules created at runtime through the Kernel Method
-`Function.schedule` (Runtime Schedules below).
+`schedulable: { minInterval }` also accepts Schedules created at runtime through the Kernel's
+static Method `Schedule.create` (Runtime Schedules below).
 
 ```ts
 import { func, method, onSchedule } from '@astrale-os/sdk/schema'
@@ -511,8 +511,10 @@ await engine.advance(60 * 60_000) // fires each due tick; `kept.executions`, `ke
 ### Runtime Schedules
 
 A Function consents to Schedules created at runtime with `schedulable: { minInterval }` (seconds,
-at least 300; a Host may require more). Whoever its Policy admits then calls `Function.schedule`
-with `{ requestId, cron, timezone?, name?, input?, overlap?, maxDelay? }` and receives `{ id }`.
+at least 300; a Host may require more). Whoever its Policy admits, holding the Kernel Role
+`schedule.creator` (in `writer`), then calls the static Method `Schedule.create` with
+`{ requestId, function, cron, timezone?, name?, input?, overlap?, maxDelay? }`, `function` the
+Function's Node ID, and receives `{ id }`.
 Each tick is the creator's call through the app it used, admitted again every time; three refusals
 in a row pause it, and `resume` keeps the count. `Schedule.update` and `Schedule.delete` act on a
 runtime Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused creation answers
@@ -521,16 +523,15 @@ runtime Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused cr
 app acting for a user cannot read that user's Schedules: keep each Schedule's id on your own node.
 
 ```sh
-astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.method.schedule' \
-  --data '{"requestId":"<new-uuid-v4>","cron":"0 8 * * 1","timezone":"Europe/Paris","input":{"alert":"@<alert>"}}'
+astrale call /:kernel.astrale.ai:class.Schedule:create \
+  --data '{"requestId":"<new-uuid-v4>","function":"<function node id>","cron":"0 8 * * 1","timezone":"Europe/Paris","input":{"alert":"@<alert>"}}'
 ```
 
-A Function created at runtime is scheduled with the static Method `Schedule.create`: the same input
-plus `function`, its Node ID. The Domain that calls it needs only the Role `schedule.creator`, as
-for `Function.schedule`. Name no scope on the Method: the Role already admits the call, and a Domain
-that names the scope installs only under Root and never on a Kernel without the Method. On such a
-Kernel, a Domain with the Role alone installs as one that calls `Function.schedule` does, but the
-call fails and creates nothing.
+`Schedule.create` schedules a declared Function and one created at runtime alike. The instance
+Method `Function.schedule` (the same input without `function`) is deprecated: it reaches only a
+declared Function. A Domain that creates Schedules needs only the Role `schedule.creator`. Name no
+scope on the Method: the Role already admits the call, and a Domain that names the scope installs
+only under Root and never on a Kernel without the Method.
 
 Spacing is measured between scheduled instants, so ticks exactly `minInterval` apart all start. If
 the last start's Execution was deleted, a `cron` or `timezone` update, or a `resume`, less than

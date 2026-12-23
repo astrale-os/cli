@@ -19,8 +19,8 @@ composition and Roles; your Domain owns its business record, its Roles and its b
   accounts, groups, Roles and Domains, and grants every Shell Role). There is no guest profile:
   whoever only opens the Views it is given holds Kernel `reader` and a `view_access` to each.
 - **Atomic Shell Roles** a release may ask for: `user.reader`, `user.writer`, `group.reader`,
-  `group.writer`, `directory.provisioner`, `user-profile.reader`, `group-profile.reader` and
-  `os.viewer`. `user-profile.self-writer` lets a person change their own name and picture; an
+  `group.writer`, `directory.provisioner`, `service-account.admin`, `user-profile.reader`,
+  `group-profile.reader` and `os.viewer`. `user-profile.self-writer` lets a person change their own name and picture; an
   administrator grants it to `workspace.member` or leaves it off.
 - **Directory.** An external directory (Entra ID through WorkOS) may provide accounts and groups.
   It writes no Role and no business record, and your Domain code is the same with or without it.
@@ -38,7 +38,7 @@ composition and Roles; your Domain owns its business record, its Roles and its b
   `docs/requirements.md`).
 - Check the installed Shell callables with `astrale introspect` before calling them.
 - The Shell's Schema is the npm package `@astrale-domains/shell`, from its `latest` tag:
-  `pnpm add -w @astrale-domains/shell@latest` (0.5.x). Declare it in `dependencies: { shell: ShellSchema }` and reference
+  `pnpm add -w @astrale-domains/shell@latest`. Declare it in `dependencies: { shell: ShellSchema }` and reference
   `S.classes.User` from an Edge end.
 
 ## Wire a Domain
@@ -229,7 +229,7 @@ export const domain = defineDomain({
 - Your Team may hold a dependency's Role (`{ role: agencies.core.nodes.reader, members: [own.it] }`),
   and a dependent Domain may name your Team member of its own Roles
   (`{ role: own.reader, members: [employees.core.nodes.it] }`). A holder is the Domain, one of its
-  own Core Identities, or a Core Identity of a Domain in its dependency closure — the last only
+  own Core Identities, or a Core Identity of a Domain in its dependency closure, the last only
   toward your own Roles (`A Core Identity of a dependency holds only the Domain's own Roles.`), so no
   two Domains ever declare the same membership; anything else refuses the release.
 - Release bindings are projected again at each install: a membership removed by hand comes back.
@@ -245,7 +245,12 @@ export const activate = defineWorkflow<typeof schema>()(
   'Employee.activate',
   async ({ domain, self, step }) => {
     const { User, Invitation } = domain.dependencies.shell.classes
-    const employee = await step.query('read-employee', employeeContact, { employee: self })
+    const employee = await step.query(
+      'read-employee',
+      employeeContact,
+      { employee: self },
+      { as: 'executor' },
+    )
     // Idempotent on the email: returns the existing account, invited or directory-provided.
     const { user } = await step.call(
       'create-account',
@@ -253,8 +258,9 @@ export const activate = defineWorkflow<typeof schema>()(
       { email: employee.email, name: employee.name },
       { as: 'executor' },
     )
-    await step.mutate('link-account', linkAccount, { employee: self, account: user })
-    await step.mutate('join-workers', joinWorkersTeam, { account: user }) // extends_with → Team workers
+    await step.mutate('link-account', linkAccount, { employee: self, account: user }, { as: 'executor' })
+    // extends_with → Team workers
+    await step.mutate('join-workers', joinWorkersTeam, { account: user }, { as: 'executor' })
     await step.call('invite', Invitation.static.methods.send, { user }, { as: 'executor' })
     return { user }
   },
@@ -334,7 +340,8 @@ and write memberships from bootstrap functions. Their guide, deprecated:
 An instance moves in two independent steps:
 
 1. **The instance's Shell.** An operator installs a Shell with Roles and runs its two account
-   migrations: [legacy/shell-roles-upgrade.md](legacy/shell-roles-upgrade.md). Domains built against
+   migrations, which Shell 0.6.0 and later no longer carry:
+   [legacy/shell-roles-upgrade.md](legacy/shell-roles-upgrade.md). Domains built against
    the subclass model stay installed, unrebuilt; the few behaviours that change for them are listed
    there.
 2. **Each Domain.** Its authors move it to the model above, in a release of their own.

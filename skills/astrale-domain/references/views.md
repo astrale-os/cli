@@ -40,8 +40,8 @@ export const frontend = defineFrontend({
   Node `name`, an `entrypoint` Edge). The Shell lists Domains with an entrypoint only.
   `defineFrontend` takes no `entrypoint`.
 - A View Node carries its placement (URL, handshake). Reading a View Node or an `entrypoint` Edge
-  needs the Kernel Role `view.reader` (in `reader`): the Shell opens and lists only the Views its
-  caller reads.
+  needs the Kernel Role `view.reader` (in `view.manager`, which no Shell profile holds), or a
+  `view_access` Edge to that View: the Shell opens and lists only the Views its caller reads.
 - `handshake: 'shell'`: host-provided session and client. `none`: standalone public documents. A
   View has no callable auth mode; its reads and calls keep their own authorization.
 - `frontend/`: browser entry, router, styles. `views/`: SDK hooks, screen orchestration. `ui/`:
@@ -68,7 +68,7 @@ export const frontend = defineFrontend({
   request the Kernel refuses; fix the deployment coherence, not the binding.
 - `useMutation(callable)` calls one declared Function or Method (Action or Workflow); `run(...)`
   resolves to an Outcome: `{ kind: 'done', value }`, or `{ kind: 'rejected', rejection }` for a
-  declared error (`rejection.code`, `.message`, `.details`). Any other failure throws and sets
+  declared error (`rejection.code`, `.family`, `.message`, `.details`). Any other failure throws and sets
   `error`. After a `done` call every Query re-reads. `useAction` is deprecated.
 - Instance Method: `classes.<Class>.methods.<name>`, `run(receiver, input)`; the receiver is
   `{ id }` or a row a Query returned. Static Method: `classes.<Class>.static.methods.<name>`, and a

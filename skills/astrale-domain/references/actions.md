@@ -36,7 +36,7 @@ contract state what it discloses:
 //   input: z.object({ today: date() })
 // and Issue declares `dueOn: property(schema.values.date)`
 
-// queries/project/project-health.ts — counts, never rows
+// queries/project/project-health.ts: counts, never rows
 type Health = { readonly project: NodeId; readonly today: string } // today: a date, YYYY-MM-DD
 
 export const projectHealth = defineQuery<typeof schema>()('issues.project.health', {
@@ -53,7 +53,7 @@ export const projectHealth = defineQuery<typeof schema>()('issues.project.health
   output: ({ open, overdue }) => ({ open: open.count, overdue: overdue.count, more: open.more }),
 })
 
-// functions/project/read-project-health.ts — discloses counts over issues the caller may not read
+// functions/project/read-project-health.ts: discloses counts over issues the caller may not read
 export const readProjectHealth = defineAction<typeof schema>()('Project.health', async ({ self, input, query }) =>
   query(projectHealth, { project: self, today: input.today }, { as: 'executor' }),
 )
