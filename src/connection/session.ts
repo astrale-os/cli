@@ -126,7 +126,7 @@ export async function withAdminClientSession<Value>(
   const target = await resolveAdminConnectionTarget(options, config)
   const caller = await callerChoice(options, target)
   options = await bindCredentialIdentity(options, target)
-  await announceCaller(options, target, caller)
+  await announceCaller(options, target, caller, undefined, { admin: true })
   return runResolvedClientSession(
     target,
     timeoutMs,

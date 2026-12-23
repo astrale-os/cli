@@ -85,3 +85,16 @@ test('one signed-in account is no ambiguity: the default is only stated', async 
     write.mockRestore()
   }
 })
+
+test('a machine naming its account hears nothing about the Admin a command reaches by itself', async () => {
+  const write = spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const admin = { slug: 'admin', url: 'https://admin.astrale.ai' }
+    await announceCaller({ json: true }, admin, { identity: 'bot', source: 'as' }, async () => 2, {
+      admin: true,
+    })
+    expect(write).not.toHaveBeenCalled()
+  } finally {
+    write.mockRestore()
+  }
+})
