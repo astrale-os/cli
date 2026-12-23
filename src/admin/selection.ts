@@ -5,7 +5,6 @@ import { Path } from '@astrale-os/sdk/graph/path'
 import { PropertyKey, K } from '@astrale-os/sdk/schema'
 
 import { AstraleError } from '../errors'
-import { mapBounded } from '../lib/concurrency'
 import { AdminContract } from './contract'
 import { readAllNodes, type AdminGraphQueryApi } from './graph'
 
@@ -27,9 +26,8 @@ export async function resolveAdminFleet(context: {
     },
     { label: 'Fleet directory', maximum: 10_000, maximumPages: 40 },
   )
-  const auth = context.session.auth
   const slugKey = PropertyKey.of(AdminContract.classes.Fleet, 'slug')
-  const fleets = await mapBounded(nodes, 8, async (node) => {
+  const fleets = nodes.map((node) => {
     const slug = node.props[slugKey]
     const name = node.props[K.classes.Named.properties.name.key]
     if (typeof slug !== 'string' || typeof name !== 'string') {
@@ -39,17 +37,13 @@ export async function resolveAdminFleet(context: {
         'Choose a Fleet explicitly with --fleet @<id>.',
       )
     }
-    return {
-      id: node.id,
-      slug,
-      name,
-      usable: await auth.can({
-        policy: AdminContract.policies.useFleet,
-        object: node.id,
-      }),
-    }
+    return { id: node.id, name }
   })
-  const candidates = fleets.filter((fleet) => fleet.usable)
+  // The Client splits the checks by the most one call takes, and answers them in order.
+  const usable = await context.session.auth.can(
+    fleets.map(({ id }) => ({ policy: AdminContract.policies.useFleet, object: id })),
+  )
+  const candidates = fleets.filter((_, index) => usable[index])
   const selected = candidates.length === 1 ? candidates[0] : undefined
   if (selected !== undefined) return Path.id(selected.id)
   throw new AstraleError(

@@ -53,9 +53,6 @@ export function profileRole(profile: InvitationProfile) {
 const MAXIMUM_NAME_LENGTH = 100
 /** The Kernel's refusal of a call its Policies deny. */
 const ACCESS_DENIED = 2004
-/** Bounds the read of the account's Roles: an account holds a handful. */
-const MAXIMUM_ROLE_PAGES = 10
-const ROLE_PAGE_SIZE = 100
 /** The Kernel refuses an input outside its Function's contract with this reason. */
 const FUNCTION_INPUT_INVALID = 'FUNCTION_INPUT_INVALID'
 /** The Kernel serves no such callable (3002): the Shell predates the method. */
@@ -218,12 +215,19 @@ async function grantProfile(
   user: string,
   role: ProfileRole,
 ): Promise<boolean> {
-  const roles = await caller.graph.neighbors(Path.parse(user), K.classes.extends_with.ref, {
-    direction: 'outgoing',
-    page: { size: ROLE_PAGE_SIZE },
+  const held = await caller.graph.query({
+    query: 'astrale.query/7',
+    exists: {
+      nodes: [{ path: Path.parse(user).raw }],
+      where: {
+        op: 'exists',
+        via: [K.classes.extends_with.key],
+        direction: 'outgoing',
+        node: { op: 'id', ids: [role.id] },
+      },
+    },
   })
-  const held = await roles.collect({ maximumPages: MAXIMUM_ROLE_PAGES })
-  if (held.nodes.some((node) => node.id === role.id)) return false
+  if (held.exists) return false
   await caller.graph.mutate({
     operations: [
       {
