@@ -23,6 +23,8 @@ export type ProvisionOpts = KernelCommandOpts &
   AdminTargetCommandOpts & {
     /** Exact durable create operation to replay after an uncertain outcome. */
     operation?: string
+    /** Node path of the Organization the Instance is for; Admin's default when absent. */
+    organization?: string
   }
 
 /** The created instance plus the local-bookmark side effects of provisioning. */
@@ -115,7 +117,12 @@ export async function provisionInstance(
               createOpts = { ...createOpts, fleet }
             })
           } catch (error) {
-            const refused = refusedCreate(error, { slug, operationId, fleet: createOpts.fleet })
+            const refused = refusedCreate(error, {
+              slug,
+              operationId,
+              fleet: createOpts.fleet,
+              organization: createOpts.organization,
+            })
             if (refused !== undefined) throw refused
             if (!retryableCreate(error) || deps.now() >= deadline) {
               if (pending !== undefined) return pending
@@ -150,7 +157,7 @@ export async function provisionInstance(
   if (created.state !== 'ready') {
     console.error(
       chalk.yellow(
-        `Instance "${slug}" is retained. Rerun your original instance create command with --operation ${operationId}${createOpts.fleet === undefined ? '' : ` --fleet '${createOpts.fleet}'`} and the same Admin target options and creator identity.`,
+        `Instance "${slug}" is retained. Rerun your original instance create command with --operation ${operationId}${createOpts.fleet === undefined ? '' : ` --fleet '${createOpts.fleet}'`}${createOpts.organization === undefined ? '' : ` --organization '${createOpts.organization}'`} and the same Admin target options and creator identity.`,
       ),
     )
     return { created, slug }
@@ -269,12 +276,23 @@ function instanceCreateOptions(opts: ProvisionOpts): ProvisionOpts {
  */
 function refusedCreate(
   error: unknown,
-  attempt: Readonly<{ slug: string; operationId: string; fleet: string | undefined }>,
+  attempt: Readonly<{
+    slug: string
+    operationId: string
+    fleet: string | undefined
+    organization: string | undefined
+  }>,
 ): AstraleError | undefined {
   if (!(error instanceof ResponseError)) return undefined
   const code = reasonCode(error.reason)
   const fleetFlag = attempt.fleet === undefined ? '' : ` --fleet '${attempt.fleet}'`
-  const rerun = `rerun \`astrale instance create ${attempt.slug}${fleetFlag}\` without --operation`
+  const command = `astrale instance create ${attempt.slug}${fleetFlag}`
+  const organizationFlag =
+    attempt.organization === undefined ? '' : ` --organization '${attempt.organization}'`
+  const rerun = `rerun \`${command}${organizationFlag}\` without --operation`
+  if (code === 'INSTANCE_ORGANIZATION_REQUIRED') {
+    return organizationRequired(reasonDetail(error.reason, 'reason'), command)
+  }
   if (code === 'INSTANCE_CAPACITY_UNAVAILABLE') {
     const fleet = reasonDetail(error.reason, 'fleet') ?? attempt.fleet
     const provisionHost =
@@ -295,6 +313,33 @@ function refusedCreate(
     )
   }
   return undefined
+}
+
+/** Every Instance belongs to one Organization, which its creator administers. */
+function organizationRequired(reason: string | undefined, command: string): AstraleError {
+  const choose = `rerun \`${command} --organization '@<organization-id>'\``
+  const where =
+    'the id follows /organizations/ in the address of its page on https://app.astrale.ai'
+  const code = 'INSTANCE_ORGANIZATION_REQUIRED'
+  if (reason === 'subscription-ended') {
+    return new AstraleError(
+      code,
+      'The subscription of this Organization has ended, so it cannot create an Instance.',
+      'Subscribe again on https://app.astrale.ai, or choose another Organization with --organization.',
+    )
+  }
+  if (reason === 'not-administered') {
+    return new AstraleError(
+      code,
+      'You do not administer this Organization, so you cannot create an Instance for it.',
+      `Ask one of its administrators, or choose another: ${choose}; ${where}.`,
+    )
+  }
+  return new AstraleError(
+    code,
+    'Name the Organization this Instance is for: you administer none, or more than one.',
+    `To choose one, ${choose}; ${where}. To create your first one, open https://app.astrale.ai.`,
+  )
 }
 
 function reasonDetail(reason: unknown, name: string): string | undefined {

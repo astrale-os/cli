@@ -84,6 +84,7 @@ describe('Admin Instance adapter', () => {
     ])
     await api.create('demo')
     await api.create('demo', 'cli.instance.create.retained')
+    await api.create('demo', 'cli.instance.create.placed', '@customer')
     expect(fixture.can).not.toHaveBeenCalled()
     expect(fixture.calls).toEqual([
       { target: LIST, value: { includeRetired: true } },
@@ -94,6 +95,14 @@ describe('Admin Instance adapter', () => {
       {
         target: `${FLEET}.createInstance`,
         value: { operationId: 'cli.instance.create.retained', slug: 'demo' },
+      },
+      {
+        target: `${FLEET}.createInstance`,
+        value: {
+          operationId: 'cli.instance.create.placed',
+          slug: 'demo',
+          organization: '@customer',
+        },
       },
     ])
     expect(fixture.query).not.toHaveBeenCalled()
