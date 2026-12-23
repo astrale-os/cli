@@ -290,6 +290,23 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
 - An ID alone does not prove existence, visibility or Class, and absence from a caller-visible read
   is not global nonexistence.
 
+## Fast reads
+
+The linter owns the rest: the Class beside an id, constant bounds, one read per item, serial
+`useQuery`, polling.
+
+| Slow | Fast |
+| --- | --- |
+| `d.kernel.Node.where((n) => n.id.in(ids))` when the Class is known | `d.Task.where((t) => t.id.in(ids))`; several possible: their abstract Class |
+| Read the Issue, then its assignee in a second step | one request: `d.Issue.with((i) => ({ assignee: i.assignee.find() })).find(id)` |
+| `await query(a, …)` then `await query(b, …)`, `b` not using `a` | `Promise.all`, or two facets of one Query |
+| Ten `count()` reads around one Node | Ten `count()` relations of that Node in one `with` |
+| Rows read for their ids | `.ref()`: no value leaves the Kernel |
+| `useAction(save)`, which re-reads the whole View | `useAction(save, { refresh: { queries: [queryRefresh(taskList, input)] } })` |
+| A tab, card or dialog that reads before it is shown | `useQuery(q, shown ? input : skip)` |
+
+Never merge or drop a last authorization or "still current" check to save a read.
+
 ## What v7 does not express
 
 Bridge inside the Query, with a step or in `output`; the bridge counts toward its bounds.
