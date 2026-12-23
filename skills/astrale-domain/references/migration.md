@@ -144,8 +144,10 @@ entering; warn the Instance's users.
 - During the session Root writes raw graph Mutations in the union of the source and target
   vocabularies, with the state rules (required Properties, cardinality, accepted endpoints) of
   neither; `apply` validates against the target and activates in one step. No intermediate
-  revision. Application Actions stay closed, even to Root. The Kernel serves no Query v7 in a
-  session: read with Query V6.
+  revision. Application Actions stay closed, even to Root. Read with
+  `astrale query --uncertified --as "$INSTANCE-root"`: no validation covers the data then, so the
+  Kernel refuses a Query without it and marks the answer `"certification": "uncertified"`. A Host
+  before 1.0.0-beta.78 serves no v7 there: only then, read with a Query V6 document.
 
 1. Retain source revisions, exact target releases, representative node ids/Properties and Edge
    endpoints. Plan the repair toward both target and source before entering.
@@ -179,7 +181,8 @@ astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --as "$INSTANCE-root
 
 The online refusal's report, or `detail.report.summary` after a refused `apply`, lists each failing
 rule: Class, Property, count, ≤ 20 offenders (`truncated` past them). Beyond them, read the Class as
-Root (`astrale query --ast`, a list of the Class) and select offenders yourself. A repair is an ordinary Mutation
+Root (`astrale query --ast`, a list of the Class; `--uncertified` in a session) and select offenders
+yourself. A repair is an ordinary Mutation
 (`astrale mutate --as "$INSTANCE-root"`; `--dry` checks its form, not the data) keyed by full
 Property keys; `node.delete` and `edge.delete` (`edge: { source, target, class }`) remove facts:
 

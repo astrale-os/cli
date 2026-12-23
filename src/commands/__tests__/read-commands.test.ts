@@ -93,6 +93,28 @@ describe('query command', () => {
     expect(io.stderr).not.toContain('deprecated')
   })
 
+  test('accepts an uncertified answer on request alone, and says it is not certified', async () => {
+    const { queryCommand } = await import('../query')
+    const ast = JSON.stringify({ query: 'astrale.query/7', exists: { nodes: ['p:class.P'] } })
+    queryResult = { exists: true, certification: 'uncertified', schema: 'sha256:test' }
+
+    await queryCommand({ json: true, ast, uncertified: true })
+    expect(queryMock.mock.calls[0]?.[1]).toEqual({ paging: {}, uncertified: 'accept' })
+    expect(JSON.parse(io.stdout)).toEqual(queryResult)
+    expect(io.stderr).toContain('Warning: this answer is not certified')
+  })
+
+  test('refuses --uncertified for a Query V6 document before connecting', async () => {
+    const { queryCommand } = await import('../query')
+    const selected = Query.from({ nodes: [Path.parse('@a')] })
+    const ast = JSON.stringify(selected.select({ kind: 'graph', binding: selected.node }))
+    await expect(queryCommand({ json: true, ast, uncertified: true })).rejects.toEqual(
+      new ExitError(1),
+    )
+    expect(runKernelCommandMock).not.toHaveBeenCalled()
+    expect(io.failure()).toMatchObject({ message: expect.stringContaining('--uncertified takes') })
+  })
+
   test('names the grammar when no document is given', async () => {
     const { queryCommand } = await import('../query')
     await expect(queryCommand({ json: true })).rejects.toEqual(new ExitError(1))

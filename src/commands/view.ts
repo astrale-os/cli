@@ -132,7 +132,7 @@ export async function resolveSession(
       const candidate = await resolveInstalledDomainView(context, parsed.path)
       return { domain: String(candidate.target), candidates: [candidate], entrypoint: candidate }
     }
-    return resolveDomainViews(context, parsed.origin)
+    return resolveDomainViews(context, parsed.origin, { entrypoint: !opts.list && !opts.view })
   }
   // The owner resolves as root: running a View as an Identity never requires that Identity, or the
   // CLI identity, to be allowed to discover it.

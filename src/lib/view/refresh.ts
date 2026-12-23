@@ -31,7 +31,9 @@ export async function reresolveView(
   current: ResolvedView,
 ): Promise<ResolvedView> {
   const key = String(current.route.key)
-  const { candidates } = await resolveDomainViews(context, viewKeyOrigin(key))
+  const { candidates } = await resolveDomainViews(context, viewKeyOrigin(key), {
+    entrypoint: false,
+  })
   const selected = candidates.find((candidate) => candidate.route.key === current.route.key)
   if (selected === undefined) {
     throw new AstraleError('VIEW_NOT_FOUND', 'The open View is no longer published by its Domain.')

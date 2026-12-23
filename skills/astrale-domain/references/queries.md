@@ -339,8 +339,8 @@ deprecated V6 forms:
 - They keep their meaning; write nothing new with them.
 - Move a Domain's V6 Queries to v7 when the Domain is next changed; the installed SDK's
   `docs/legacy/query-v6.md` maps every form.
-- Maintenance and repair sessions (`INSTANCE_MAINTENANCE`) serve no v7: a migration that runs there
-  reads with V6 (`migration.md`).
+- A migration in a maintenance session needs no V6: `astrale query --uncertified` reads v7 there,
+  on a Host from 1.0.0-beta.78 (`migration.md`).
 
 | V6 | v7 |
 | --- | --- |

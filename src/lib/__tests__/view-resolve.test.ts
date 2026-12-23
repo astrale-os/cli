@@ -30,7 +30,7 @@ describe('resolveDomainViews', () => {
     const home = declared('home')
     const { ctx, view, viewsFor } = sessionWith([declared('admin'), home], async () => home)
 
-    const views = await resolveDomainViews(ctx, ORIGIN)
+    const views = await resolveDomainViews(ctx, ORIGIN, { entrypoint: true })
 
     expect(view).toHaveBeenCalledWith({ domain: ORIGIN })
     expect(viewsFor).not.toHaveBeenCalled()
@@ -54,7 +54,7 @@ describe('resolveDomainViews', () => {
       async () => Promise.reject(new NodeUnavailableError(Path.domain(ORIGIN))),
     )
 
-    const { candidates, entrypoint } = await resolveDomainViews(ctx, ORIGIN)
+    const { candidates, entrypoint } = await resolveDomainViews(ctx, ORIGIN, { entrypoint: true })
 
     expect(candidates.map((candidate) => candidate.id)).toEqual([`${ORIGIN}:view.board`])
     expect(entrypoint).toBeUndefined()
@@ -64,14 +64,24 @@ describe('resolveDomainViews', () => {
     const denied = sessionWith([declared('board')], async () =>
       Promise.reject(new ResponseError(2004 as never, 'Access denied', 'call-1' as never)),
     )
-    const answer = await resolveDomainViews(denied.ctx, ORIGIN)
+    const answer = await resolveDomainViews(denied.ctx, ORIGIN, { entrypoint: true })
     expect(answer.entrypoint).toBeUndefined()
     expect(answer.candidates).toHaveLength(1)
 
     const offline = sessionWith([declared('board')], async () =>
       Promise.reject(new Error('Kernel unavailable')),
     )
-    await expect(resolveDomainViews(offline.ctx, ORIGIN)).rejects.toThrow('Kernel unavailable')
+    await expect(resolveDomainViews(offline.ctx, ORIGIN, { entrypoint: true })).rejects.toThrow(
+      'Kernel unavailable',
+    )
+  })
+
+  test('reads the Views alone for a caller that needs no entrypoint', async () => {
+    const { ctx, view } = sessionWith([declared('board')], async () => declared('board'))
+    const answer = await resolveDomainViews(ctx, ORIGIN, { entrypoint: false })
+    expect(answer.candidates).toHaveLength(1)
+    expect(answer.entrypoint).toBeUndefined()
+    expect(view.mock.calls).toEqual([[{ domain: ORIGIN }]])
   })
 })
 
