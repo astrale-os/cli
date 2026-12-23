@@ -169,7 +169,8 @@ Core `member`:
 
 ```sh
 astrale instance invitation status @invitation-id --json
-astrale query @self --edge /:shell.astrale.ai:class.member_of_group -i staging --as operator
+astrale query --ast '{"query":"astrale.query/7","list":{"nodes":[{"path":"@self"}],"with":[{"name":"groups","via":["shell.astrale.ai:class.member_of_group"],"direction":"outgoing","mode":"optional","select":"value"}]}}' \
+  -i staging --as operator
 astrale call /:shell.astrale.ai:class.Group:assignMember \
   member=@user-id group=@administrators-id -i staging --as operator
 ```

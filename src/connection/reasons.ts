@@ -177,6 +177,14 @@ export function functionInputIssues(reason: unknown): readonly FunctionInputIssu
   )
 }
 
+/** Whether the Kernel could not read a query document, rather than refuse what it asks. */
+export function unreadQuery(reason: unknown): boolean {
+  return (
+    reasonWithCode(reason, 'QUERY_INPUT_INVALID') &&
+    (reason.details.phase === 'decode' || reason.details.phase === 'input')
+  )
+}
+
 /** Admit only public Query-input repair variants; unknown details remain machine-only. */
 export function queryInputRepair(reason: unknown): QueryInputRepair | undefined {
   if (!reasonWithCode(reason, 'QUERY_INPUT_INVALID')) return undefined

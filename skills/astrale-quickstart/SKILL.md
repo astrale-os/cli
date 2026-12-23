@@ -83,16 +83,16 @@ The start prompt may name the account to use ("Sign the CLI in as lea@acme.com")
 Look at who is signed in first: `astrale whoami --json` gives the current account as `profile.email` (`NO_IDENTITY`: nobody).
 
 - It is that account (compare without case): go on to the instance, no sign-in needed.
-- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list`:
+- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list` (leave `--email` out when the prompt names no account):
 
 ```sh
-astrale auth login
+astrale auth login --email <email>
 ```
 
 - It is another account: keep it, and add the right one beside it, under the instance's CLI name:
 
 ```sh
-astrale auth login --name <slug> --no-use
+astrale auth login --email <email> --name <slug> --no-use
 ```
 
   The link opens in the person's browser, which may still be signed in as the other account: give them the email to use, and tell them to open the link in a private window.
@@ -101,10 +101,10 @@ astrale auth login --name <slug> --no-use
 Run it in the background (or with a timeout of 10 minutes or more), read the link and the code from its output as soon as they appear, give both to the person, with the email to sign in with when the prompt names it, ask them to sign in, and wait for the command to end.
 Without a terminal, the link and the code go to stderr.
 
-When the prompt names an account, check it after each sign-in, before anything else: `astrale identity list --json` shows each identity's `profile.email`.
-If it is still not the one the prompt names, do not go on with it and do not try other instances: say which account signed in and which one is expected, and sign in again under the same name, in a private window.
-No `profile` on the identity: the email is unknown, so rely on the instance being in `astrale instance list`.
-Once the added identity is the right one, make it the active one with `astrale identity use <slug>`: `git` and the deploy always use the active identity, `--as` does not reach them.
+With `--email`, the CLI refuses any other account (`IDP_ACCOUNT_MISMATCH`) and saves nothing: say which account signed in and which one is expected, and run the same command again, with the link opened in a private window. Do not go on with another account and do not try other instances.
+An older CLI has no `--email`: update it (`astrale update`), or check `profile.email` in `astrale identity list --json` after the sign-in.
+Once the added identity is the right one, make it the active one with `astrale identity use <slug>`: the deploy uses the active identity, `--as` does not reach it.
+`git` uses the identity its clone names (`git config astrale.identity <slug>`), else the one the instance was selected with, else the active one: set it in the clone, and read the account in the `pushing as ...` line of each push.
 Tell the person you switched, and how to go back when you are done (`astrale identity use <previous name>`, the `name` that `whoami` gave).
 
 Then pick the instance:
@@ -165,7 +165,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session (set up in step 1). The same session opens `https://<instance>/` to check the Dock.
   A View that fails shows its error message instead of the page: fix that first.
-  If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`, "Chrome exited early"), do not work around it: give the person the link and ask them to open it and tell you what they see.
+  If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`), ask the person to approve running the same command outside the sandbox. If they decline or you cannot ask, give them the link and ask them to tell you what they see.
   A successful install alone does not prove the app works.
 
 ## 5. Make the first app a delight, fast

@@ -6,6 +6,7 @@ import { createGraph, ResponseError, TransportError } from '@astrale-os/sdk/clie
 import { ClientSession } from '@astrale-os/sdk/client/session'
 import { NodeId } from '@astrale-os/sdk/graph/node'
 import { Path } from '@astrale-os/sdk/graph/path'
+import { QueryAST } from '@astrale-os/sdk/query'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -18,7 +19,6 @@ import type { InstalledDomainReader } from '../installed-issuer'
 import type { ConnectionContext, ConnectionFactory } from '../session'
 import type { ConnectionTarget } from '../target'
 
-import { prepareQuery } from '../../graph'
 import { ExchangeCredentialCache } from '../../state/exchange-credentials'
 import { InstallationCache } from '../../state/installations'
 import { createPathCall } from '../command'
@@ -48,12 +48,20 @@ const SHELL_CALL = {
 } as const
 const EXPIRES_AT = Math.floor(Date.now() / 1_000) + 500
 const SOURCE_EXPIRES_AT = Math.floor(Date.now() / 1_000) + 600
-/** A Studio per-Class query. */
-const QUERY = prepareQuery({
-  sources: [],
-  class: '/:kernel.astrale.ai:class.Identity',
-  limit: '1',
-}).ast
+/** A per-Class query, in V6: the fake Kernel's wire level 0 has no v7 answer. */
+const QUERY = QueryAST.decode({
+  format: 'astrale.graph.query',
+  version: 'v6',
+  source: {
+    kind: 'node',
+    terms: [
+      { kind: 'class', class: { origin: 'kernel.astrale.ai', kind: 'class', name: 'Identity' } },
+    ],
+    binding: 'n0',
+  },
+  steps: [],
+  select: { kind: 'graph', binding: 'n0' },
+})
 const INVOCATION_ID = { source: KERNEL, id: 'inspect' } as ConstructorParameters<
   typeof ResponseError
 >[2]

@@ -1,27 +1,10 @@
-import type { ClassRef } from '@astrale-os/sdk/graph/class'
-import type {
-  NodeQueryBuilder,
-  QueryDocument,
-  QueryAST as QueryASTValue,
-  QueryDirection,
-  QueryNodeInput,
-} from '@astrale-os/sdk/query'
+import type { QueryDocument, QueryAST as QueryASTValue } from '@astrale-os/sdk/query'
 
-import { isQueryInputInvalid } from '@astrale-os/sdk/client'
-import { ClassKey } from '@astrale-os/sdk/graph/class'
-import { Path } from '@astrale-os/sdk/graph/path'
-import { Query, QueryAST } from '@astrale-os/sdk/query'
+import { QueryAST } from '@astrale-os/sdk/query'
 
 export interface QueryCommandInput {
-  readonly search?: string
-  readonly sources: readonly string[]
-  readonly class?: string
-  readonly ast?: unknown
-  readonly edge?: string
-  readonly direction?: QueryDirection
-  /** A v7 condition (it has `op`), or `{ "<whole Property key>": value | [values] }`. */
-  readonly where?: unknown
-  readonly count?: boolean
+  /** The document --ast or --file gives. */
+  readonly document: unknown
   readonly limit?: string
   readonly cursor?: string
 }
@@ -37,251 +20,75 @@ interface PreparedDocument {
     readonly sizes?: readonly { readonly at: readonly string[]; readonly size: number }[]
     readonly after?: string
   }
-  /** The CLI wrote the document from its options: its answer is shown in the graph form. */
-  readonly authored: boolean
 }
 
+const QUERY_V7 = 'astrale.query/7'
 const DEFAULT_LIMIT = 100
-/** The Branch of an authored list holding the Nodes `--edge` reaches from each selected Node. */
-export const LINKED_BRANCH = 'linked'
-/** How far `--count` counts before it answers `more: true`. */
-const COUNT_UP_TO = 10_000
 
 /** Said on stderr when a Query V6 document is read. */
 export const QUERY_V6_DEPRECATED =
-  'Query v6 is deprecated: pass an astrale.query/7 document, or use sources, --class, --search, --where, --edge and --count.'
-
-const NAMED = 'kernel.astrale.ai:class.Named'
-const DESCRIPTABLE = 'kernel.astrale.ai:class.Descriptable'
-const NAME = `${NAMED}.property.name`
-const DESCRIPTION = `${DESCRIPTABLE}.property.description`
+  'Query v6 is deprecated: pass an astrale.query/7 document (astrale query --help shows its grammar).'
 
 /**
- * Every query is Query v7, except a Query V6 document given to --ast or --file (deprecated):
- * a v7 document is admitted as is (the Kernel's decoder judges it); sources, --class, --search,
- * --where, --edge and --count author one. Returns undefined for a V6 document only.
+ * One v7 document as it is given (the Kernel's decoder judges it), with a page size for each list
+ * that writes no `limit`. Undefined for a V6 document, which names a format.
  */
 export function prepareQueryDocument(input: QueryCommandInput): PreparedDocument | undefined {
-  const ast = input.ast
-  if (ast !== undefined) {
-    const v7 =
-      ast !== null && typeof ast === 'object' && 'query' in ast && ast.query === 'astrale.query/7'
-    if (
-      input.sources.length > 0 ||
-      input.class !== undefined ||
-      input.edge !== undefined ||
-      input.direction !== undefined ||
-      input.search !== undefined ||
-      input.where !== undefined ||
-      input.count === true
-    ) {
-      throw new TypeError(
-        v7
-          ? 'Use a v7 document alone, or sources, --class, --search, --where, --edge and --count.'
-          : '--ast/--file cannot be combined with sources, --class, --search, --where, --edge, --direction or --count',
-      )
-    }
-    if (!v7) return undefined
-    const document = ast as QueryDocument
-    if (!('list' in document) && (input.limit !== undefined || input.cursor !== undefined))
-      throw new TypeError('--limit and --cursor require a list')
-    return {
-      document,
-      paging: paging(input, 'list' in document && input.limit !== undefined ? [[]] : []),
-      authored: false,
-    }
-  }
-  const document = authoredDocument(input)
+  const given = input.document
+  if (given === null || typeof given !== 'object' || Array.isArray(given))
+    throw new TypeError('A query is one JSON document: { "query": "astrale.query/7", ... }')
+  if (!('query' in given) && 'format' in given) return undefined
+  if (!('query' in given) || given.query !== QUERY_V7)
+    throw new TypeError(`A query document names its version: "query": "${QUERY_V7}"`)
+  const document = given as unknown as QueryDocument
+  const size = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
   if (!('list' in document)) {
     if (input.limit !== undefined || input.cursor !== undefined)
-      throw new TypeError('--limit and --cursor require a list, not --count')
-    return { document, paging: {}, authored: true }
+      throw new TypeError('--limit and --cursor require a list')
+    return { document, paging: {} }
   }
+  if (input.cursor === '') throw new TypeError('--cursor must contain a continuation')
+  const sizes = listSizes(document.list, size)
   return {
     document,
-    paging: paging(input, input.edge === undefined ? [[]] : [[], [LINKED_BRANCH]]),
-    authored: true,
-  }
-}
-
-function paging(
-  input: QueryCommandInput,
-  at: readonly (readonly string[])[],
-): PreparedDocument['paging'] {
-  if (input.cursor === '') throw new TypeError('--cursor must contain a continuation')
-  const size = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
-  return {
-    ...(at.length > 0 && { sizes: at.map((branch) => ({ at: branch, size })) }),
-    ...(input.cursor && { after: input.cursor }),
-  }
-}
-
-function authoredDocument(input: QueryCommandInput): QueryDocument {
-  if (input.sources.length === 0 && input.class === undefined && input.search === undefined) {
-    throw new TypeError('query requires a Path source, --class, --search, or a query document')
-  }
-  if (input.direction !== undefined && input.edge === undefined) {
-    throw new TypeError('--direction requires --edge')
-  }
-  if (input.count === true && input.edge !== undefined) {
-    throw new TypeError('--count counts the selected Nodes: it cannot follow --edge')
-  }
-  const nodes: (string | { readonly id: string } | { readonly path: string })[] = [
-    ...input.sources.map(sourceTerm),
-    ...(input.class === undefined ? [] : [ClassKey.of(classReference(input.class, '--class'))]),
-  ]
-  const searched = input.search !== undefined
-  if (nodes.length === 0) nodes.push(NAMED, DESCRIPTABLE)
-  const conditions = [
-    ...(input.where === undefined ? [] : [whereCondition(input.where)]),
-    ...(searched ? [{ op: 'search', properties: [NAME, DESCRIPTION], text: input.search }] : []),
-  ]
-  const where =
-    conditions.length === 0
-      ? {}
-      : { where: conditions.length === 1 ? conditions[0] : { op: 'and', operands: conditions } }
-  if (input.count === true) {
-    return { query: 'astrale.query/7', count: { nodes, ...where }, upTo: COUNT_UP_TO } as never
-  }
-  return {
-    query: 'astrale.query/7',
-    list: {
-      nodes,
-      ...where,
-      ...(searched
-        ? { orderBy: [{ property: NAME, relevance: input.search, missing: 'last' }] }
-        : {}),
-      select: 'value',
-      ...(input.edge === undefined
-        ? {}
-        : {
-            with: [
-              {
-                name: LINKED_BRANCH,
-                via: [ClassKey.of(classReference(input.edge, '--edge'))],
-                direction: input.direction ?? 'outgoing',
-                mode: 'optional',
-                select: 'value',
-                selectEdge: 'value',
-              },
-            ],
-          }),
+    paging: {
+      ...(sizes.length > 0 && { sizes }),
+      ...(input.cursor && { after: input.cursor }),
     },
-  } as never
+  }
 }
 
-/** `@id` reads one Node by id, a Class Path its Nodes; any other Path is resolved by the Kernel. */
-function sourceTerm(source: string): string | { readonly id: string } | { readonly path: string } {
-  const path = Path.parse(source)
-  if (path.ast.anchor.kind === 'id' && path.ast.steps.length === 0)
-    return { id: path.ast.anchor.id }
-  const step = path.ast.steps[0]
-  if (
-    path.ast.anchor.kind === 'domain' &&
-    path.ast.steps.length === 1 &&
-    step?.kind === 'projection' &&
-    step.projection.kind === 'class'
-  ) {
-    return ClassKey.of(classReference(source, 'source'))
-  }
-  return { path: source }
-}
-
-/** `--where` is a v7 condition (it has `op`), or each whole Property key equal to its value, or one of an array's. */
-function whereCondition(where: unknown): unknown {
-  if (where === null || typeof where !== 'object' || Array.isArray(where)) {
-    throw new TypeError('--where must be a JSON object')
-  }
-  if (typeof (where as { op?: unknown }).op === 'string') return where
-  const atoms = Object.entries(where).map(([property, value]) => {
-    if (!property.includes('.property.')) {
-      throw new TypeError(
-        `--where names a Property by its whole key, e.g. issues.astrale.ai:class.Issue.property.reference, not ${property}`,
-      )
+/** The Kernel wants a size for each list, the root's and its Branches'; one with a `limit` has it. */
+function listSizes(root: unknown, size: number) {
+  const sizes: { at: readonly string[]; size: number }[] = []
+  const visit = (list: unknown, at: readonly string[]): void => {
+    if (list === null || typeof list !== 'object') return
+    const { limit, with: branches } = list as { limit?: unknown; with?: unknown }
+    if (limit === undefined) sizes.push({ at, size })
+    if (!Array.isArray(branches)) return
+    for (const branch of branches as unknown[]) {
+      if (branch === null || typeof branch !== 'object') continue
+      const { name, mode } = branch as { name?: unknown; mode?: unknown }
+      if (typeof name === 'string' && mode !== 'count') visit(branch, [...at, name])
     }
-    return Array.isArray(value)
-      ? { op: 'in', property, values: value }
-      : { op: 'eq', property, value }
-  })
-  if (atoms.length === 0) throw new TypeError('--where names no Property')
-  return atoms.length === 1 ? atoms[0] : { op: 'and', operands: atoms }
-}
-
-/** A class with no Named Nodes has no name order (a search scoped by --class or sources). Its cursors are sealed to the unordered document. */
-export async function readQueryDocument<Result>(
-  document: QueryDocument,
-  input: { readonly search?: string; readonly class?: string; readonly cursor?: string },
-  read: (document: QueryDocument) => Promise<Result>,
-): Promise<Result> {
-  if (input.search === undefined || !('list' in document)) return read(document)
-  try {
-    return await read(document)
-  } catch (error) {
-    if (!isQueryInputInvalid(error)) throw error
-    const details = error.reason.details
-    if (details.phase !== 'plan') throw error
-    const missingName =
-      details.issue === 'QUERY_PROPERTY_FAMILY' &&
-      details.path === '/document/list/orderBy/0/property'
-    const otherCursor = input.cursor !== undefined && details.issue === 'QUERY_CURSOR_INVALID'
-    if (!missingName && !otherCursor) throw error
-    const { orderBy: _nameOrder, ...list } = document.list
-    return read({ ...document, list })
   }
+  visit(root, [])
+  return sizes
 }
 
 /**
- * Admit canonical Query V6 or author the intentionally small Path/Class/one-edge subset.
- * @deprecated Query V6 is deprecated: the command reads only a V6 document given to --ast or
- * --file through it, with QUERY_V6_DEPRECATED on stderr; everything else is Query v7.
+ * Admit one canonical Query V6 document.
+ * @deprecated Query V6 is deprecated: the command warns with QUERY_V6_DEPRECATED on stderr.
  */
 export function prepareQuery(input: QueryCommandInput): PreparedQuery {
-  const limit = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
-  if (input.ast !== undefined) {
-    if (
-      input.sources.length > 0 ||
-      input.class !== undefined ||
-      input.edge !== undefined ||
-      input.direction !== undefined
-    ) {
-      throw new TypeError(
-        '--ast/--file cannot be combined with sources, --class, --edge, or --direction',
-      )
-    }
-    return withPage(QueryAST.decode(input.ast), limit, input.cursor)
-  }
-
-  if (input.sources.length === 0 && input.class === undefined) {
-    throw new TypeError('query requires a Path source, --class, or a canonical Query V6 document')
-  }
-  if (input.direction !== undefined && input.edge === undefined) {
-    throw new TypeError('--direction requires --edge')
-  }
-
-  const paths = input.sources.map((source) => Path.parse(source))
-  const selectedClass =
-    input.class === undefined ? undefined : classReference(input.class, '--class')
-  const nodes = selectedClass === undefined ? paths : [...paths, selectedClass]
-  const query: NodeQueryBuilder<unknown> = Query.from({
-    nodes: nodes as [QueryNodeInput, ...QueryNodeInput[]],
+  const size = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
+  return Object.freeze({
+    ast: QueryAST.decode(input.document),
+    page: Object.freeze({
+      size,
+      ...(input.cursor === undefined ? {} : { after: input.cursor }),
+    }),
   })
-  const ast =
-    input.edge === undefined
-      ? query.select({ kind: 'graph', binding: query.node })
-      : expanded(query, input.edge, input.direction)
-  return withPage(ast, limit, input.cursor)
-}
-
-function expanded(
-  query: NodeQueryBuilder<unknown>,
-  edge: string,
-  direction: QueryDirection | undefined,
-): QueryASTValue {
-  const result = query.expand({
-    via: [classReference(edge, '--edge')],
-    direction: direction ?? 'outgoing',
-  })
-  return result.select({ kind: 'graph', binding: result.node })
 }
 
 function positiveInteger(raw: string | undefined, name: string, fallback: number): number {
@@ -292,149 +99,4 @@ function positiveInteger(raw: string | undefined, name: string, fallback: number
     throw new TypeError(`${name} must be a positive integer`)
   }
   return value
-}
-
-function withPage(ast: QueryASTValue, size: number, cursor: string | undefined): PreparedQuery {
-  return Object.freeze({
-    ast,
-    page: Object.freeze({ size, ...(cursor === undefined ? {} : { after: cursor }) }),
-  })
-}
-
-/** Admit one canonical Domain-rooted Class Path into its DSL coordinate. */
-function classReference(input: string, label: string): ClassRef {
-  const path = Path.parse(input)
-  const step = path.ast.steps[0]
-  if (
-    path.ast.anchor.kind !== 'domain' ||
-    path.ast.steps.length !== 1 ||
-    step?.kind !== 'projection' ||
-    step.projection.kind !== 'class'
-  ) {
-    throw new TypeError(`${label} must be one canonical Class Path`)
-  }
-  return ClassKey.ref(
-    ClassKey.of({
-      origin: path.ast.anchor.origin,
-      kind: 'class',
-      name: step.projection.name,
-    }),
-  )
-}
-/**
- * A Query v7 answer, as the Kernel sends it: a tree of references (`list`, each item's Branches)
- * and one table of the facts it renders as values (`facts`); a `count` answers `{ count, more }`.
- */
-interface ListAnswer {
-  readonly list: Page
-  readonly facts?: readonly Fact[]
-}
-
-interface Page {
-  readonly items: readonly Item[]
-  readonly complete: boolean
-  readonly cursor?: string
-}
-
-interface Item {
-  readonly fact: string
-  readonly class?: string
-  readonly edge?: EdgeIdentity
-  readonly branches?: Readonly<Record<string, Page | { readonly count: number }>>
-}
-
-interface EdgeIdentity {
-  readonly class: string
-  readonly source: string
-  readonly target: string
-}
-
-interface Fact {
-  readonly fact: string | EdgeIdentity
-  readonly values?: Readonly<Record<string, unknown>>
-  readonly withheld?: readonly string[]
-}
-
-interface GraphNode {
-  readonly id: string
-  readonly class?: string
-  readonly props?: Readonly<Record<string, unknown>>
-  readonly withheld?: readonly string[]
-}
-
-interface GraphEdge {
-  readonly class: string
-  readonly source: string
-  readonly target: string
-  readonly props?: Readonly<Record<string, unknown>>
-}
-
-/**
- * The answer of a Query v7 document the CLI authored, in the graph form V6 shortcuts answered: the selected
- * Nodes first, in their order, then the Nodes `--edge` reached, each with its `props`; the Edges
- * followed; `page.next` to continue the list and, for a selected Node with more linked Nodes
- * than its page holds, `page.linked[<id>]` (a `--cursor`) to continue that Node's list.
- */
-export function graphOfAnswer(answer: unknown): unknown {
-  if (!isListAnswer(answer)) return answer
-  const facts = new Map<string, Fact>()
-  for (const fact of answer.facts ?? []) facts.set(factKey(fact.fact), fact)
-  const nodes = new Map<string, GraphNode>()
-  const edges: GraphEdge[] = []
-  const linked: Record<string, string> = {}
-  const visit = (item: Item): void => {
-    if (!nodes.has(item.fact)) nodes.set(item.fact, node(item, facts.get(item.fact)))
-  }
-  for (const item of answer.list.items) visit(item)
-  for (const item of answer.list.items) {
-    const branch = item.branches?.[LINKED_BRANCH]
-    if (branch === undefined || !('items' in branch)) continue
-    for (const reached of branch.items) {
-      visit(reached)
-      if (reached.edge !== undefined)
-        edges.push(edge(reached.edge, facts.get(factKey(reached.edge))))
-    }
-    if (!branch.complete && branch.cursor !== undefined) linked[item.fact] = branch.cursor
-  }
-  const next = answer.list.complete ? undefined : answer.list.cursor
-  const page = {
-    ...(next === undefined ? {} : { next }),
-    ...(Object.keys(linked).length === 0 ? {} : { linked }),
-  }
-  return {
-    kind: 'graph',
-    graph: { nodes: [...nodes.values()], edges },
-    ...(Object.keys(page).length === 0 ? {} : { page }),
-  }
-}
-
-function node(item: Item, fact: Fact | undefined): GraphNode {
-  return {
-    id: item.fact,
-    ...(item.class === undefined ? {} : { class: item.class }),
-    ...(fact?.values === undefined ? {} : { props: fact.values }),
-    ...(fact?.withheld === undefined || fact.withheld.length === 0
-      ? {}
-      : { withheld: fact.withheld }),
-  }
-}
-
-function edge(identity: EdgeIdentity, fact: Fact | undefined): GraphEdge {
-  const props = fact?.values
-  return {
-    class: identity.class,
-    source: identity.source,
-    target: identity.target,
-    ...(props === undefined || Object.keys(props).length === 0 ? {} : { props }),
-  }
-}
-
-function factKey(fact: string | EdgeIdentity): string {
-  return typeof fact === 'string' ? fact : JSON.stringify([fact.class, fact.source, fact.target])
-}
-
-function isListAnswer(value: unknown): value is ListAnswer {
-  if (typeof value !== 'object' || value === null || !('list' in value)) return false
-  const list = (value as { list: unknown }).list
-  return typeof list === 'object' && list !== null && Array.isArray((list as Page).items)
 }

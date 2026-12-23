@@ -465,9 +465,9 @@ Examples:
   $ astrale instance invite my-app person@example.com
   $ astrale instance status staging
   $ astrale token --audience shell.astrale.ai
-  $ astrale query /:notes.example.dev:class.Note --limit 50
+  $ astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["notes.example.dev:class.Note"],"select":"value"}}'
   $ astrale introspect /:kernel.astrale.ai:class.Identity:whois
-  $ astrale query --file query.v6.json --cursor "$CURSOR"
+  $ astrale query --file query.v7.json --cursor "$CURSOR"
 `,
   )
 

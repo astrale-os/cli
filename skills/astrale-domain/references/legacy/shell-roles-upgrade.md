@@ -85,37 +85,42 @@ SLUG=<slug>; ROOT="$SLUG-root"
 mkdir -p shell-upgrade/before shell-upgrade/after && cd shell-upgrade
 set -o pipefail    # a failed read fails its pipeline instead of counting 0
 
-# pages <jq filter> <query arguments...>: one Query across every page, under Root.
+# NODES adds to an answer its Nodes with their values: { id, class, props }.
+NODES='(.facts | map(select(.fact | type == "string") | { key: .fact, value: .values }) | from_entries) as $values
+  | .nodes = [.list.items[] | select(.fact | type == "string") | { id: .fact, class, props: ($values[.fact] // {}) }]'
+
+# pages <jq filter> <document>: one Query v7 list across every page, under Root.
 pages() {
-  filter=$1; shift; cursor=
+  filter=$1; document=$2; cursor=
   while :; do
     if [ -z "$cursor" ]; then
-      page=$(astrale query "$@" --limit 500 --json -i "$SLUG" --as "$ROOT" </dev/null)
+      page=$(astrale query --ast "$document" --limit 500 --json -i "$SLUG" --as "$ROOT" </dev/null)
     else
-      page=$(astrale query "$@" --limit 500 --cursor "$cursor" --json -i "$SLUG" --as "$ROOT" </dev/null)
-    fi || { echo "read failed: $*" >&2; return 1; }
-    printf '%s\n' "$page" | jq -rc "$filter"
-    cursor=$(printf '%s\n' "$page" | jq -r '.page.next // empty')
+      page=$(astrale query --ast "$document" --limit 500 --cursor "$cursor" --json -i "$SLUG" --as "$ROOT" </dev/null)
+    fi || { echo "read failed: $document" >&2; return 1; }
+    printf '%s\n' "$page" | jq -rc "$NODES | $filter"
+    cursor=$(printf '%s\n' "$page" | jq -r '.list.cursor // empty')
     [ -n "$cursor" ] || return 0
   done
 }
 
-# edges <origin> <Edge Class>: a Query document selecting every Edge of one Class, as references.
-edges() {
-  printf '{"format":"astrale.graph.query","version":"v6","source":{"kind":"edge","terms":[{"kind":"class","class":{"origin":"%s","kind":"class","name":"%s"}}],"bindings":{"source":"n0","edge":"e0","target":"n1"}},"steps":[],"select":{"kind":"edges","binding":"e0","projection":{"edge":"reference","source":"reference","target":"reference"}}}\n' \
-    "$1" "$2" > "$1.$2.json"
+# extent <Class>: its Nodes with their values. one <Path>: one Node.
+extent() { printf '{"query":"astrale.query/7","list":{"nodes":["%s"],"select":"value"}}' "$1"; }
+one() { printf '{"query":"astrale.query/7","list":{"nodes":[{"path":"%s"}]}}' "$1"; }
+# edges <Edge Class>: every Edge of one Class, as references.
+edges() { printf '{"query":"astrale.query/7","list":{"edges":["%s"]}}' "$1"; }
+# extending <source|target> <id>: the extends_with Edges with <id> at that end.
+extending() {
+  printf '{"query":"astrale.query/7","list":{"edges":["kernel.astrale.ai:class.extends_with"],"where":{"op":"%s","operand":{"op":"id","ids":["%s"]}},"select":{"source":"reference","target":"reference"}}}' "$1" "$2"
 }
-edges shell.astrale.ai view_access; edges kernel.astrale.ai view_access
-edges shell.astrale.ai user_profile; edges shell.astrale.ai group_profile
-PAIRS='.edges[] | [.source.value.id, .target.value.id] | @tsv'   # (source, target) pairs
+PAIRS='.list.items[].fact | [.source, .target] | @tsv'   # (source, target) pairs
 
 # reach <id>: every Node <id> extends, directly or through its groups, as id<TAB>class.
 reach() {
   printf '%s\n' "$1" > .reach.next; : > .reach.all
   while [ -s .reach.next ]; do
     while read -r node; do
-      pages '.graph.nodes[] | [.id, .class] | @tsv' "@$node" \
-        --edge /:kernel.astrale.ai:class.extends_with --direction outgoing
+      pages '.list.items[].target | [.fact, .class] | @tsv' "$(extending source "$node")"
     done < .reach.next | sort -u > .reach.step
     comm -13 .reach.all .reach.step > .reach.new
     sort -u .reach.all .reach.new -o .reach.all
@@ -126,8 +131,7 @@ reach() {
 TAB=$(printf '\t')
 ```
 
-`astrale query --edge` answers the neighbour Nodes of its source, never Edges; the documents
-`edges` writes select the Edges themselves, as `{ edge, source, target }` references. An account
+A list of Edges answers each one with its ends, `{ fact, source, target }`, as references. An account
 holds every Role `reach` lists for it. A read that fails prints `read failed:` with its arguments:
 an empty file or a count of 0 after such a line is no result. Run every block of this page in this
 same shell session: the functions and variables above are its state.
@@ -266,14 +270,13 @@ calls the account migration takes grows with them ([Migrate the accounts](#migra
 ### The baseline
 
 ```sh
-pages '.graph.nodes[]' --class /:shell.astrale.ai:class.User > before/users.jsonl
-pages '.graph.nodes[]' --class /:shell.astrale.ai:class.Group > before/groups.jsonl
+pages '.nodes[]' "$(extent shell.astrale.ai:class.User)" > before/users.jsonl
+pages '.nodes[]' "$(extent shell.astrale.ai:class.Group)" > before/groups.jsonl
 mkdir -p before/members
 for id in $(jq -r .id before/groups.jsonl); do
-  pages '.graph.nodes[].id' "@$id" --edge /:kernel.astrale.ai:class.extends_with \
-    --direction incoming | sort > "before/members/$id"
+  pages '.list.items[].source.fact' "$(extending target "$id")" | sort > "before/members/$id"
 done
-pages "$PAIRS" --file shell.astrale.ai.view_access.json | sort > before/view-access.tsv
+pages "$PAIRS" "$(edges shell.astrale.ai:class.view_access)" | sort > before/view-access.tsv
 wc -l before/users.jsonl before/groups.jsonl before/view-access.tsv
 jq -r .class before/users.jsonl | sort | uniq -c       # accounts by Class
 ```
@@ -284,7 +287,7 @@ ids:
 
 ```sh
 for core in admin member applications view-only; do
-  printf '%s %s\n' "$core" "$(pages '.graph.nodes[].id' "/:shell.astrale.ai:core.$core")"
+  printf '%s %s\n' "$core" "$(pages '.nodes[].id' "$(one "/:shell.astrale.ai:core.$core")")"
 done | tee before/core-groups
 ```
 
@@ -443,14 +446,13 @@ astrale call /:shell.astrale.ai:function.legacyMigrateViewAccess -d '{}' --json 
 - **Verify:** no Shell Edge is left, and the Kernel gives every pair the Shell gave:
 
 ```sh
-pages "$PAIRS" --file shell.astrale.ai.view_access.json | wc -l              # 0
-pages "$PAIRS" --file kernel.astrale.ai.view_access.json | sort > after/view-access.tsv
+pages "$PAIRS" "$(edges shell.astrale.ai:class.view_access)" | wc -l              # 0
+pages "$PAIRS" "$(edges kernel.astrale.ai:class.view_access)" | sort > after/view-access.tsv
 comm -23 before/view-access.tsv after/view-access.tsv                        # empty
 ```
 
 The pairs are `(identity, View)`: the Edge goes from an account, a group or a Role to the View. One
-View's holders: `astrale query @<view> --edge /:kernel.astrale.ai:class.view_access --direction
-incoming -i "$SLUG" --as "$ROOT"`.
+View's holders: `pages "$PAIRS" "$(edges kernel.astrale.ai:class.view_access)" | grep '<view>'`.
 
 ## Migrate the accounts
 
@@ -481,10 +483,10 @@ and the group profiles.
 
 ```sh
 progress() {
-  accounts=$(pages '.graph.nodes[].props | [has("shell.astrale.ai:class.User.property.email"), has("shell.astrale.ai:class.User.property.name")] | map(if . then 1 else 0 end) | @tsv' \
-    --class /:shell.astrale.ai:class.User | awk '{ e += $1; n += $2 } END { print e + 0, n + 0 }')
-  users=$(pages '.graph.nodes[].id' --class /:shell.astrale.ai:class.UserProfile | wc -l)
-  groups=$(pages '.graph.nodes[].id' --class /:shell.astrale.ai:class.GroupProfile | wc -l)
+  accounts=$(pages '.nodes[].props | [has("shell.astrale.ai:class.User.property.email"), has("shell.astrale.ai:class.User.property.name")] | map(if . then 1 else 0 end) | @tsv' \
+    "$(extent shell.astrale.ai:class.User)" | awk '{ e += $1; n += $2 } END { print e + 0, n + 0 }')
+  users=$(pages '.nodes[].id' "$(extent shell.astrale.ai:class.UserProfile)" | wc -l)
+  groups=$(pages '.nodes[].id' "$(extent shell.astrale.ai:class.GroupProfile)" | wc -l)
   echo $accounts $users $groups     # emails, names, account profiles, group profiles
 }
 progress > after/progress
@@ -532,15 +534,15 @@ jq '{unprofiled, conflicts}' after/migrate.json
 Read who holds which profile, and the accounts and named groups left without one:
 
 ```sh
-pages '.graph.nodes[]' --class /:shell.astrale.ai:class.User > after/users.jsonl
-pages "$PAIRS" --file shell.astrale.ai.user_profile.json | sort > after/user-profiles.tsv
-pages "$PAIRS" --file shell.astrale.ai.group_profile.json | sort > after/group-profiles.tsv
+pages '.nodes[]' "$(extent shell.astrale.ai:class.User)" > after/users.jsonl
+pages "$PAIRS" "$(edges shell.astrale.ai:class.user_profile)" | sort > after/user-profiles.tsv
+pages "$PAIRS" "$(edges shell.astrale.ai:class.group_profile)" | sort > after/group-profiles.tsv
 cut -f1 after/user-profiles.tsv | sort > after/users-with-profile
 cut -f1 after/group-profiles.tsv | sort > after/groups-with-profile
 jq -r '[.id, .class] | @tsv' after/users.jsonl | sort -t "$TAB" -k1,1 \
   | join -t "$TAB" -v 1 - after/users-with-profile > after/users-without-profile
-pages '.graph.nodes[] | select(.props["kernel.astrale.ai:class.Named.property.name"]) | [.id, .class] | @tsv' \
-  --class /:shell.astrale.ai:class.Group | sort -t "$TAB" -k1,1 \
+pages '.nodes[] | select(.props["kernel.astrale.ai:class.Named.property.name"]) | [.id, .class] | @tsv' \
+  "$(extent shell.astrale.ai:class.Group)" | sort -t "$TAB" -k1,1 \
   | join -t "$TAB" -v 1 - after/groups-with-profile > after/groups-without-profile
 cut -f2 after/users-without-profile after/groups-without-profile | sort | uniq -c   # by Class
 jq -s '{accounts: length,
@@ -585,11 +587,10 @@ an account a directory provides (`USER_DIRECTORY_MANAGED`): that directory renam
 The accounts, the groups and the memberships are unchanged:
 
 ```sh
-pages '.graph.nodes[]' --class /:shell.astrale.ai:class.Group > after/groups.jsonl
+pages '.nodes[]' "$(extent shell.astrale.ai:class.Group)" > after/groups.jsonl
 mkdir -p after/members
 for id in $(jq -r .id before/groups.jsonl); do
-  pages '.graph.nodes[].id' "@$id" --edge /:kernel.astrale.ai:class.extends_with \
-    --direction incoming | sort > "after/members/$id"
+  pages '.list.items[].source.fact' "$(extending target "$id")" | sort > "after/members/$id"
 done
 for kind in users groups; do
   diff <(jq -r .id "before/$kind.jsonl" | sort) <(jq -r .id "after/$kind.jsonl" | sort)
@@ -609,7 +610,7 @@ credential, for an account that has signed in.
 ```sh
 for role in shell.astrale.ai:core.workspace.admin shell.astrale.ai:core.workspace.member \
     kernel.astrale.ai:core.admin kernel.astrale.ai:core.reader; do
-  printf '%s\t%s\n' "$(pages '.graph.nodes[].id' "/:$role")" "$role"
+  printf '%s\t%s\n' "$(pages '.nodes[].id' "$(one "/:$role")")" "$role"
 done | sort -t "$TAB" -k1,1 > after/roles
 mkdir -p after/reach
 while read -r id; do
@@ -663,7 +664,7 @@ when it expires. Never print it.
 | --- | --- | --- |
 | "Administrators" | `[true,true,true]` | `call /:kernel.astrale.ai:class.Identity:impersonate -d '{"identity":"<any id>","ttlSeconds":60}'`: `identity.impersonator` is in no bundle |
 | "Members" | `[false,true,true]` | `call "@<its own id>::shell.astrale.ai:class.User.method.update" -d '{}'`: `User.update` needs `user.writer`; an administrator gets `{}` and nothing is written |
-| "Applications", "View only" | `[false,false,true]` | `query --class /:shell.astrale.ai:class.UserProfile --limit 2` answers at most its own profile, where a member reads every profile (`user-profile.reader`) |
+| "Applications", "View only" | `[false,false,true]` | `query --ast "$(extent shell.astrale.ai:class.UserProfile)" --limit 2` answers at most its own profile, where a member reads every profile (`user-profile.reader`) |
 
 Run each refused call with `-i "$SLUG" --creds "$PERSON" </dev/null`; the refused impersonation
 answers code 2004. As the member of "Administrators", also run the "Members" row's call: it answers

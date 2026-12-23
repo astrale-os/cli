@@ -85,8 +85,10 @@ astrale call /:blog.example:class.Author:list limit=10
 
 ## Reads
 
-- `get` reads one Node; a Method Path is not a Node (`call` or `introspect`). `query` reads Query
-  v7: page with `--cursor` until no cursor comes back, also when a page is empty.
+- `get` reads one Node; a Method Path is not a Node (`call` or `introspect`).
+- `query` takes one Query v7 document (`--ast` or `--file`), whose grammar and examples
+  `astrale query --help` prints. Ask the whole question in one document: conditions on linked Nodes,
+  Branches, counts. Page with `--cursor` until no cursor comes back, also when a page is empty.
 - A missing Node and one you may not read look the same. A Node readable by `@id` may have an
   unreadable Domain Path: check `-i` and `--as` before suspecting the data.
 - A blob Property reads as its Ref `{ digest, mediaType, size }`; `download` fetches the bytes.

@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.0.0-beta.228](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.227...cli/v1.0.0-beta.228) (2026-12-22)
+
+
+### Bug Fixes
+
+* **view:** do not say a Domain has no View when the account may not see it ([#1227](https://github.com/astrale-os/cli/issues/1227)) ([e587258](https://github.com/astrale-os/cli/commit/e587258c0b7789f161ee271b060d577d83b080a9))
+
+## [1.0.0-beta.227](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.226...cli/v1.0.0-beta.227) (2026-12-22)
+
+
+### Bug Fixes
+
+* **view:** tell an agent why Chrome cannot start in its sandbox ([#1224](https://github.com/astrale-os/cli/issues/1224)) ([055dd80](https://github.com/astrale-os/cli/commit/055dd802c80f2da2c946effe58e6445b0d1ef192))
+
+## [1.0.0-beta.226](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.225...cli/v1.0.0-beta.226) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **commands:** read the graph with a Query v7 document only ([#1222](https://github.com/astrale-os/cli/issues/1222))
+
+### Features
+
+* **commands:** read the graph with a Query v7 document only ([#1222](https://github.com/astrale-os/cli/issues/1222)) ([478231c](https://github.com/astrale-os/cli/commit/478231c7209405afbfe3e0b03fdfdca978865826))
+
+## [1.0.0-beta.225](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.224...cli/v1.0.0-beta.225) (2026-12-22)
+
+
+### Features
+
+* **commands:** refuse a sign-in from another account, and name the account git uses ([#1219](https://github.com/astrale-os/cli/issues/1219)) ([a2a1c15](https://github.com/astrale-os/cli/commit/a2a1c159b00a379fc3287a54df16577379dfc3d7))
+
 ## [1.0.0-beta.224](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.223...cli/v1.0.0-beta.224) (2026-12-22)
 
 

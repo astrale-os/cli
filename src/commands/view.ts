@@ -15,7 +15,13 @@ import type { CommandDefinition } from '../program/index'
 import { withClientSession } from '../connection'
 import { AgentBrowserMissingError, AstraleError, InternalError } from '../errors'
 import { notOwnerError } from '../lib/admin/ownership'
-import { ab, AGENT_BROWSER_REPO, BROWSER_DIR, findAgentBrowser } from '../lib/browser/agent-browser'
+import {
+  ab,
+  AGENT_BROWSER_REPO,
+  BROWSER_DIR,
+  chromeBlockedBySandbox,
+  findAgentBrowser,
+} from '../lib/browser/agent-browser'
 import { readInstances } from '../lib/instance/bookmarks'
 import { findFreePort } from '../lib/port'
 import { findOnPath, openUrl, run, spawnHandle } from '../lib/proc'
@@ -704,6 +710,15 @@ Examples:
     if (wantsAgentBrowser && !(await findAgentBrowser())) {
       throw new AgentBrowserMissingError('view', AGENT_BROWSER_REPO, 'use --browser / --no-open')
     }
+    // Before any start: agent-browser would leave a daemon born in the sandbox, and the same
+    // command run outside it would reach that daemon and fail again.
+    if (wantsAgentBrowser && (await chromeBlockedBySandbox())) {
+      throw new AstraleError(
+        'VIEW_START_FAILED',
+        "Chrome cannot start inside this agent's sandbox.",
+        'Ask the person to approve running this same command outside the sandbox, or give them the link to the app to open themselves.',
+      )
+    }
 
     if (opts.asOwner) {
       opts = { ...opts, owner: await establishViewOwner(opts) }
@@ -711,7 +726,7 @@ Examples:
     const { view, candidates } = await resolveSession(spec, opts)
     if (opts.list) {
       if (isMachine(opts)) output(candidates, opts)
-      else if (candidates.length === 0) log.dim('This Domain publishes no views.')
+      else if (candidates.length === 0) log.dim('This account sees no View of this Domain.')
       else {
         for (const c of candidates) {
           console.log(
