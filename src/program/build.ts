@@ -175,11 +175,10 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
     register: async (program) => {
       registerGroup(program, {
         name: 'ui',
-        description: 'Search, request, and install Astrale UI in applications',
+        description: 'Search and install Astrale UI in applications',
         commands: [
           (await import('../commands/ui/init')).default,
           (await import('../commands/ui/search')).default,
-          withKernelOptions((await import('../commands/ui/request')).default),
           (await import('../commands/ui/add')).default,
           (await import('../commands/ui/doctor')).default,
         ],
