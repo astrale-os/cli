@@ -14,6 +14,7 @@ import type { DeploymentReader } from './deployment'
 import type {
   ClaimResultV1,
   PublicationBundleV1,
+  PublicationSummaryV1,
   PublishRequestV1,
   PublishResultV1,
   RegistryBundleV1,
@@ -38,7 +39,10 @@ import { byPrecedenceDescending } from './order'
 
 /** Bound of one Domain's index: far above any release cadence, small enough for one command. */
 const MAXIMUM_PUBLICATIONS = 10_000
-const MAXIMUM_PAGES = Math.ceil(MAXIMUM_PUBLICATIONS / 256) + 1
+const PUBLICATIONS_PER_PAGE = 256
+const MAXIMUM_PAGES = Math.ceil(MAXIMUM_PUBLICATIONS / PUBLICATIONS_PER_PAGE) + 1
+/** Origins read by one Query: the most values one `in` takes. */
+const ORIGINS_PER_READ = 16
 /** The bound of each deployment GET when the caller names none (the CLI's default `--timeout`). */
 const DEPLOYMENT_TIMEOUT_MS = 30_000
 
@@ -52,6 +56,14 @@ export interface AdminRegistryContext {
 export interface AdminRegistryApi {
   /** Every Publication of one origin the caller may read, highest precedence first. */
   index(origin: string): Promise<RegistryIndexV1>
+  /**
+   * The Publications of several origins the caller may read, highest precedence first. An origin not
+   * registered, not readable or without a readable version has none: the answer does not tell them
+   * apart.
+   */
+  publications(
+    origins: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly PublicationSummaryV1[]>>
   /** Download one Publication's bundle from its deployment to `output`, digest and size verified. */
   bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1>
   /** One page of the Domains the caller may read, as Admin's graph answers it. */
@@ -179,6 +191,21 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
       }
     },
 
+    async publications(origins: readonly string[]) {
+      try {
+        const parts = Array.from(
+          { length: Math.ceil(origins.length / ORIGINS_PER_READ) },
+          (_, part) => origins.slice(part * ORIGINS_PER_READ, (part + 1) * ORIGINS_PER_READ),
+        )
+        const read = await Promise.all(
+          parts.map((part) => publicationsByOrigin(context.graph, part)),
+        )
+        return new Map(read.flatMap((part) => [...part]))
+      } catch (error) {
+        throw registryFailure(error, 'read')
+      }
+    },
+
     async bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1> {
       let publication: ObservedPublication
       try {
@@ -299,6 +326,70 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
       }
     },
   })
+}
+
+/**
+ * The Publications of up to `ORIGINS_PER_READ` origins, page after page of one Query. Each names its
+ * Domain in a Branch: both ends come from one answer, so a Publication never lands on another origin.
+ */
+async function publicationsByOrigin(
+  graph: AdminGraphQueryApi,
+  origins: readonly string[],
+): Promise<ReadonlyMap<string, readonly PublicationSummaryV1[]>> {
+  const property = AdminContract.properties.domain.origin
+  const ofDomain = {
+    via: [ClassKey.of(AdminContract.edges.publicationOfDomain)],
+    direction: 'outgoing',
+    node: { op: 'in', property, values: origins },
+  } as const
+  const found = new Map<string, PublicationSummaryV1[]>(origins.map((origin) => [origin, []]))
+  let read = 0
+  let after: string | undefined
+  do {
+    const { facts, list } = await graph.query(
+      {
+        query: 'astrale.query/7',
+        list: {
+          nodes: [ClassKey.of(AdminContract.classes.Publication)],
+          where: { op: 'exists', ...ofDomain },
+          select: 'value',
+          with: [{ name: 'domain', ...ofDomain, mode: 'optional', select: 'value' }],
+        },
+      },
+      {
+        paging: {
+          sizes: [
+            { at: [], size: PUBLICATIONS_PER_PAGE },
+            { at: ['domain'], size: 1 },
+          ],
+          ...(after === undefined ? {} : { after }),
+        },
+      },
+    )
+    const values = new Map(facts.map((entry) => [entry.fact, entry.values]))
+    for (const item of list.items) {
+      const props = values.get(item.fact)
+      const domain = item.branches.domain
+      const of = domain !== undefined && 'items' in domain ? domain.items[0]?.fact : undefined
+      const origin = of === undefined ? undefined : values.get(of)?.[property]
+      const publications = typeof origin === 'string' ? found.get(origin) : undefined
+      if (typeof item.fact !== 'string' || item.class === undefined || props === undefined)
+        throw responseInvalid('Admin omitted the values of a Publication.')
+      if (publications === undefined)
+        throw responseInvalid('Admin answered a Publication without its Domain.')
+      const { summary } = observedPublication({ id: item.fact, class: item.class, props })
+      if (publications.some((entry) => entry.version === summary.version))
+        throw responseInvalid('Admin answered one version twice.')
+      publications.push(summary)
+    }
+    read += list.items.length
+    if (read > MAXIMUM_PUBLICATIONS) throw responseInvalid('Admin answered too many Publications.')
+    const next = list.complete ? undefined : list.cursor
+    if (next !== undefined && next === after) throw responseInvalid('Admin repeated a cursor.')
+    after = next
+  } while (after !== undefined)
+  for (const publications of found.values()) publications.sort(byPrecedenceDescending)
+  return found
 }
 
 function originEquals(origin: string) {

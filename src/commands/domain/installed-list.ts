@@ -8,7 +8,7 @@ import type { AdminRegistryApi, PublicationSummaryV1 } from '../../admin/registr
 import type { AdminConnectionOptions, ConnectionContext, KernelCommandOpts } from '../../connection'
 import type { AdminTargetCommandOpts } from '../../lib/admin/target'
 
-import { compareVersions, connectAdminRegistry, RegistryError } from '../../admin/registry'
+import { compareVersions, connectAdminRegistry } from '../../admin/registry'
 import { adminSessionOptions, withAdminClientSession, withClientSession } from '../../connection'
 import { mapBounded } from '../../lib/concurrency'
 import {
@@ -79,9 +79,6 @@ interface InstalledDomainV1 {
 const UNKNOWN_NAME = 'unknown'
 /** The name of a local install: its stored artifact names no deployment. */
 const LOCAL_NAME = 'local'
-
-/** Registry indexes read at once; each is one Query on Admin's graph. */
-const REGISTRY_READS = 4
 
 /**
  * Describe one installation from the Publications of its origin the caller can read and the
@@ -251,7 +248,7 @@ export async function listInstalled(
   const [publications, records] = await Promise.all([
     origins.length === 0
       ? new Map<string, readonly PublicationSummaryV1[]>()
-      : deps.registry(adminSessionOptions(opts), (registry) => readPublications(registry, origins)),
+      : deps.registry(adminSessionOptions(opts), (registry) => registry.publications(origins)),
     mapBounded(
       deployed,
       DEPLOYMENT_RECORD_READS,
@@ -275,23 +272,6 @@ export async function listInstalled(
       ),
     ),
   })
-}
-
-async function readPublications(
-  registry: AdminRegistryApi,
-  origins: readonly string[],
-): Promise<Map<string, readonly PublicationSummaryV1[]>> {
-  const indexes = await mapBounded(origins, REGISTRY_READS, async (origin) => {
-    try {
-      return [origin, (await registry.index(origin)).publications] as const
-    } catch (error) {
-      // Not registered, or not readable by this caller: the same answer, and no version.
-      if (error instanceof RegistryError && error.code === 'REGISTRY_DOMAIN_NOT_FOUND')
-        return [origin, []] as const
-      throw error
-    }
-  })
-  return new Map(indexes)
 }
 
 /**

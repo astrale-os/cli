@@ -199,6 +199,14 @@ export function fakeAdmin(options: FakeAdminOptions) {
 
   const query = async (document: QueryDocument) => {
     queries.push(document)
+    const origins = propertyIn(document, AdminContract.properties.domain.origin)
+    if (origins !== undefined) {
+      return publicationsAnswer(
+        options.domains.filter(
+          (domain) => origins.includes(domain.origin) && versionsReadable(domain),
+        ),
+      )
+    }
     const origin = propertyEqual(document, AdminContract.properties.domain.origin)
     const domains = options.domains.filter((domain) => domain.origin === origin && readable(domain))
     const expands = JSON.stringify(document).includes('publication_of_domain')
@@ -417,6 +425,41 @@ export function declared(
 }
 
 /** The value a condition of the document wants `property` to equal, wherever it stands. */
+/** The Publications of `domains`, each with its Domain in the `domain` Branch. */
+function publicationsAnswer(domains: readonly FakeDomain[]) {
+  const answers = domains.flatMap((domain) =>
+    domain.publications.map((entry) => ({
+      domain: domainNode(domain),
+      node: publicationNode(entry),
+    })),
+  )
+  const answer = nodeListAnswer(answers.map(({ node }) => node))
+  return {
+    ...answer,
+    facts: [...answer.facts, ...nodeListAnswer(domains.map(domainNode)).facts],
+    list: {
+      ...answer.list,
+      items: answers.map(({ domain, node }) => ({
+        fact: node.id,
+        class: node.class,
+        branches: { domain: nodeListAnswer([domain]).list },
+      })),
+    },
+  }
+}
+
+/** The values the first `in` on `property` takes, wherever the document writes it. */
+function propertyIn(condition: unknown, property: string): readonly unknown[] | undefined {
+  if (condition === null || typeof condition !== 'object') return undefined
+  const atom = condition as { op?: unknown; property?: unknown; values?: readonly unknown[] }
+  if (atom.op === 'in' && atom.property === property) return atom.values
+  for (const part of Object.values(condition)) {
+    const found = propertyIn(part, property)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
 function propertyEqual(condition: unknown, property: string): string | undefined {
   if (condition === null || typeof condition !== 'object') return undefined
   const atom = condition as { op?: unknown; property?: unknown; value?: unknown }
