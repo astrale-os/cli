@@ -400,7 +400,7 @@ export function isManagedRoute(input: string): boolean {
   } catch {
     return false
   }
-  return url.protocol === 'https:' && url.hostname.endsWith('.astrale.ai')
+  return url.protocol === 'https:' && /\.astrale\.(?:ai|cloud)$/u.test(url.hostname)
 }
 
 function withoutDomainIssuer(entry: InstanceEntry): InstanceEntry {
@@ -557,7 +557,7 @@ export function normalizeInstanceKernelUrl(url: string): string {
   } catch {
     return url
   }
-  if (!isRegionRoutedInstanceRoot(parsed)) return url.replace(/\/$/, '')
+  if (!isRoutedInstanceRoot(parsed)) return url.replace(/\/$/, '')
 
   parsed.pathname = '/api'
   return parsed.toString().replace(/\/$/, '')
@@ -574,11 +574,15 @@ function normalizeIssuerUrl(url: string): string {
   }
 }
 
-/** The root of an instance the Admin router serves: `https://<slug>.<region>.astrale.ai`. */
-function isRegionRoutedInstanceRoot(url: URL): boolean {
+/**
+ * The root of an instance the Admin router serves: `https://<slug>.<region>.astrale.ai`, or any
+ * address under `astrale.cloud`, which only instances use.
+ */
+function isRoutedInstanceRoot(url: URL): boolean {
   if (url.pathname !== '' && url.pathname !== '/') return false
   if (url.search || url.hash) return false
 
+  if (url.hostname.endsWith('.astrale.cloud')) return true
   const labels = url.hostname.toLowerCase().split('.')
   return (
     labels.length === 4 &&

@@ -60,8 +60,9 @@ test('the Domains repository path and its Git URL', () => {
   )
 })
 
-test('instanceRootUrl turns a region-routed Kernel URL back into the browser address', () => {
+test('instanceRootUrl turns the Kernel URL of a routed instance back into the browser address', () => {
   expect(instanceRootUrl('https://marc.eu.astrale.ai/api')).toBe('https://marc.eu.astrale.ai')
+  expect(instanceRootUrl('https://acme.on.astrale.cloud/api')).toBe('https://acme.on.astrale.cloud')
   expect(instanceRootUrl('https://kernel.example.com/')).toBe('https://kernel.example.com')
   expect(instanceRootUrl('http://localhost:8787')).toBe('http://localhost:8787')
 })
