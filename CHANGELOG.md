@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.230](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.229...cli/v1.0.0-beta.230) (2026-12-23)
+
+
+### Features
+
+* **studio:** astrale studio opens the folder in the cloud Studio's interface, keep the local one as studio legacy ([#1230](https://github.com/astrale-os/cli/issues/1230)) ([c4911e4](https://github.com/astrale-os/cli/commit/c4911e40ddbdc92f706cac4a4bdc00f785dd780e))
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.14 ([#1233](https://github.com/astrale-os/cli/issues/1233)) ([7723a96](https://github.com/astrale-os/cli/commit/7723a967d92b70a11e9dfba86ed965982d2894cc))
+
 ## [1.0.0-beta.229](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.228...cli/v1.0.0-beta.229) (2026-12-23)
 
 
