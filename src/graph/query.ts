@@ -7,6 +7,8 @@ export interface QueryCommandInput {
   readonly document: unknown
   readonly limit?: string
   readonly cursor?: string
+  /** Whether to accept an answer no certificate covers. */
+  readonly uncertified?: boolean
 }
 
 interface PreparedQuery {
@@ -81,6 +83,8 @@ function listSizes(root: unknown, size: number) {
  * @deprecated Query V6 is deprecated: the command warns with QUERY_V6_DEPRECATED on stderr.
  */
 export function prepareQuery(input: QueryCommandInput): PreparedQuery {
+  if (input.uncertified)
+    throw new TypeError('--uncertified takes an astrale.query/7 document, not a Query v6 one')
   const size = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
   return Object.freeze({
     ast: QueryAST.decode(input.document),

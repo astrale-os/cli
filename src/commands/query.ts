@@ -19,14 +19,27 @@ type QueryOpts = KernelCommandOpts & {
   file?: string
   limit?: string
   cursor?: string
+  uncertified?: boolean
 }
+
+/** The Client sends it from SDK 0.6.0-beta.119 on; the types of an earlier one do not name it. */
+const ACCEPT_UNCERTIFIED = { uncertified: 'accept' } as const
+
+/** Said on stderr when the Kernel marks its answer `certification: "uncertified"`. */
+const NOT_CERTIFIED =
+  'this answer is not certified: no validation covers the data of this Instance, which may break its active schema.'
 
 export async function queryCommand(opts: QueryOpts): Promise<void> {
   let input: QueryCommandInput
   let request
   let prepared
   try {
-    input = { document: await readDocument(opts), limit: opts.limit, cursor: opts.cursor }
+    input = {
+      document: await readDocument(opts),
+      limit: opts.limit,
+      cursor: opts.cursor,
+      uncertified: opts.uncertified,
+    }
     request = prepareQueryDocument(input)
     if (request === undefined) prepared = prepareQuery(input)
   } catch (error) {
@@ -41,9 +54,13 @@ export async function queryCommand(opts: QueryOpts): Promise<void> {
       // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
       credential: { principal: 'caller' },
       fn: async (context) =>
-        context.graph.query(await expandSelfInDocument(document, context), { paging }),
+        context.graph.query(await expandSelfInDocument(document, context), {
+          paging,
+          ...(opts.uncertified ? ACCEPT_UNCERTIFIED : {}),
+        }),
       format: (answer, format) => {
         output(answer, format)
+        if ('certification' in answer) process.stderr.write(`Warning: ${NOT_CERTIFIED}\n`)
         const next = 'list' in answer && !answer.list.complete ? answer.list.cursor : undefined
         showCursor(next, format)
       },
@@ -115,6 +132,14 @@ Behavior:
   list.cursor, even when the page is empty: pass it through --cursor with the
   same document. A count answers { count, more }, an exists { exists }.
 
+  In a maintenance session (INSTANCE_MAINTENANCE, where only root reads) and
+  after a break-glass release (INSTANCE_UNCERTIFIED), no validation covers the
+  data, so the Kernel refuses a query. --uncertified accepts such an answer: it
+  carries "certification": "uncertified", a warning goes to stderr, and its
+  values may break the active schema. Pass it again with --cursor. It changes
+  nothing on a validated Instance and gives no right. A Host before
+  1.0.0-beta.78 cannot read it.
+
   A canonical astrale.graph.query/v6 document is still read, but Query v6 is
   deprecated: a warning goes to stderr and machine output carries "deprecated".
 
@@ -139,6 +164,11 @@ ${Object.entries(QUERY_V7_EXAMPLES)
       description: 'Page size of each list of the document that writes no limit (default: 100)',
     },
     { flags: '--cursor <token>', description: 'The list.cursor of the previous page' },
+    {
+      flags: '--uncertified',
+      description:
+        'Accept an answer no validation covers (maintenance session, break-glass release)',
+    },
   ],
   action: async (opts) => {
     await queryCommand(opts as QueryOpts)
