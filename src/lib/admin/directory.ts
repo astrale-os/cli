@@ -154,11 +154,6 @@ export function findDirectoryInstance(
   return matches[0]
 }
 
-/** Whether a directory failure means the identity has no sign-in the directory accepts at all. */
-export function isDirectoryIdentityUnsupported(error: unknown): boolean {
-  return error instanceof AstraleError && error.code === 'DIRECTORY_IDENTITY_UNSUPPORTED'
-}
-
 function directoryEndpoint(domainIssuer: string): URL {
   const origin = new URL(domainIssuer)
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)

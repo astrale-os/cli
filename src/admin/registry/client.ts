@@ -2,8 +2,8 @@ import type { ClientSession } from '@astrale-os/sdk/client/session'
 import type { Node } from '@astrale-os/sdk/graph/node'
 import type { FileHandle } from 'node:fs/promises'
 
+import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
-import { Property, Query } from '@astrale-os/sdk/query'
 import { MethodKey } from '@astrale-os/sdk/schema'
 import { randomUUID } from 'node:crypto'
 import { open, rename, rm, stat } from 'node:fs/promises'
@@ -23,7 +23,13 @@ import type {
 
 import { AstraleError, InternalError } from '../../errors'
 import { AdminContract, callAdminMethod, callAdminStaticMethod } from '../contract'
-import { readAllNodes, type AdminGraphQueryApi } from '../graph'
+import {
+  readAllNodes,
+  readNodePage,
+  type AdminGraphQueryApi,
+  type NodeListDocument,
+  type NodePage,
+} from '../graph'
 import { observedPublication, publicationFromAdmin, publishedFromAdmin } from './decode'
 import { publishedRelease, readPublishedBundle } from './deployment'
 import { registryFailure } from './failure'
@@ -49,10 +55,7 @@ export interface AdminRegistryApi {
   /** Download one Publication's bundle from its deployment to `output`, digest and size verified. */
   bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1>
   /** One page of the Domains the caller may read, as Admin's graph answers it. */
-  domains(page: {
-    readonly size: number
-    readonly after?: string
-  }): ReturnType<AdminGraphQueryApi['query']>
+  domains(page: { readonly size: number; readonly after?: string }): Promise<NodePage>
   /**
    * Claim one origin (`Domain.create`): an origin no one has goes to its caller, who becomes the
    * first administrator of its Domain. Idempotent for a caller who administers the Domain.
@@ -85,32 +88,46 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
   })
 
   const domainOf = async (origin: string): Promise<string> => {
-    const nodes = await readAllNodes(
-      context.graph,
-      Query.from({ nodes: [Domain] })
-        .filter({ predicate: originEquals(origin) })
-        .select({ kind: 'nodes', projection: { kind: 'value' } }),
-      { label: 'Admin Domain', maximum: 2, maximumPages: 2 },
-    )
+    const nodes = await readAllNodes(context.graph, domainList(originEquals(origin)), {
+      label: 'Admin Domain',
+      maximum: 2,
+      maximumPages: 2,
+    })
     if (nodes.length === 0) throw domainNotFound(origin)
     if (nodes.length > 1) throw responseInvalid('Admin answered several Domains of one origin.')
     return String(nodes[0]!.id)
   }
 
   const publicationsOf = (origin: string, version?: string): Promise<readonly Node[]> => {
-    const versions = Query.from({ nodes: [Domain] })
-      .filter({ predicate: originEquals(origin) })
-      .expand({ via: [AdminContract.edges.publicationOfDomain], direction: 'incoming' })
-      .filter({ class: Publication })
-    const selected =
-      version === undefined
-        ? versions
-        : versions.filter({
-            predicate: Property(AdminContract.properties.publication.version).equals(version),
-          })
+    const ofDomain = {
+      op: 'exists',
+      via: [ClassKey.of(AdminContract.edges.publicationOfDomain)],
+      direction: 'outgoing',
+      node: originEquals(origin),
+    } as const
     return readAllNodes(
       context.graph,
-      selected.select({ kind: 'nodes', projection: { kind: 'value' } }),
+      {
+        query: 'astrale.query/7',
+        list: {
+          nodes: [ClassKey.of(Publication)],
+          where:
+            version === undefined
+              ? ofDomain
+              : {
+                  op: 'and',
+                  operands: [
+                    ofDomain,
+                    {
+                      op: 'eq',
+                      property: AdminContract.properties.publication.version,
+                      value: version,
+                    },
+                  ],
+                },
+          select: 'value',
+        },
+      },
       version === undefined
         ? {
             label: 'Admin Publications',
@@ -142,10 +159,7 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
 
   return Object.freeze({
     domains: (page: { readonly size: number; readonly after?: string }) =>
-      context.graph.query(
-        Query.from({ nodes: [Domain] }).select({ kind: 'nodes', projection: { kind: 'value' } }),
-        { page: { size: page.size, ...(page.after === undefined ? {} : { after: page.after }) } },
-      ),
+      readNodePage(context.graph, domainList(), page, 'Admin Domains'),
     async index(origin: string): Promise<RegistryIndexV1> {
       try {
         const nodes = await publicationsOf(origin)
@@ -288,7 +302,19 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
 }
 
 function originEquals(origin: string) {
-  return Property(AdminContract.properties.domain.origin).equals(origin)
+  return { op: 'eq', property: AdminContract.properties.domain.origin, value: origin } as const
+}
+
+/** The Domains the caller may read, or the one `where` keeps. */
+function domainList(where?: ReturnType<typeof originEquals>): NodeListDocument {
+  return {
+    query: 'astrale.query/7',
+    list: {
+      nodes: [ClassKey.of(AdminContract.classes.Domain)],
+      ...(where === undefined ? {} : { where }),
+      select: 'value',
+    },
+  }
 }
 
 function domainNotFound(origin: string): RegistryError {

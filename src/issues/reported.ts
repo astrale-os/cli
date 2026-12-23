@@ -1,17 +1,14 @@
 import type { GraphApi } from '@astrale-os/sdk/client'
-import type { QueryAST, QueryResult } from '@astrale-os/sdk/query'
+import type { NodeId } from '@astrale-os/sdk/graph/node'
+import type { QueryDocument } from '@astrale-os/sdk/query'
 
 import { ClassKey } from '@astrale-os/sdk/graph/class'
-import { Path } from '@astrale-os/sdk/graph/path'
-import { Query, queryResult } from '@astrale-os/sdk/query'
 import { z } from 'zod'
 
 import { AstraleError } from '../errors'
 import { ISSUE_BODY, ISSUE_TITLE } from './submit'
 
 const ISSUES = 'issues.astrale.ai'
-const issueReportedBy = edgeClass('issue_reported_by')
-const issueHasComment = edgeClass('issue_has_comment')
 const PROPERTY = {
   reference: `${ISSUES}:class.Issue.property.reference`,
   status: `${ISSUES}:class.Issue.property.status`,
@@ -80,43 +77,41 @@ export async function readReportedIssues(
   graph: Pick<GraphApi, 'query'>,
   reporterId: string,
 ): Promise<ReportedIssue[]> {
-  const issues = Query.from({ nodes: [Path.parse(`@${reporterId}`)] }).expand({
-    via: [issueReportedBy],
-    direction: 'outgoing',
-  })
-  const comments = issues.expand({ via: [issueHasComment], direction: 'outgoing' })
-  const [issuePages, commentPages] = await Promise.all([
-    allPages(graph, issues.select({ kind: 'nodes', projection: { kind: 'value' } })),
-    allPages(
-      graph,
-      comments.select({
-        kind: 'edges',
-        binding: comments.edge,
-        projection: { edge: 'reference', source: 'reference', target: 'value' },
-      }),
-    ),
+  const reported = {
+    op: 'exists',
+    via: [classKey('issue_reported_by')],
+    direction: 'incoming',
+    node: { op: 'id', ids: [reporterId as NodeId] },
+  } as const
+  const [issues, comments] = await Promise.all([
+    allItems(graph, {
+      query: 'astrale.query/7',
+      list: { nodes: [classKey('Issue')], where: reported, select: 'value' },
+    }),
+    allItems(graph, {
+      query: 'astrale.query/7',
+      list: {
+        edges: [classKey('issue_has_comment')],
+        where: { op: 'source', operand: reported },
+        select: { edge: 'reference', source: 'reference', target: 'value' },
+      },
+    }),
   ])
   const threads = new Map<string, { id: string; body: string; createdAt: string }[]>()
-  for (const item of commentPages.flatMap((page) =>
-    queryResult.edgeItems(page, 'reported Issue Comments'),
-  )) {
-    if (item.target.kind !== 'value')
-      throw new TypeError('Reported Issue Comments must project their values.')
-    const props = commentProps.parse(item.target.value.props)
-    const thread = threads.get(item.source.value.id) ?? []
-    thread.push({
-      id: item.target.value.id,
-      body: props[PROPERTY.body],
-      createdAt: props[PROPERTY.createdAt],
-    })
-    threads.set(item.source.value.id, thread)
+  for (const { item, valuesOf } of comments) {
+    const issue = nodeId(item.source?.fact)
+    const id = nodeId(item.target?.fact)
+    const props = commentProps.parse(valuesOf(id))
+    const thread = threads.get(issue) ?? []
+    thread.push({ id, body: props[PROPERTY.body], createdAt: props[PROPERTY.createdAt] })
+    threads.set(issue, thread)
   }
-  return queryResult
-    .completeNodeValues(issuePages, 'reported Issues')
-    .map((node) => {
-      const props = issueProps.parse(node.props)
+  return issues
+    .map(({ item, valuesOf }) => {
+      const id = nodeId(item.fact)
+      const props = issueProps.parse(valuesOf(id))
       return {
-        id: node.id,
+        id,
         reference: props[PROPERTY.reference],
         title: props[PROPERTY.title],
         description: props[PROPERTY.issueBody] ?? props[PROPERTY.description] ?? '',
@@ -124,7 +119,7 @@ export async function readReportedIssues(
         priority: props[PROPERTY.priority],
         archived: props[PROPERTY.archived],
         updatedAt: props[PROPERTY.updatedAt],
-        comments: (threads.get(node.id) ?? [])
+        comments: (threads.get(id) ?? [])
           .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
           .map(({ id, body }) => ({ id, body })),
       }
@@ -149,16 +144,31 @@ export function findReportedIssue(
   return issue
 }
 
-async function allPages(graph: Pick<GraphApi, 'query'>, ast: QueryAST): Promise<QueryResult[]> {
-  const results: QueryResult[] = []
+type ListDocument = Extract<QueryDocument, { readonly list: unknown }>
+type ListAnswer = Awaited<ReturnType<typeof readPage>>
+
+const readPage = (graph: Pick<GraphApi, 'query'>, document: ListDocument, after?: string) =>
+  graph.query(document, {
+    paging: {
+      sizes: [{ at: [], size: PAGE_SIZE }],
+      ...(after === undefined ? {} : { after }),
+    },
+  })
+
+/** Every item of a list, each with the values its own page's table holds. */
+async function allItems(graph: Pick<GraphApi, 'query'>, document: ListDocument) {
+  const items: {
+    readonly item: ListAnswer['list']['items'][number]
+    readonly valuesOf: (id: string) => unknown
+  }[] = []
   let after: string | undefined
-  while (results.length < MAXIMUM_PAGES) {
-    const response = await graph.query(ast, {
-      page: { size: PAGE_SIZE, ...(after === undefined ? {} : { after }) },
-    })
-    results.push(response.result)
-    after = response.page.next
-    if (after === undefined) return results
+  for (let pages = 0; pages < MAXIMUM_PAGES; pages += 1) {
+    const { list, facts } = await readPage(graph, document, after)
+    const values = new Map(facts.map((entry) => [String(entry.fact), entry.values]))
+    const valuesOf = (id: string) => values.get(id)
+    items.push(...list.items.map((item) => ({ item, valuesOf })))
+    if (list.complete) return items
+    after = list.cursor
   }
   throw new AstraleError(
     'ISSUE_LIST_TOO_LARGE',
@@ -166,6 +176,11 @@ async function allPages(graph: Pick<GraphApi, 'query'>, ast: QueryAST): Promise<
   )
 }
 
-function edgeClass(name: string) {
-  return ClassKey.ref(ClassKey.of({ origin: ISSUES, kind: 'class', name }))
+function nodeId(fact: unknown): string {
+  if (typeof fact !== 'string') throw new TypeError('A reported Issue read answered no Node.')
+  return fact
+}
+
+function classKey(name: string) {
+  return ClassKey.of({ origin: ISSUES, kind: 'class', name })
 }

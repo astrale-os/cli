@@ -113,16 +113,10 @@ test("a session Studio serves holds its routes in memory: nothing of it reaches 
 
 test("Admin's Domains are read by Admin's contract, whole or not at all, from the Admin instance named", async () => {
   const keys = AdminContract.properties.domain
-  const node = (props: Record<string, unknown>) => ({ kind: 'value', value: { id: 'n', props } })
+  const node = (props: Record<string, unknown>) => ({ id: 'n', props })
   const pages = [
-    {
-      result: {
-        kind: 'nodes',
-        nodes: [node({ [keys.origin]: 'shell.astrale.ai', [keys.name]: 'Shell' })],
-      },
-      page: { next: 'c1' },
-    },
-    { result: { kind: 'nodes', nodes: [node({ [keys.name]: 'No origin' })] }, page: {} },
+    { nodes: [node({ [keys.origin]: 'shell.astrale.ai', [keys.name]: 'Shell' })], next: 'c1' },
+    { nodes: [node({ [keys.name]: 'No origin' })] },
   ]
   const asked: unknown[] = []
   adminRegistry = {

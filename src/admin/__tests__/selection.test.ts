@@ -9,7 +9,7 @@ import type { AdminGraphQueryApi } from '../graph'
 import { AdminContract } from '../contract'
 import { connectAdminInstances } from '../instance/client'
 import { resolveAdminFleet } from '../selection'
-import { adminSession } from './fixture'
+import { adminSession, nodeListAnswer } from './fixture'
 
 function fixture(entries: Entries, explicit?: string) {
   const nodes = entries.map(([slug]) => ({
@@ -20,13 +20,7 @@ function fixture(entries: Entries, explicit?: string) {
       [K.classes.Named.properties.name.key]: slug,
     }),
   }))
-  const query = mock(async () => ({
-    result: {
-      kind: 'nodes' as const,
-      nodes: nodes.map((value) => ({ kind: 'value' as const, value })),
-    },
-    page: {},
-  }))
+  const query = mock(async () => nodeListAnswer(nodes))
   const remote = adminSession((target, input) => {
     if (target.endsWith(':class.Identity:can')) {
       expect(input).toMatchObject({ policy: '/:admin.astrale.ai:policy.UseFleet' })
@@ -44,6 +38,7 @@ function fixture(entries: Entries, explicit?: string) {
       graph: { query } as unknown as AdminGraphQueryApi,
       session: remote.session,
     },
+    nodes,
     query,
     remote,
   }
@@ -134,21 +129,12 @@ test('lists the usable choices and never creates when default is one of several'
 })
 
 test('checks subsequent pages before automatically selecting a Fleet', async () => {
-  const { context, query } = fixture([
+  const { context, nodes, query } = fixture([
     ['default', true],
     ['shared', true],
   ])
-  const all = await query()
-  query.mockClear()
-  query.mockResolvedValueOnce({
-    ...all,
-    result: { ...all.result, nodes: all.result.nodes.slice(0, 1) },
-    page: { next: 'second' },
-  })
-  query.mockResolvedValueOnce({
-    ...all,
-    result: { ...all.result, nodes: all.result.nodes.slice(1) },
-  })
+  query.mockResolvedValueOnce(nodeListAnswer(nodes.slice(0, 1), 'second'))
+  query.mockResolvedValueOnce(nodeListAnswer(nodes.slice(1)))
   await expect(resolveAdminFleet(context)).rejects.toMatchObject({
     code: 'FLEET_SELECTION_REQUIRED',
   })

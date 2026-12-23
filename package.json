@@ -1,6 +1,6 @@
 {
   "name": "@astrale-os/cli",
-  "version": "1.0.0-beta.228",
+  "version": "1.0.0-beta.229",
   "private": true,
   "description": "Astrale CLI — connect to existing Astrale kernels",
   "keywords": [
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@astrale-os/shell": "0.7.0-beta.30",
-    "@astrale-os/studio": "0.1.0-beta.13",
+    "@astrale-os/studio": "0.1.0-beta.14",
     "@inquirer/prompts": "^10.0.0",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",

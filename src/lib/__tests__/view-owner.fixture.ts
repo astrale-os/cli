@@ -11,6 +11,7 @@ import type { InstanceRootToken } from '../../admin/instance'
 import type { OwnerAccessDependencies } from '../view/owner'
 import type { ViewServeConfig } from '../view/session'
 
+import { nodeListAnswer } from '../../admin/__tests__/fixture'
 import { mintedCredential, sessionView } from './view.fixture'
 
 export type View = ViewServeConfig['session']['view']
@@ -99,14 +100,11 @@ export function instanceKernel(
     sessions.push(own)
     const by = () => presentWith(source)
     if (auth === undefined) auth = source
-    const graph = async (call: { input: { ast: unknown } }) => {
+    const graph = async (call: { input: unknown }) => {
       await by()
-      const users = JSON.stringify(call.input.ast).includes('shell.astrale.ai')
+      const users = JSON.stringify(call.input).includes('shell.astrale.ai')
       const nodes = users ? [ALICE, BOB] : [AGENT, BOB, ALICE]
-      return {
-        result: { kind: 'nodes', nodes: nodes.map((value) => ({ kind: 'value', value })) },
-        page: {},
-      }
+      return nodeListAnswer(nodes)
     }
     return {
       session: {
