@@ -1,4 +1,4 @@
-# Upgrading an instance to Shell Roles — subclass model (deprecated)
+# Upgrading an instance to Shell Roles: subclass model (deprecated)
 
 > **Deprecated (L-CLI-2).** This page moves an instance whose Shell predates Shell Roles (Core
 > groups "Administrators", "Members", "Applications" and "View only", `member_of_group`, accounts

@@ -147,8 +147,9 @@ export default defineProject({
   `astrale domain install -i <instance>` chooses (`deployment.md`). `astrale({ instance:
   '<instance domain>' })` deploys on that instance's own Services instead of Admin's (a Dev
   instance; the origin must then sit under the instance's domain, such as `crm.lea.eu.astrale.ai`).
-  `astrale()` refuses `signingIdentity`, `organization`; an Environment declaring `installation`
-  is refused.
+  `astrale({ organization: '<id>' })` names the Organization that owns and pays for the Service
+  on Admin's Services (never with `instance`); an unknown parameter is refused, and an Environment
+  declaring `installation` is refused.
 - It sets what the Runtime's `environment` declares: each required secret in its secrets file, each
   required variable without a default in `vars`. `deploy` and `publish` refuse it otherwise, before
   any effect (`deployment.md`, Secrets of a deployment).

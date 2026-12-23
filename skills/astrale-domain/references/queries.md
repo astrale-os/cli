@@ -93,11 +93,13 @@ filter is written in place: `filter.author && i.author.is(filter.author)`.
 | --- | --- |
 | `p.eq(v)` | Equal. `eq(null)` matches a stored null. |
 | `p.in(values)` | One of at most 16 values. |
-| `node.id.eq(id)`, `node.id.in(ids)` | The Node is this one, or one of these; `id.in` takes any length at a read's root. |
+| `node.id.eq(id)`, `node.id.in(ids)` | The Node is this one, or one of these; `id.in` takes any length at a read's root; elsewhere a read carries at most 32,768 ids and values. |
 | `node.path.eq(path)`, `node.path.in(paths)` | The Node is at this path, or at one of these. |
 | `p.isSet()`, `p.isMissing()` | The value is present, or absent. |
 | `p.gt`, `p.gte`, `p.lt`, `p.lte`, `p.between(lower, upper)` | Ranges on text, numbers, instants, dates, durations and open values; `between` is `lower <= value < upper`. |
-| `p.startsWith(prefix)` | A text prefix. |
+| `p.startsWith(prefix)` | An exact text prefix. |
+| `p.search(text)` | Each input word matches the start of a word in the text; word order, case, accents and character width can differ. |
+| `p.relevance(text)` | An order key: matches ranked by a full phrase prefix, then by the least word matching the longest input word. The Property must be searchable. |
 | `node.is(Class)`, `node.isExactly(Class)` | The Node is of the Class (or a subclass for `is`); narrows the handle and the rows. |
 | `node.is(Class, (n) => conditions)` | Of the Class, and meeting conditions written on the narrowed handle. |
 | `c.and(…)`, `c.or(…)`, `c.not()` | Combinators on any condition. |
@@ -109,7 +111,7 @@ Terms by the Property's value kind:
 
 | Kind | Terms |
 | --- | --- |
-| text, instant, date (text order, chronological) | `eq` `in` `gt` `gte` `lt` `lte` `between` `startsWith` `isSet` `isMissing` `asc` `desc` |
+| text, instant, date (text order, chronological) | `eq` `in` `gt` `gte` `lt` `lte` `between` `startsWith` `isSet` `isMissing` `asc` `desc`; on text, also `search` `relevance` |
 | number, duration (milliseconds) | `eq` `in` `gt` `gte` `lt` `lte` `between` `isSet` `isMissing` `asc` `desc` |
 | enum, boolean | `eq` `in` `isSet` `isMissing` `asc` `desc` |
 | JSON value | `eq` `isSet` `isMissing` |
@@ -130,6 +132,21 @@ without the value sort last; `asc({ missing: 'first' })` sorts them first.
   deterministic.
 - On a union whose Classes map one name to different Properties, that name filters but does not
   order. A set or JSON Property never orders.
+
+### Search
+
+```ts
+d.Invoice.where((i) => i.title.search('fac 2023'))
+  .orderBy((i) => i.title.relevance('fac 2023'))
+  .page({ max: 20 })
+```
+
+- A text Node Property is searchable with `property(z.string(), { searchable: true })`; every Named
+  Class inherits a searchable `Named.name`. `search` filters on an ordinary text Property too.
+- An input holds at most 256 Unicode scalars and eight words. `elo mar` finds `Élodie Martin`;
+  typos, stemming and matches inside a word are not found.
+- A search page may answer no row with a `next` cursor: continue with `after` or narrow the input.
+  A single-snapshot verb (`first()`) whose prefix is too short raises `PARTIAL` (`stop`, `next`).
 
 ## Relations
 
@@ -266,10 +283,12 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
 | `NOT_FOUND` | A root `get` found nothing. | `class`; `target` |
 | `NOT_READABLE` | `get` or `find` met a fact the reader may not read. | `class`; `id`, a Node id or an Edge key |
 | `INTEGRITY` | A relation's `get` found none, or a second row came where one is allowed. | `relation`; `parent`; `found: 0 \| 2` |
-| `TOO_MANY` | Past a verb's `max`, `query.all`'s, the Query's rows or reads, or the answer's bytes. | `limit: 'max' \| 'rows' \| 'reads' \| 'bytes'`; `bound` |
+| `TOO_MANY` | Past a verb's `max`, `query.all`'s, the Query's rows or reads, or the bytes or members the Kernel allows one answer. | `limit: 'max' \| 'rows' \| 'reads' \| 'bytes' \| 'members'`; `bound` |
+| `PARTIAL` | A bounded search page could not prove the verb's result. | `stop: 'budget' \| 'preparing'`; `next` |
 | `REFUSED` | The Kernel refused the read. | `kernelCode`; `retryable` |
-| `INPUT_INVALID` | The SDK or the Kernel refused the document before reading. | `kernelCode`, `phase`, `path`; `limit: 'in'` |
-| `OUTDATED` | The Host's Registry does not match the Domain's build. | `kernelCode: 'QUERY_EXPECTATION_MISMATCH'` |
+| `INPUT_INVALID` | The SDK or the Kernel refused the document before reading. | `kernelCode`, `phase`, `path`; `limit`: `'in'` (past 16 values), `'count'` (`upTo` past 1,000,000), `'counted-per-page'`, `'condition-witnesses'` |
+| `OUTDATED` | The read names in `expected` a Domain revision the Host does not serve; the SDK sends none. | `kernelCode: 'QUERY_EXPECTATION_MISMATCH'` |
+| `UNCERTIFIED` | No validation covers the Instance's data (break-glass release); not sent again. | `kernelCode: 'INSTANCE_UNCERTIFIED'` |
 | `UNSUPPORTED` | The Host does not serve the `feature`. | `feature: 'v7' \| 'classes' \| 'reachable'` |
 
 `isQueryError(error, code?)` recognizes one.
@@ -303,7 +322,7 @@ The linter owns the rest: the Class beside an id, constant bounds, one read per 
 | Read a list, then filter, sort or count it in JavaScript | `where`, `orderBy`, `count`, `exists`: the Kernel does it |
 | Rows read for their ids | `.ref()`: no value leaves the Kernel |
 | The View, its card and an Action each read the same data | Read it once and pass it down; components with the same `useQuery` input share one read |
-| `useAction(save)`, which re-reads the whole View | `useAction(save, { refresh: { queries: [queryRefresh(taskList, input)] } })` |
+| A defined Mutation through `useMutation(m)`, which re-reads every Query | `useMutation(m, { refresh: { queries: [queryRefresh(taskList, input)] } })` |
 | A tab, card or dialog that reads before it is shown | `useQuery(q, shown ? input : skip)` |
 | A timer that re-reads what rarely changes | read on opening and on return to the page; poll only what must be live |
 
@@ -319,9 +338,9 @@ Bridge inside the Query, with a step or in `output`; the bridge counts toward it
 | --- | --- |
 | A value compared with a parent's | A first step reads the parent, the next compares; or filter in `output`. |
 | Two parts of a pattern meeting at one Node | Read both with `.with`, compare in `output`. |
-| A hierarchy by depth, or cut at a depth | One step per level with `id.in`, up to 8 steps. |
+| A hierarchy by depth, or cut at a depth | `.reachable()` reads every level in no order of depth; for a depth, one step per level with `id.in`, up to 8 steps. |
 | Sums, averages, groups | Read the values with `all({ max })`, compute in `output`. |
-| Case-insensitive search, locale sorting | A normalized Property the Domain writes, or sort in `output`. |
+| Infix or typo-tolerant search, locale sorting | A normalized Property the Domain writes, or filter and sort in `output`. |
 
 ## Guard ranges
 

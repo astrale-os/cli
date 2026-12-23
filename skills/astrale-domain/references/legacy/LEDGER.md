@@ -1,4 +1,4 @@
-# Legacy ledger — `astrale-domain` skill references
+# Legacy ledger: `astrale-domain` skill references
 
 Guides for Domains and instances that still run a previous model, and for moving them across a
 breaking change, by the method of [`docs/legacy.md`](../../../../docs/legacy.md) in the CLI

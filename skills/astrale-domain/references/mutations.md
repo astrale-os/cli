@@ -83,7 +83,7 @@ Semantics:
 | `STATE_TRANSITION_ILLEGAL` | SDK-side, before sending: `event` is not declared from `from` | `from`, `event` |
 
 The Kernel's no-effect refusals (`MUTATION_SNAPSHOT_STALE`, `MUTATION_RESOURCE_EXHAUSTED`,
-`MUTATION_CAPACITY_EXHAUSTED`, `MUTATION_UNAVAILABLE`, `MUTATION_CANCELLED`,
+`MUTATION_CAPACITY_EXHAUSTED`, `MUTATION_BACKEND_UNAVAILABLE`, `MUTATION_CANCELLED`,
 `MUTATION_DEADLINE_EXCEEDED`, `MUTATION_INPUT_INVALID`) committed nothing. `reject` maps only the
 expected business refusals to a declared error or an output; it rethrows everything else. Without
 `reject`, every refusal is thrown.
