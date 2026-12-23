@@ -76,19 +76,22 @@ const announced = new Set<string>()
  * Say once per process which account calls which instance. A terminal always reads it. A machine
  * (an agent, a script) reads it only when the command left something implicit: a command naming
  * both its instance and its account learns nothing from it, and keeps its stderr to the one JSON
- * failure it may print. A default choice, from a machine, on a host with several signed-in
- * accounts, becomes a warning naming `--as`.
+ * failure it may print. The Admin is one target a command reaches by itself (`domain list` reads
+ * its catalog): naming the account is enough there. A default choice, from a machine, on a host
+ * with several signed-in accounts, becomes a warning naming `--as`.
  */
 export async function announceCaller(
   options: ConnectionOptions & { readonly json?: boolean; readonly raw?: boolean },
   target: Pick<ConnectionTarget, 'slug' | 'url'>,
   choice: CallerChoice,
   accounts: () => Promise<number> = signedInAccounts,
+  scope: { readonly admin?: boolean } = {},
 ): Promise<void> {
   const machine = isMachine(options)
-  const named = options.instance !== undefined || options.url !== undefined
-  if (machine && named && (choice.source === 'as' || choice.source === 'creds')) return
-  if (machine && named && choice.source === 'anonymous') return
+  const named = scope.admin === true || options.instance !== undefined || options.url !== undefined
+  const explicit =
+    choice.source === 'as' || choice.source === 'creds' || choice.source === 'anonymous'
+  if (machine && named && explicit) return
   const line = callerLine(target, choice)
   if (announced.has(line)) return
   announced.add(line)
