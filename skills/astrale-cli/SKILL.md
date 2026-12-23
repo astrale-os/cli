@@ -7,8 +7,8 @@ description: Use the standalone Astrale CLI (`astrale`) - which command for whic
 
 `astrale` targets existing Kernels: instances and identities, graph reads and writes, calls,
 Domain installs, the journal, Views. It does not build or run Domains: the SDK's `astrale-domain`
-binary owns `build`, `deploy`, `publish`, `diff`, `yank`, `list`, `lint`, `package` and tests
-(astrale-domain skill).
+binary owns `build`, `deploy`, `publish`, `diff`, `yank`, `list`, `lint`, `package`, `upgrade` and
+tests (astrale-domain skill).
 
 `astrale --help` and `astrale <command> --help` are authoritative for flags, defaults, output
 shapes and examples: read them before using a command. This skill says which command to pick, the
