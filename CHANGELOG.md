@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-beta.232](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.231...cli/v1.0.0-beta.232) (2026-12-23)
+
+
+### Features
+
+* **instance:** name the Organization of a new instance ([#1246](https://github.com/astrale-os/cli/issues/1246)) ([18eeb38](https://github.com/astrale-os/cli/commit/18eeb3801d7c12ae0decdc58674978c120bced68))
+
+
+### Bug Fixes
+
+* **instance:** reach an instance addressed under astrale.cloud ([#1243](https://github.com/astrale-os/cli/issues/1243)) ([a8c0d0f](https://github.com/astrale-os/cli/commit/a8c0d0fa30cff340c4d4ac1e433ca0eafc0b2084))
+* **skills:** align the CLI docs, specs and skills with the current code ([#1242](https://github.com/astrale-os/cli/issues/1242)) ([6056f6f](https://github.com/astrale-os/cli/commit/6056f6f8fdae33e261d4d59d456ded94c47c624c))
+
 ## [1.0.0-beta.231](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.230...cli/v1.0.0-beta.231) (2026-12-23)
 
 
