@@ -169,6 +169,8 @@ still updating installed Astrale skills and project SDK dependencies.
 On ordinary interactive launches, Astrale checks for CLI updates at most once
 per 24 hours and offers **Update now**, **Later**, or **Do not offer this version
 again**. It also detects stale local Astrale skills and offers to repair them.
+A coding agent cannot answer: it reads one line on stderr, with the update command,
+on every command until the CLI is current. Scripts and CI get neither.
 
 ## Reporting an issue
 
