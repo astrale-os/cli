@@ -66,7 +66,7 @@ inventory can be produced at build time via a license-extraction plugin.
 
 ## Domain Studio
 
-The executable embeds `@astrale-os/studio` 0.1.0-beta.14: its server, compiled into the
+The executable embeds `@astrale-os/studio` 0.1.0-beta.15: its server, compiled into the
 executable, and its pre-built web client. Studio is licensed under its own terms, below, not
 under the Apache License 2.0 of the CLI's own code; the third-party components it bundles follow
 them, with their licenses and notices, as the Studio package ships them.
@@ -116,7 +116,7 @@ For any use that these terms do not allow, contact Astrale.
 
 ### Domain Studio's third-party notices
 
-`@astrale-os/studio` 0.1.0-beta.14 is licensed under Astrale's terms (see `LICENSE`).
+`@astrale-os/studio` 0.1.0-beta.15 is licensed under Astrale's terms (see `LICENSE`).
 
 Its client build (`client/dist`) bundles third-party packages, and its sources run with the
 packages it depends on, which the Astrale CLI compiles into its executable. Each is listed below
@@ -181,6 +181,7 @@ SOFTWARE.
 | `@isaacs/nonrecursive-glob-match` | 1.1.0 | BlueOak-1.0.0 |
 | `@lucide/icons` | 1.91.0 | ISC |
 | `@noble/hashes` | 2.3.0 | MIT |
+| `@noble/hashes` | 2.5.0 | MIT |
 | `@openai/codex` | 0.165.0 | Apache-2.0 |
 | `@radix-ui/react-arrow` | 1.1.20 | MIT |
 | `@radix-ui/react-collapsible` | 1.2.4 | MIT |
@@ -214,11 +215,11 @@ SOFTWARE.
 | `@radix-ui/react-use-size` | 1.1.7 | MIT |
 | `@radix-ui/react-visually-hidden` | 1.2.16 | MIT |
 | `@radix-ui/utils` | 0.0.5 | MIT |
-| `@tanstack/devtools-event-client` | 0.4.4 | MIT |
-| `@tanstack/pacer` | 0.20.1 | MIT |
+| `@tanstack/devtools-event-client` | 0.5.1 | MIT |
+| `@tanstack/pacer` | 0.23.1 | MIT |
 | `@tanstack/query-core` | 5.108.7 | MIT |
 | `@tanstack/react-query` | 5.108.7 | MIT |
-| `@tanstack/store` | 0.9.3 | MIT |
+| `@tanstack/store` | 0.11.3 | MIT |
 | `@ts-morph/common` | 0.29.1 | MIT |
 | `@types/debug` | 4.1.13 | MIT |
 | `@types/estree` | 1.0.9 | MIT |
@@ -277,6 +278,7 @@ SOFTWARE.
 | `hast-util-to-jsx-runtime` | 2.3.6 | MIT |
 | `hast-util-whitespace` | 3.0.0 | MIT |
 | `hono` | 4.13.23 | MIT |
+| `hono` | 5.0.3 | MIT |
 | `html-url-attributes` | 3.0.1 | MIT |
 | `inline-style-parser` | 0.2.7 | MIT |
 | `input-otp` | 1.5.0 | MIT |
@@ -1355,6 +1357,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+##### @noble/hashes 2.5.0
+
+- **License:** MIT
+- **Source:** https://github.com/paulmillr/noble-hashes
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the “Software”), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ##### @openai/codex 0.165.0
 
 - **License:** Apache-2.0
@@ -2290,7 +2321,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @tanstack/devtools-event-client 0.4.4
+##### @tanstack/devtools-event-client 0.5.1
 
 - **License:** MIT
 - **Source:** https://github.com/TanStack/devtools
@@ -2319,7 +2350,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @tanstack/pacer 0.20.1
+##### @tanstack/pacer 0.23.1
 
 - **License:** MIT
 - **Source:** https://github.com/TanStack/pacer
@@ -2406,7 +2437,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @tanstack/store 0.9.3
+##### @tanstack/store 0.11.3
 
 - **License:** MIT
 - **Source:** https://github.com/TanStack/store
@@ -4335,6 +4366,35 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ##### hono 4.13.23
+
+- **License:** MIT
+- **Source:** https://github.com/honojs/hono
+
+```text
+MIT License
+
+Copyright (c) 2021 - present, Yusuke Wada and Hono contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+##### hono 5.0.3
 
 - **License:** MIT
 - **Source:** https://github.com/honojs/hono

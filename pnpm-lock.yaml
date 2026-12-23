@@ -110,11 +110,11 @@ importers:
   .:
     dependencies:
       '@astrale-os/shell':
-        specifier: 0.7.0-beta.30
-        version: 0.7.0-beta.30(@astrale-os/sdk@0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))
+        specifier: 0.7.0-beta.32
+        version: 0.7.0-beta.32(@astrale-os/sdk@0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))
       '@astrale-os/studio':
-        specifier: 0.1.0-beta.14
-        version: 0.1.0-beta.14(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
+        specifier: 0.1.0-beta.15
+        version: 0.1.0-beta.15(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
       '@inquirer/prompts':
         specifier: ^10.0.0
         version: 10.0.0(@types/node@24.19.5)
@@ -144,8 +144,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.117
-        version: 0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
+        specifier: 0.6.0-beta.121
+        version: 0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
       '@astrale-os/ui':
         specifier: 1.0.0-beta.51
         version: 1.0.0-beta.51(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -201,8 +201,8 @@ importers:
   scripts/qualification/studio-fixture:
     dependencies:
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.117
-        version: 0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
+        specifier: 0.6.0-beta.121
+        version: 0.6.0-beta.121(@hono/node-server@2.1.5(hono@5.0.3))(zod@4.6.7)
 
 packages:
 
@@ -285,28 +285,28 @@ packages:
       zod:
         optional: true
 
-  '@astrale-os/kernel-client@1.0.0-beta.68':
-    resolution: {integrity: sha512-PAkLM0aIh/y9RRpKarqCXZ16QON7uUzfxZVEUyZu/jgY2Ymeur2RUjm7ORFIgTUf+1XUJ9DcIbc4uy73TBXDjQ==, tarball: https://registry.npmjs.org/@astrale-os/kernel-client/-/kernel-client-1.0.0-beta.68.tgz}
+  '@astrale-os/kernel-client@1.0.0-beta.71':
+    resolution: {integrity: sha512-xnqPkrloBTH6osp6Y9b8wtOV1GLiviYEp6DxjHbWZ7bc7gPjXSI9Q5zave6ZirW/giH8cglP1NDO1sXCbz40qw==, tarball: https://registry.npmjs.org/@astrale-os/kernel-client/-/kernel-client-1.0.0-beta.71.tgz}
 
-  '@astrale-os/kernel-core@1.0.0-beta.64':
-    resolution: {integrity: sha512-1ravwTO40OwFHEND9l1dt9XgoQK4IcaPqJM3KD1WjMUQwWpRcRwCbIgDH4jVfKxtSoxKCc1rsICGogBfpoAlGA==, tarball: https://registry.npmjs.org/@astrale-os/kernel-core/-/kernel-core-1.0.0-beta.64.tgz}
+  '@astrale-os/kernel-core@1.0.0-beta.67':
+    resolution: {integrity: sha512-THfYvmh1KZlLZ6dMvI1PQD0t8WyL8AXaswSkCnKSRjB+tAtRq2MRxlnPmr3dgocW6/MNE+L3L/qzuEWVPLuUKA==, tarball: https://registry.npmjs.org/@astrale-os/kernel-core/-/kernel-core-1.0.0-beta.67.tgz}
     peerDependencies:
       zod: ^4.6.7
 
-  '@astrale-os/kernel-dsl@1.0.0-beta.48':
-    resolution: {integrity: sha512-uVyXgWFfbkZK/eK1HZjDAEoSTeO2TQKiuOsRj6qI/iq966aB3WnOvNjNnIrigMa2V5AHIq7b/YxRJbWzmc5Www==, tarball: https://registry.npmjs.org/@astrale-os/kernel-dsl/-/kernel-dsl-1.0.0-beta.48.tgz}
+  '@astrale-os/kernel-dsl@1.0.0-beta.51':
+    resolution: {integrity: sha512-LV2g9Rt7qFiKuYlm1Dg9wv7NjmrlCHae65TP2pDYIK54oqGuZyMDcEFp6XxI3xAeLwFI4Ccp8Oz0f4qxmfO6HA==, tarball: https://registry.npmjs.org/@astrale-os/kernel-dsl/-/kernel-dsl-1.0.0-beta.51.tgz}
 
-  '@astrale-os/kernel-protocol@1.0.0-beta.65':
-    resolution: {integrity: sha512-tru8gRb7d6jFPIdiIKUVMjOnQnFRdx1IJ2w6tOl+ctvMQlH2gsEa/7xrHGOXX6kXPT8Qu7bPywFxoFyp8eW0kA==, tarball: https://registry.npmjs.org/@astrale-os/kernel-protocol/-/kernel-protocol-1.0.0-beta.65.tgz}
+  '@astrale-os/kernel-protocol@1.0.0-beta.68':
+    resolution: {integrity: sha512-1kUqM7A7h2w1vkEmO79A/GGQzYlEejVl7T6GQT5KJEIhqAv8uu1YjObKGxJxPt+Wh5G6ndcyBNlM01pVbrMrbg==, tarball: https://registry.npmjs.org/@astrale-os/kernel-protocol/-/kernel-protocol-1.0.0-beta.68.tgz}
 
-  '@astrale-os/kernel-server@1.0.0-beta.65':
-    resolution: {integrity: sha512-jAcI/YRsAes/MLoDShEYQ8euvPvuvmPD+pF8o7ve9/sQOak++jKJZwaOuf1Cu6mHhNzKznXqB1cUdle2zzZTOA==, tarball: https://registry.npmjs.org/@astrale-os/kernel-server/-/kernel-server-1.0.0-beta.65.tgz}
+  '@astrale-os/kernel-server@1.0.0-beta.68':
+    resolution: {integrity: sha512-4FuujkGDbxq4CIloLP6dNr8xVuTtJfNkxmdCkjnoJqeIHwYBwfUetQ01XG9ZJZFjhBoScFqiUyhZdVVElwvbJQ==, tarball: https://registry.npmjs.org/@astrale-os/kernel-server/-/kernel-server-1.0.0-beta.68.tgz}
 
   '@astrale-os/ox@0.2.0':
     resolution: {integrity: sha512-/TGDIfVOU6Bi8ACqb8ZWo6U6dMJI5QnR/+TvXoT9dHDDFCrkbAjPfr6huHoiHJOW/99ELAbmVYpuSm+l/jHT2Q==, tarball: https://registry.npmjs.org/@astrale-os/ox/-/ox-0.2.0.tgz}
 
-  '@astrale-os/sdk@0.6.0-beta.117':
-    resolution: {integrity: sha512-wVZF6PfZve5yKJoJvR4NlGIYk1KXQVPtpDcZ1ChdNBQP6UAhkyn9vdkmuQllfEPHJS7OJQVpfXqpJ67sG3tcgw==, tarball: https://registry.npmjs.org/@astrale-os/sdk/-/sdk-0.6.0-beta.117.tgz}
+  '@astrale-os/sdk@0.6.0-beta.121':
+    resolution: {integrity: sha512-mNP2zXEAAhHXqhPskZJwJTg3WbpJQPp4hENj8I7HBlkTOhv/8i9wxyUKt4VUlqajAB1YxNm6rUKVRzsT8728Gw==, tarball: https://registry.npmjs.org/@astrale-os/sdk/-/sdk-0.6.0-beta.121.tgz}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -316,13 +316,13 @@ packages:
       '@hono/node-server':
         optional: true
 
-  '@astrale-os/shell@0.7.0-beta.30':
-    resolution: {integrity: sha512-pBENZEpOhudkdCW0nMEXcZ1Cf2U6bgENxTxQ66YuhS/1w7MBxED9YoFA/HB+f785xlQGp/jIqrXYOA4zAHd6zA==, tarball: https://registry.npmjs.org/@astrale-os/shell/-/shell-0.7.0-beta.30.tgz}
+  '@astrale-os/shell@0.7.0-beta.32':
+    resolution: {integrity: sha512-yv4riQsybI5hQnOCiqizJj9f1BsJfdk7qFFslaaDrARf6qT9Mm2U9Nckt4cq0xxXw7jfn8a79D8EGQ3rl/De3g==, tarball: https://registry.npmjs.org/@astrale-os/shell/-/shell-0.7.0-beta.32.tgz}
     peerDependencies:
       '@astrale-os/sdk': '>=0.6.0-beta.61 <1.0.0'
 
-  '@astrale-os/studio@0.1.0-beta.14':
-    resolution: {integrity: sha512-WYI7nHhPmkSN9AMnoMlsoHBxhq8m1ezj+meE866Cz5z1ihc0FVggJFvQRtIryEi2OHKKrZ/Kn/5df+lAZHx/SA==, tarball: https://registry.npmjs.org/@astrale-os/studio/-/studio-0.1.0-beta.14.tgz}
+  '@astrale-os/studio@0.1.0-beta.15':
+    resolution: {integrity: sha512-jzrsPY4jB6u7jPK1hTsGjqlgdF5uQ+kjkLoKv3TKl7rnr5UjLQsBoCt3gGCPhgx2SCHsGPDe35Nv0Y9YoJYLxw==, tarball: https://registry.npmjs.org/@astrale-os/studio/-/studio-0.1.0-beta.15.tgz}
 
   '@astrale-os/ui@1.0.0-beta.51':
     resolution: {integrity: sha512-oQqkWDHQ7j4bRQAgMwjZaveHzBSuF8TufAYfNRxqd4UeP51EjghxQ4bEasoncfiXq9ZLJlqASicMUxWqF9dEbw==, tarball: https://registry.npmjs.org/@astrale-os/ui/-/ui-1.0.0-beta.51.tgz}
@@ -648,8 +648,8 @@ packages:
       '@cfworker/json-schema':
         optional: true
 
-  '@noble/hashes@2.3.0':
-    resolution: {integrity: sha512-oN+QwyX7VSHotibwubG3kpzbwKrfnyR6OOO+3Nk/53ADL7FmgHHz4TgrbaYKvvOw09u6QTx0oiH1cNCIOuN0CQ==, tarball: https://registry.npmjs.org/@noble/hashes/-/hashes-2.3.0.tgz}
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==, tarball: https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.0.tgz}
     engines: {node: '>= 20.19.0'}
 
   '@openai/codex@0.165.0':
@@ -1045,17 +1045,16 @@ packages:
     resolution: {integrity: sha512-PynqGLZsZvwM9tqD/CUxkOIfyd6K5elZ2MooauzJryP/UqXYgi3yYbtt3N0Xe+MHV/eFKPFQCEfIKAqlAS1CBg==, tarball: https://registry.npmjs.org/@tailwindcss/oxide/-/oxide-4.3.5.tgz}
     engines: {node: '>= 20'}
 
-  '@tanstack/devtools-event-client@0.4.4':
-    resolution: {integrity: sha512-6T5Yop/793YI+H+5J8Hsyj4kCih9sl4t3ElLgKioW5hk3ocn+ZdSJ94tT7vL7uabxSugWYBZlOTMPzEw2puvQw==, tarball: https://registry.npmjs.org/@tanstack/devtools-event-client/-/devtools-event-client-0.4.4.tgz}
-    engines: {node: '>=18'}
-    hasBin: true
-
-  '@tanstack/pacer@0.20.1':
-    resolution: {integrity: sha512-ZNQ1bIL6eUXVKdic0tiImvBVkWrg/IoSK6VIacTrO3d3HAGnd70qFJNJagR/YOJIOw4EKGWnodwpYZkN1pWuVQ==, tarball: https://registry.npmjs.org/@tanstack/pacer/-/pacer-0.20.1.tgz}
+  '@tanstack/devtools-event-client@0.5.1':
+    resolution: {integrity: sha512-MiBx6Ybr65MFatCnk8IJzhGxd4hvsvEap4aT0gXOC274rV4hm0UPNHxznB5KGYtu84aXrIAsJEBElqzdPe+eeg==, tarball: https://registry.npmjs.org/@tanstack/devtools-event-client/-/devtools-event-client-0.5.1.tgz}
     engines: {node: '>=18'}
 
-  '@tanstack/store@0.9.3':
-    resolution: {integrity: sha512-8reSzl/qGWGGVKhBoxXPMWzATSbZLZFWhwBAFO9NAyp0TxzfBP0mIrGb8CP8KrQTmvzXlR/vFPPUrHTLBGyFyw==, tarball: https://registry.npmjs.org/@tanstack/store/-/store-0.9.3.tgz}
+  '@tanstack/pacer@0.23.1':
+    resolution: {integrity: sha512-ROZj19aPPGYebeRPhFZNRlqNaR2e4vkcLbgiXfbi5uJu8WiW/etsYmkcAcoSQRGOwGZbbioWRX7xssewDRVRhw==, tarball: https://registry.npmjs.org/@tanstack/pacer/-/pacer-0.23.1.tgz}
+    engines: {node: '>=20'}
+
+  '@tanstack/store@0.11.3':
+    resolution: {integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w==, tarball: https://registry.npmjs.org/@tanstack/store/-/store-0.11.3.tgz}
 
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==, tarball: https://registry.npmjs.org/@ts-morph/common/-/common-0.29.1.tgz}
@@ -1612,6 +1611,10 @@ packages:
   hono@4.13.23:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==, tarball: https://registry.npmjs.org/hono/-/hono-4.13.23.tgz}
     engines: {node: '>=16.9.0'}
+
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==, tarball: https://registry.npmjs.org/hono/-/hono-5.0.3.tgz}
+    engines: {node: '>=22.12.0'}
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==, tarball: https://registry.npmjs.org/http-errors/-/http-errors-2.0.1.tgz}
@@ -2390,55 +2393,55 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@astrale-os/kernel-client@1.0.0-beta.68(zod@4.6.7)':
+  '@astrale-os/kernel-client@1.0.0-beta.71(zod@4.6.7)':
     dependencies:
-      '@astrale-os/kernel-core': 1.0.0-beta.64(zod@4.6.7)
-      '@astrale-os/kernel-dsl': 1.0.0-beta.48
-      '@astrale-os/kernel-protocol': 1.0.0-beta.65(zod@4.6.7)
-      '@tanstack/pacer': 0.20.1
+      '@astrale-os/kernel-core': 1.0.0-beta.67(zod@4.6.7)
+      '@astrale-os/kernel-dsl': 1.0.0-beta.51
+      '@astrale-os/kernel-protocol': 1.0.0-beta.68(zod@4.6.7)
+      '@tanstack/pacer': 0.23.1
     transitivePeerDependencies:
       - zod
 
-  '@astrale-os/kernel-core@1.0.0-beta.64(zod@4.6.7)':
+  '@astrale-os/kernel-core@1.0.0-beta.67(zod@4.6.7)':
     dependencies:
-      '@astrale-os/kernel-dsl': 1.0.0-beta.48
-      '@noble/hashes': 2.3.0
+      '@astrale-os/kernel-dsl': 1.0.0-beta.51
+      '@noble/hashes': 2.5.0
       '@types/json-schema': 7.0.15
       dequal: 2.0.3
       zod: 4.6.7
 
-  '@astrale-os/kernel-dsl@1.0.0-beta.48':
+  '@astrale-os/kernel-dsl@1.0.0-beta.51':
     dependencies:
-      '@noble/hashes': 2.3.0
+      '@noble/hashes': 2.5.0
       jsonc-parser: 3.3.1
       zod: 4.6.7
 
-  '@astrale-os/kernel-protocol@1.0.0-beta.65(zod@4.6.7)':
+  '@astrale-os/kernel-protocol@1.0.0-beta.68(zod@4.6.7)':
     dependencies:
-      '@astrale-os/kernel-core': 1.0.0-beta.64(zod@4.6.7)
-      '@astrale-os/kernel-dsl': 1.0.0-beta.48
-      '@noble/hashes': 2.3.0
+      '@astrale-os/kernel-core': 1.0.0-beta.67(zod@4.6.7)
+      '@astrale-os/kernel-dsl': 1.0.0-beta.51
+      '@noble/hashes': 2.5.0
     transitivePeerDependencies:
       - zod
 
-  '@astrale-os/kernel-server@1.0.0-beta.65(zod@4.6.7)':
+  '@astrale-os/kernel-server@1.0.0-beta.68(zod@4.6.7)':
     dependencies:
-      '@astrale-os/kernel-core': 1.0.0-beta.64(zod@4.6.7)
-      '@astrale-os/kernel-dsl': 1.0.0-beta.48
-      '@astrale-os/kernel-protocol': 1.0.0-beta.65(zod@4.6.7)
-      hono: 4.13.23
+      '@astrale-os/kernel-core': 1.0.0-beta.67(zod@4.6.7)
+      '@astrale-os/kernel-dsl': 1.0.0-beta.51
+      '@astrale-os/kernel-protocol': 1.0.0-beta.68(zod@4.6.7)
+      hono: 5.0.3
     transitivePeerDependencies:
       - zod
 
   '@astrale-os/ox@0.2.0': {}
 
-  '@astrale-os/sdk@0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)':
+  '@astrale-os/sdk@0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)':
     dependencies:
-      '@astrale-os/kernel-client': 1.0.0-beta.68(zod@4.6.7)
-      '@astrale-os/kernel-core': 1.0.0-beta.64(zod@4.6.7)
-      '@astrale-os/kernel-dsl': 1.0.0-beta.48
-      '@astrale-os/kernel-protocol': 1.0.0-beta.65(zod@4.6.7)
-      '@astrale-os/kernel-server': 1.0.0-beta.65(zod@4.6.7)
+      '@astrale-os/kernel-client': 1.0.0-beta.71(zod@4.6.7)
+      '@astrale-os/kernel-core': 1.0.0-beta.67(zod@4.6.7)
+      '@astrale-os/kernel-dsl': 1.0.0-beta.51
+      '@astrale-os/kernel-protocol': 1.0.0-beta.68(zod@4.6.7)
+      '@astrale-os/kernel-server': 1.0.0-beta.68(zod@4.6.7)
       '@lucide/icons': 1.91.0
       cross-spawn: 8.0.0
       hono: 4.13.23
@@ -2452,19 +2455,38 @@ snapshots:
     optionalDependencies:
       '@hono/node-server': 2.1.5(hono@4.13.23)
 
-  '@astrale-os/shell@0.7.0-beta.30(@astrale-os/sdk@0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))':
+  '@astrale-os/sdk@0.6.0-beta.121(@hono/node-server@2.1.5(hono@5.0.3))(zod@4.6.7)':
     dependencies:
-      '@astrale-os/sdk': 0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
+      '@astrale-os/kernel-client': 1.0.0-beta.71(zod@4.6.7)
+      '@astrale-os/kernel-core': 1.0.0-beta.67(zod@4.6.7)
+      '@astrale-os/kernel-dsl': 1.0.0-beta.51
+      '@astrale-os/kernel-protocol': 1.0.0-beta.68(zod@4.6.7)
+      '@astrale-os/kernel-server': 1.0.0-beta.68(zod@4.6.7)
+      '@lucide/icons': 1.91.0
+      cross-spawn: 8.0.0
+      hono: 4.13.23
       jose: 6.3.1
+      semver: 7.8.6
+      svgo: 4.1.0
+      ts-morph: 28.0.0
+      typescript: 6.0.3
+      typescript7: typescript@7.1.2
+      zod: 4.6.7
+    optionalDependencies:
+      '@hono/node-server': 2.1.5(hono@5.0.3)
+
+  '@astrale-os/shell@0.7.0-beta.32(@astrale-os/sdk@0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))':
+    dependencies:
+      '@astrale-os/sdk': 0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
       zod: 4.6.7
 
-  '@astrale-os/studio@0.1.0-beta.14(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))':
+  '@astrale-os/studio@0.1.0-beta.15(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))':
     dependencies:
       '@agentclientprotocol/claude-agent-acp': 0.99.1(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
       '@agentclientprotocol/codex-acp': 2.5.0
       '@agentclientprotocol/sdk': 2.1.0(zod@4.6.7)
-      '@astrale-os/sdk': 0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
-      '@astrale-os/shell': 0.7.0-beta.30(@astrale-os/sdk@0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))
+      '@astrale-os/sdk': 0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7)
+      '@astrale-os/shell': 0.7.0-beta.32(@astrale-os/sdk@0.6.0-beta.121(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))
       chokidar: 6.0.1
       jose: 6.3.1
       ts-morph: 28.0.0
@@ -2664,6 +2686,11 @@ snapshots:
     dependencies:
       hono: 4.13.23
 
+  '@hono/node-server@2.1.5(hono@5.0.3)':
+    dependencies:
+      hono: 5.0.3
+    optional: true
+
   '@inquirer/ansi@3.0.0': {}
 
   '@inquirer/checkbox@7.0.0(@types/node@24.19.5)':
@@ -2833,7 +2860,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@noble/hashes@2.3.0': {}
+  '@noble/hashes@2.5.0': {}
 
   '@openai/codex@0.165.0':
     optionalDependencies:
@@ -3138,14 +3165,14 @@ snapshots:
       '@tailwindcss/oxide-win32-arm64-msvc': 4.3.5
       '@tailwindcss/oxide-win32-x64-msvc': 4.3.5
 
-  '@tanstack/devtools-event-client@0.4.4': {}
+  '@tanstack/devtools-event-client@0.5.1': {}
 
-  '@tanstack/pacer@0.20.1':
+  '@tanstack/pacer@0.23.1':
     dependencies:
-      '@tanstack/devtools-event-client': 0.4.4
-      '@tanstack/store': 0.9.3
+      '@tanstack/devtools-event-client': 0.5.1
+      '@tanstack/store': 0.11.3
 
-  '@tanstack/store@0.9.3': {}
+  '@tanstack/store@0.11.3': {}
 
   '@ts-morph/common@0.29.1':
     dependencies:
@@ -3634,6 +3661,8 @@ snapshots:
       function-bind: 1.1.2
 
   hono@4.13.23: {}
+
+  hono@5.0.3: {}
 
   http-errors@2.0.1:
     dependencies:
