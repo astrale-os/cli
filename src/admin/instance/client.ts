@@ -32,7 +32,8 @@ export interface AdminInstanceApi {
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   inventory(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
-  create(slug: string, requestedOperationId?: string): Promise<InstanceInfo>
+  /** `organization` is a node path; without it, Admin takes the only one the caller administers. */
+  create(slug: string, requestedOperationId?: string, organization?: string): Promise<InstanceInfo>
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
   invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
@@ -172,10 +173,12 @@ export async function connectAdminInstances(
     list,
     inventory,
     require: requireInstance,
-    async create(slug: string, requestedOperationId?: string) {
+    async create(slug: string, requestedOperationId?: string, organization?: string) {
       const input = Object.freeze({
         operationId: requestedOperationId ?? operationId('create'),
         slug,
+        // An Admin that knows no Organization refuses the field, so only a choice sends it.
+        ...(organization === undefined ? {} : { organization: Path.parse(organization).raw }),
       })
       return instanceFromSummary(
         await callAdminMethod(

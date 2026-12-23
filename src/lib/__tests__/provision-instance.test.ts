@@ -189,6 +189,29 @@ describe('instance creation journey', () => {
     })
   })
 
+  test('names the Organization to choose when Admin cannot tell which one the Instance is for', async () => {
+    const refused = (reason: string) =>
+      journey({
+        createOwnedInstance: mock(async () => {
+          throw refusal(4001, { code: 'INSTANCE_ORGANIZATION_REQUIRED', details: { reason } })
+        }),
+      })
+    const several = refused('not-named')
+    await expect(provision({ fleet: '@shared' }, several)).rejects.toMatchObject({
+      code: 'INSTANCE_ORGANIZATION_REQUIRED',
+      hint: expect.stringContaining(
+        "rerun `astrale instance create demo --fleet '@shared' --organization '@<organization-id>'`",
+      ),
+    })
+    expect(several.dependencies.createOwnedInstance).toHaveBeenCalledTimes(1)
+    await expect(
+      provision({ organization: '@other' }, refused('not-administered')),
+    ).rejects.toMatchObject({ message: expect.stringContaining('do not administer') })
+    await expect(
+      provision({ organization: '@ended' }, refused('subscription-ended')),
+    ).rejects.toMatchObject({ message: expect.stringContaining('has ended') })
+  })
+
   test('returns a still-provisioning receipt without bookmarking when the window ends', async () => {
     let now = 0
     const run = journey({

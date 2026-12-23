@@ -58,7 +58,7 @@ astrale get @self --json
 
 Creation finalizes and verifies the selected WorkOS owner's access before bookmarking or selecting
 the instance. If interrupted, rerun your original `instance create` command with the same slug,
-Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--fleet`, `--operation` and
+Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--fleet`, `--organization`, `--operation` and
 creator identity. Admin checks
 the original creation receipt and resumes the same Instance and reserved User. Existing bookmarks
 and selection remain untouched until human access succeeds. Creation preserves the active target,
@@ -426,7 +426,11 @@ checks the native `UseFleet` policy: it selects the sole usable Fleet. With mult
 it requires `--fleet` and lists the available choices; with none, it asks you to request access.
 No Fleet name or slug has priority, and no access is granted implicitly.
 
-The option accepts a Kernel path, not a slug, and remains limited to `instance create`,
+`instance create --organization '@<id>'` names the Organization the Instance is for, which you must
+administer. Without it, Admin takes the only one you administer, and refuses with
+`INSTANCE_ORGANIZATION_REQUIRED` when there is none or several.
+
+The `--fleet` option accepts a Kernel path, not a slug, and remains limited to `instance create`,
 `instance list`. Creation pins the resolved Fleet before
 its first call and across retries. Keep both the printed `--operation` and `--fleet` when
 resuming from another process. Policies on each callable remain authoritative if access changes.

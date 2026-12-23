@@ -2,7 +2,7 @@ import type { CommandDefinition } from '../../program/index'
 
 import { formatKernelError } from '../../connection/errors'
 import { AstraleError } from '../../errors'
-import { ADMIN_TARGET_OPTIONS, FLEET_OPTION } from '../../lib/admin/target'
+import { ADMIN_TARGET_OPTIONS, FLEET_OPTION, ORGANIZATION_OPTION } from '../../lib/admin/target'
 import { provisionInstance, type ProvisionOpts } from '../../lib/instance/provision'
 import { isMachine, output } from '../../lib/terminal/output'
 import { promptText } from '../../lib/terminal/prompt'
@@ -31,8 +31,10 @@ Behavior:
   from the successful creation, with a command to bookmark under an unused name.
   To switch afterwards, run astrale instance use <bookmark-name>. If finalization
   is interrupted, rerun the same create command with the same Admin target options
-  (--admin, --admin-url, --domain-issuer), Fleet (--fleet), operation (--operation)
-  and creator's WorkOS identity (--as).
+  (--admin, --admin-url, --domain-issuer), Fleet (--fleet), Organization
+  (--organization), operation (--operation) and creator's WorkOS identity (--as).
+  The instance belongs to one Organization that the caller administers: the one
+  --organization names or, without it, the only one.
   Admin verifies and resumes its retained creation receipt; the Instance and
   reserved owner are not recreated.
   An unfinished journey returns a nonzero exit status with the retained receipt.
@@ -48,11 +50,13 @@ Behavior:
 Examples:
   $ astrale auth login
   $ astrale instance create demo
+  $ astrale instance create demo --organization '@<organization-id>'
 `,
   arguments: [{ name: 'id', description: 'Instance slug', required: false }],
   options: [
     ...ADMIN_TARGET_OPTIONS,
     FLEET_OPTION,
+    ORGANIZATION_OPTION,
     {
       flags: '--operation <id>',
       description: 'Reuse an exact create operation id for explicit retry and recovery',
