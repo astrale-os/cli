@@ -113,8 +113,8 @@ importers:
         specifier: 0.7.0-beta.30
         version: 0.7.0-beta.30(@astrale-os/sdk@0.6.0-beta.117(@hono/node-server@2.1.5(hono@4.13.23))(zod@4.6.7))
       '@astrale-os/studio':
-        specifier: 0.1.0-beta.13
-        version: 0.1.0-beta.13(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
+        specifier: 0.1.0-beta.14
+        version: 0.1.0-beta.14(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
       '@inquirer/prompts':
         specifier: ^10.0.0
         version: 10.0.0(@types/node@24.19.5)
@@ -321,8 +321,8 @@ packages:
     peerDependencies:
       '@astrale-os/sdk': '>=0.6.0-beta.61 <1.0.0'
 
-  '@astrale-os/studio@0.1.0-beta.13':
-    resolution: {integrity: sha512-WvQXWS3GG1W4Ua3GxN5A/YOG2hxskyuYfs47BKbjCv35GIaXP6rv2646Y4vkxCt6dEUauurjnepkWsYC3oEM6g==, tarball: https://registry.npmjs.org/@astrale-os/studio/-/studio-0.1.0-beta.13.tgz}
+  '@astrale-os/studio@0.1.0-beta.14':
+    resolution: {integrity: sha512-WYI7nHhPmkSN9AMnoMlsoHBxhq8m1ezj+meE866Cz5z1ihc0FVggJFvQRtIryEi2OHKKrZ/Kn/5df+lAZHx/SA==, tarball: https://registry.npmjs.org/@astrale-os/studio/-/studio-0.1.0-beta.14.tgz}
 
   '@astrale-os/ui@1.0.0-beta.51':
     resolution: {integrity: sha512-oQqkWDHQ7j4bRQAgMwjZaveHzBSuF8TufAYfNRxqd4UeP51EjghxQ4bEasoncfiXq9ZLJlqASicMUxWqF9dEbw==, tarball: https://registry.npmjs.org/@astrale-os/ui/-/ui-1.0.0-beta.51.tgz}
@@ -2458,7 +2458,7 @@ snapshots:
       jose: 6.3.1
       zod: 4.6.7
 
-  '@astrale-os/studio@0.1.0-beta.13(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))':
+  '@astrale-os/studio@0.1.0-beta.14(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))':
     dependencies:
       '@agentclientprotocol/claude-agent-acp': 0.99.1(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
       '@agentclientprotocol/codex-acp': 2.5.0
