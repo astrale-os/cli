@@ -63,7 +63,7 @@ export async function resolveInstanceTarget(
         await resolveAdminTarget(opts.admin ?? {}, opts.config, opts.instances),
       )
     case 'url': {
-      // The address the browser shows (https://<slug>.<region>.astrale.ai) serves its Kernel at /api.
+      // The address the browser shows (https://<slug>.<region>.astrale.ai, https://<name>.astrale.cloud) serves its Kernel at /api.
       const url = normalizeInstanceKernelUrl(request.url)
       return {
         name: request.name,

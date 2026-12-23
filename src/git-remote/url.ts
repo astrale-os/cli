@@ -104,8 +104,8 @@ export function gitUrl(instanceUrl: string, path: string): string {
 }
 
 /**
- * The instance address the browser shows, from the Kernel URL a bookmark keeps: a region-routed
- * instance (`https://<slug>.<region>.astrale.ai`) serves its Kernel under `/api`.
+ * The instance address the browser shows, from the Kernel URL a bookmark keeps: an instance the
+ * Admin router serves (under `astrale.ai` or `astrale.cloud`) has its Kernel under `/api`.
  */
 export function instanceRootUrl(kernelUrl: string): string {
   let url: URL
@@ -115,6 +115,6 @@ export function instanceRootUrl(kernelUrl: string): string {
     return kernelUrl.replace(/\/+$/u, '')
   }
   const path = url.pathname.replace(/\/+$/u, '')
-  if (path === '/api' && url.hostname.endsWith('.astrale.ai')) return url.origin
+  if (path === '/api' && /\.astrale\.(?:ai|cloud)$/u.test(url.hostname)) return url.origin
   return `${url.origin}${path}`
 }

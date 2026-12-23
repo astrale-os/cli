@@ -55,11 +55,19 @@ describe('bookmark registry format', () => {
     ).toThrow()
   })
 
-  test('normalizes only a region-routed managed instance root to its kernel API URL', () => {
+  test('normalizes only the root of an instance the Admin router serves to its kernel API URL', () => {
     for (const [input, output] of [
       ['https://testmarc.eu.astrale.ai', 'https://testmarc.eu.astrale.ai/api'],
       ['https://testmarc.eu.astrale.ai/', 'https://testmarc.eu.astrale.ai/api'],
       ['https://testmarc.eu.astrale.ai/api', 'https://testmarc.eu.astrale.ai/api'],
+      [
+        'https://calm-river-stone-lamp.astrale.cloud',
+        'https://calm-river-stone-lamp.astrale.cloud/api',
+      ],
+      ['https://acme.on.astrale.cloud/', 'https://acme.on.astrale.cloud/api'],
+      ['https://acme.on.astrale.cloud/api', 'https://acme.on.astrale.cloud/api'],
+      ['https://astrale.cloud', 'https://astrale.cloud'],
+      ['https://notastrale.cloud', 'https://notastrale.cloud'],
       ['https://localhost:8443/kernel/host', 'https://localhost:8443/kernel/host'],
       ['https://testmarc.svc.eu.astrale.ai', 'https://testmarc.svc.eu.astrale.ai'],
       ['https://testmarc.eu.beta.astrale.ai', 'https://testmarc.eu.beta.astrale.ai'],
@@ -85,6 +93,8 @@ describe('bookmark registry format', () => {
     const managed = 'https://bryan.eu.astrale.ai/api'
     expect(isManagedRoute(managed)).toBe(true)
     expect(isManagedRoute('https://bryan.eu.beta.astrale.ai/api')).toBe(true)
+    expect(isManagedRoute('https://calm-river-stone-lamp.astrale.cloud/api')).toBe(true)
+    expect(isManagedRoute('https://calm-river.notastrale.cloud/api')).toBe(false)
     expect(isManagedRoute('http://bryan.eu.astrale.ai/api')).toBe(false)
     expect(isManagedRoute('https://kernel.example.com/api')).toBe(false)
 
