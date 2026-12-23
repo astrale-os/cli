@@ -290,6 +290,27 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
 - An ID alone does not prove existence, visibility or Class, and absence from a caller-visible read
   is not global nonexistence.
 
+## Fast reads
+
+The linter owns the rest: the Class beside an id, constant bounds, one read per item, serial
+`useQuery`.
+
+| Slow | Fast |
+| --- | --- |
+| `d.kernel.Node.where((n) => n.id.in(ids))` when the Class is known | `d.Task.where((t) => t.id.in(ids))`; several possible: their abstract Class; unknown: leave it |
+| Read the Issue, then its assignee in a second step | one request: `d.Issue.with((i) => ({ assignee: i.assignee.find() })).find(id)` |
+| Ten `count()` reads around one Node | Ten `count()` relations of that Node in one `with` |
+| Read a list, then filter, sort or count it in JavaScript | `where`, `orderBy`, `count`, `exists`: the Kernel does it |
+| Rows read for their ids | `.ref()`: no value leaves the Kernel |
+| The View, its card and an Action each read the same data | Read it once and pass it down; components with the same `useQuery` input share one read |
+| `useAction(save)`, which re-reads the whole View | `useAction(save, { refresh: { queries: [queryRefresh(taskList, input)] } })` |
+| A tab, card or dialog that reads before it is shown | `useQuery(q, shown ? input : skip)` |
+| A timer that re-reads what rarely changes | read on opening and on return to the page; poll only what must be live |
+
+Independent reads in `Promise.all` save round trips but share the Host's processor and slow each other
+down: measure both ways.
+Never merge or drop a last authorization or "still current" check to save a read.
+
 ## What v7 does not express
 
 Bridge inside the Query, with a step or in `output`; the bridge counts toward its bounds.
