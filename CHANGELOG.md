@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.0.0-beta.231](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.230...cli/v1.0.0-beta.231) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **commands:** remove astrale ui request ([#1238](https://github.com/astrale-os/cli/issues/1238))
+
+* **commands:** remove astrale ui request ([#1238](https://github.com/astrale-os/cli/issues/1238)) ([616108d](https://github.com/astrale-os/cli/commit/616108d20031b496863e33aa32ecf30813d17c70))
+
+
+### Features
+
+* read only Query v7, in the CLI and both Studios, and in fewer calls ([#1241](https://github.com/astrale-os/cli/issues/1241)) ([5c7e76e](https://github.com/astrale-os/cli/commit/5c7e76e8c2d55ea3ae15e3cbf928bf87ef03c75c))
+* **skills:** say how to write a fast Query ([#1236](https://github.com/astrale-os/cli/issues/1236)) ([a5c0930](https://github.com/astrale-os/cli/commit/a5c0930c6f834d5d927c8a7714ca7c30d6e5143d))
+
+
+### Bug Fixes
+
+* **commands:** stay silent on the Admin when a machine names its account ([#1239](https://github.com/astrale-os/cli/issues/1239)) ([9cad5e0](https://github.com/astrale-os/cli/commit/9cad5e0ca3fbebe725d8a7fd37178929fbe497a2))
+* **skills:** key a domain's own source of truth on the kernel issuer ([#1240](https://github.com/astrale-os/cli/issues/1240)) ([5a673af](https://github.com/astrale-os/cli/commit/5a673afd7cf49b315a7d901e8d5fe03b325844ca))
+
+
+### Performance Improvements
+
+* **domain:** read every Publication of a listing in one Query ([#1235](https://github.com/astrale-os/cli/issues/1235)) ([bd3c038](https://github.com/astrale-os/cli/commit/bd3c03896cce1e045692d464b22ba2d9bfb0ebc0))
+
 ## [1.0.0-beta.230](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.229...cli/v1.0.0-beta.230) (2026-12-23)
 
 
