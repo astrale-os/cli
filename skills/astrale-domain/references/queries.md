@@ -307,13 +307,8 @@ The linter owns the rest: the Class beside an id, constant bounds, one read per 
 | A tab, card or dialog that reads before it is shown | `useQuery(q, shown ? input : skip)` |
 | A timer that re-reads what rarely changes | read on opening and on return to the page; poll only what must be live |
 
-Several reads, in this order:
-
-1. One Query, when they start from the same Node or show on the same screen.
-2. `Promise.all`, when `b` does not use `a`: `await Promise.all([query(a, x), query(b, y)])`.
-3. One after the other, when `b` needs `a`, or when `a` often makes `b` useless.
-
-Each read costs the Kernel its own work: do not start ten in parallel where one Query answers.
+Independent reads in `Promise.all` save round trips but share the Host's processor and slow each other
+down: measure both ways.
 Never merge or drop a last authorization or "still current" check to save a read.
 
 ## What v7 does not express
