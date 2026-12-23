@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.229](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.228...cli/v1.0.0-beta.229) (2026-12-23)
+
+
+### Bug Fixes
+
+* **skills:** a refusal during maintenance exits 1, not 75 ([#1226](https://github.com/astrale-os/cli/issues/1226)) ([07b5ad0](https://github.com/astrale-os/cli/commit/07b5ad09c8fa379f5a9546c91269ec17c9c5df2f))
+
 ## [1.0.0-beta.228](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.227...cli/v1.0.0-beta.228) (2026-12-22)
 
 
