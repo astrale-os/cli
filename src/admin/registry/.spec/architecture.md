@@ -7,8 +7,8 @@ versions` and the hidden `astrale __domain-registry` commands print, and that th
 `publish` and `yank` read.
 
 Reads are the caller's own Queries on Admin's graph, never a reflection of Admin's schema and never
-a call made under Admin's authority. The index is one Query from the origin's `Domain` through
-incoming `publication_of_domain` to its Publications, so `ObserveDomain` and `ReadPublication`
+a call made under Admin's authority. The index is one Query of the Publications whose
+`publication_of_domain` leads to the origin's `Domain`, so `ObserveDomain` and `ReadPublication`
 decide what the caller sees: domain admins and installers, directly or through Groups, read the
 versions; a Fleet whose catalog lists the Domain lets its members read the Domain but not its
 versions. Only an empty answer is followed by a second Query on the `Domain` itself, to tell "no

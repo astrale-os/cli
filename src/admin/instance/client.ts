@@ -3,7 +3,6 @@ import type { Node, NodeId } from '@astrale-os/sdk/graph/node'
 
 import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
-import { Query, Property } from '@astrale-os/sdk/query'
 import { MethodKey, PropertyKey } from '@astrale-os/sdk/schema'
 
 import { AstraleError } from '../../errors'
@@ -53,6 +52,7 @@ export interface AdminInstanceApi {
 }
 
 const MAXIMUM_INSTANCES = 10_000
+const INSTANCE = ClassKey.of(AdminContract.classes.Instance)
 
 /**
  * Connect the public Instance journey through stable Admin call paths. Routine
@@ -115,7 +115,7 @@ export async function connectAdminInstances(
     ])
     if (!administers) return own
     const known = new Set(own.map(({ id }) => id))
-    const contained = await readFleetInstances(context.graph, Path.id(fleet), includeRetired)
+    const contained = await readFleetInstances(context.graph, fleet, includeRetired)
     return [...contained.filter(({ id }) => !known.has(id)), ...own].sort(
       (left, right) => left.slug.localeCompare(right.slug) || left.state.localeCompare(right.state),
     )
@@ -128,11 +128,18 @@ export async function connectAdminInstances(
     else {
       const nodes = await readAllNodes(
         context.graph,
-        Query.from({ nodes: [AdminContract.classes.Instance] })
-          .filter({
-            predicate: Property(AdminContract.properties.instance.slug).equals(identifier),
-          })
-          .select({ kind: 'nodes', projection: { kind: 'value' } }),
+        {
+          query: 'astrale.query/7',
+          list: {
+            nodes: [INSTANCE],
+            where: {
+              op: 'eq',
+              property: AdminContract.properties.instance.slug,
+              value: identifier,
+            },
+            select: 'value',
+          },
+        },
         { label: 'Instance slug lookup', maximum: 100, maximumPages: 2 },
       )
       const candidates = nodes
@@ -306,33 +313,55 @@ function instanceInvitationFromSummary(
 /** A Fleet's whole Instance inventory, which its administrators read directly in the graph. */
 async function readFleetInstances(
   graph: AdminGraphQueryApi,
-  fleet: ReturnType<typeof Path.parse>,
+  fleet: NodeId,
   includeRetired: boolean,
 ): Promise<InstanceInfo[]> {
-  const Instance = AdminContract.classes.Instance
-  const contained = Query.from({ nodes: [fleet] })
-    .expand({ via: [AdminContract.edges.fleetContains], direction: 'outgoing' })
-    .filter({ class: { equals: Instance } })
-  const selected = includeRetired
-    ? contained
-    : contained.filter({
-        predicate: Property(PropertyKey.of(Instance, 'operational')).equals(true),
-      })
   const nodes = await readAllNodes(
     graph,
-    selected.select({ kind: 'nodes', binding: selected.node, projection: { kind: 'value' } }),
+    {
+      query: 'astrale.query/7',
+      list: {
+        nodes: [INSTANCE],
+        where: {
+          op: 'and',
+          operands: [
+            { op: 'isExactly', class: INSTANCE },
+            {
+              op: 'exists',
+              via: [ClassKey.of(AdminContract.edges.fleetContains)],
+              direction: 'incoming',
+              node: { op: 'id', ids: [fleet] },
+            },
+            ...(includeRetired
+              ? []
+              : [
+                  {
+                    op: 'eq',
+                    property: PropertyKey.of(AdminContract.classes.Instance, 'operational'),
+                    value: true,
+                  } as const,
+                ]),
+          ],
+        },
+        select: 'value',
+      },
+    },
     { label: 'Fleet Instance inventory', maximum: MAXIMUM_INSTANCES, maximumPages: 40 },
   )
-  return nodes.map((node) => ({ ...instanceFromNode(node), fleetId: fleet.raw }))
+  return nodes.map((node) => ({ ...instanceFromNode(node), fleetId: Path.id(fleet).raw }))
 }
 
 async function readFleetId(graph: AdminGraphQueryApi, fleet: string): Promise<NodeId> {
-  const selected = Query.from({ nodes: [Path.parse(fleet)] }).filter({
-    class: { equals: AdminContract.classes.Fleet },
-  })
   const nodes = await readAllNodes(
     graph,
-    selected.select({ kind: 'nodes', binding: selected.node, projection: { kind: 'value' } }),
+    {
+      query: 'astrale.query/7',
+      list: {
+        nodes: [{ path: Path.parse(fleet).raw }],
+        where: { op: 'isExactly', class: ClassKey.of(AdminContract.classes.Fleet) },
+        select: 'value',
+      },
+    },
     { label: 'Fleet lookup', maximum: 1, maximumPages: 1 },
   )
   if (nodes[0] === undefined) {
@@ -349,11 +378,16 @@ async function readExactInstance(
   graph: AdminGraphQueryApi,
   instance: ReturnType<typeof Path.parse>,
 ): Promise<InstanceInfo | undefined> {
-  const Instance = AdminContract.classes.Instance
-  const selected = Query.from({ nodes: [instance] }).filter({ class: { equals: Instance } })
   const nodes = await readAllNodes(
     graph,
-    selected.select({ kind: 'nodes', binding: selected.node, projection: { kind: 'value' } }),
+    {
+      query: 'astrale.query/7',
+      list: {
+        nodes: [{ path: instance.raw }],
+        where: { op: 'isExactly', class: INSTANCE },
+        select: 'value',
+      },
+    },
     { label: 'Admin Instance lookup', maximum: 1, maximumPages: 1 },
   )
   if (nodes.length > 1) throw new TypeError('Admin Instance lookup returned more than one Node.')

@@ -1,4 +1,5 @@
 import type { Call, Input } from '@astrale-os/sdk/client'
+import type { Node } from '@astrale-os/sdk/graph/node'
 
 import { ClientSession } from '@astrale-os/sdk/client/session'
 import { mock } from 'bun:test'
@@ -28,4 +29,16 @@ export function adminSession(implementation?: (target: string, input: unknown) =
     },
   )
   return { call, reflection, session }
+}
+
+/** The Kernel's answer to a Query v7 list of Nodes read with their values. */
+export function nodeListAnswer(nodes: readonly Node[], cursor?: string) {
+  return {
+    facts: nodes.map((node) => ({ fact: node.id, values: node.props, withheld: [] })),
+    list: {
+      items: nodes.map((node) => ({ fact: node.id, class: node.class, branches: {} })),
+      ...(cursor === undefined ? { complete: true } : { complete: false, cursor }),
+    },
+    schema: 'sha256:test',
+  }
 }

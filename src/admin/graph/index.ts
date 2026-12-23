@@ -1,8 +1,16 @@
 import type { GraphApi } from '@astrale-os/sdk/client'
 import type { Node } from '@astrale-os/sdk/graph/node'
-import type { QueryAST } from '@astrale-os/sdk/query'
+import type { QueryDocument } from '@astrale-os/sdk/query'
 
 export type AdminGraphQueryApi = Pick<GraphApi, 'query'>
+
+/** A Query v7 list; the reads below refuse one that does not answer Nodes with their values. */
+export type NodeListDocument = Extract<QueryDocument, { readonly list: unknown }>
+
+export interface NodePage {
+  readonly nodes: readonly Node[]
+  readonly next?: string
+}
 
 interface ReadAllNodesOptions {
   readonly label: string
@@ -10,10 +18,34 @@ interface ReadAllNodesOptions {
   readonly maximumPages: number
 }
 
-/** Collect one explicitly bounded Node-value projection without hiding cursors. */
+/** Read one page of a Node list: each item with the values its answer's table holds. */
+export async function readNodePage(
+  graph: AdminGraphQueryApi,
+  document: NodeListDocument,
+  page: { readonly size: number; readonly after?: string },
+  label: string,
+): Promise<NodePage> {
+  const { list, facts } = await graph.query(document, {
+    paging: {
+      sizes: [{ at: [], size: page.size }],
+      ...(page.after === undefined ? {} : { after: page.after }),
+    },
+  })
+  const values = new Map(facts.map((entry) => [entry.fact, entry.values]))
+  const nodes = list.items.map((item): Node => {
+    const props = values.get(item.fact)
+    if (typeof item.fact !== 'string' || item.class === undefined || props === undefined) {
+      throw new TypeError(`${label} omitted requested Node values.`)
+    }
+    return { id: item.fact, class: item.class, props }
+  })
+  return { nodes, ...(list.complete ? {} : { next: list.cursor }) }
+}
+
+/** Collect one explicitly bounded Node list without hiding cursors. */
 export async function readAllNodes(
   graph: AdminGraphQueryApi,
-  ast: QueryAST,
+  document: NodeListDocument,
   options: ReadAllNodesOptions,
 ): Promise<readonly Node[]> {
   const nodes: Node[] = []
@@ -27,17 +59,13 @@ export async function readAllNodes(
     if (pages > options.maximumPages) {
       throw new TypeError(`${options.label} exceeded its page bound.`)
     }
-    const response = await graph.query(ast, {
-      page: { size: pageSize, ...(cursor === undefined ? {} : { after: cursor }) },
-    })
-    const result = response.result
-    if (result.kind !== 'nodes')
-      throw new TypeError(`${options.label} returned the wrong projection.`)
-    for (const projection of result.nodes) {
-      if (projection.kind !== 'value') {
-        throw new TypeError(`${options.label} omitted requested Node values.`)
-      }
-      const node = projection.value
+    const page = await readNodePage(
+      graph,
+      document,
+      { size: pageSize, ...(cursor === undefined ? {} : { after: cursor }) },
+      options.label,
+    )
+    for (const node of page.nodes) {
       if (ids.has(String(node.id))) throw new TypeError(`${options.label} repeated a Node.`)
       ids.add(String(node.id))
       nodes.push(node)
@@ -45,7 +73,7 @@ export async function readAllNodes(
     if (nodes.length > options.maximum) {
       throw new TypeError(`${options.label} exceeded its Node bound.`)
     }
-    cursor = response.page.next
+    cursor = page.next
     if (cursor !== undefined && cursors.has(cursor)) {
       throw new TypeError(`${options.label} repeated a cursor.`)
     }

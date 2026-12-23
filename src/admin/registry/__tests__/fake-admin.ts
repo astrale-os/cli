@@ -1,6 +1,6 @@
 import type { Call } from '@astrale-os/sdk/client'
 import type { Node } from '@astrale-os/sdk/graph/node'
-import type { QueryAST } from '@astrale-os/sdk/query'
+import type { QueryDocument } from '@astrale-os/sdk/query'
 
 import { ResponseError } from '@astrale-os/sdk/client'
 import { NodeId } from '@astrale-os/sdk/graph/node'
@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto'
 
 import type { AdminRegistryContext } from '../client'
 
+import { nodeListAnswer } from '../../__tests__/fixture'
 import { AdminContract } from '../../contract'
 
 /**
@@ -183,7 +184,7 @@ export interface FakeAdminOptions {
 }
 
 export function fakeAdmin(options: FakeAdminOptions) {
-  const queries: QueryAST[] = []
+  const queries: QueryDocument[] = []
   const calls: Array<{ readonly target: string; readonly input: unknown }> = []
   const fetches: Array<{ readonly url: string; readonly redirect?: RequestRedirect }> = []
   /** The `accept` header of each deployment GET, in order. */
@@ -196,12 +197,12 @@ export function fakeAdmin(options: FakeAdminOptions) {
   const readable = (domain: FakeDomain) =>
     versionsReadable(domain) || domain.catalogReaders?.has(caller) === true
 
-  const query = async (ast: QueryAST) => {
-    queries.push(ast)
-    const origin = propertyEqual(ast, AdminContract.properties.domain.origin)
+  const query = async (document: QueryDocument) => {
+    queries.push(document)
+    const origin = propertyEqual(document, AdminContract.properties.domain.origin)
     const domains = options.domains.filter((domain) => domain.origin === origin && readable(domain))
-    const expands = ast.steps.some((step) => step.op === 'expand')
-    const version = propertyEqual(ast, AdminContract.properties.publication.version)
+    const expands = JSON.stringify(document).includes('publication_of_domain')
+    const version = propertyEqual(document, AdminContract.properties.publication.version)
     const nodes: Node[] = expands
       ? domains
           .filter(versionsReadable)
@@ -211,13 +212,7 @@ export function fakeAdmin(options: FakeAdminOptions) {
               .map(publicationNode),
           )
       : domains.map(domainNode)
-    return {
-      result: {
-        kind: 'nodes' as const,
-        nodes: nodes.map((value) => ({ kind: 'value' as const, value })),
-      },
-      page: {},
-    }
+    return nodeListAnswer(nodes)
   }
 
   /** First claim (`Domain.create`), as Admin decides it. */
@@ -421,14 +416,14 @@ export function declared(
   )
 }
 
-function propertyEqual(ast: QueryAST, property: string): string | undefined {
-  for (const step of ast.steps) {
-    if (step.op !== 'filter') continue
-    const predicate = (
-      step as { readonly predicate?: { kind?: string; property?: string; value?: unknown } }
-    ).predicate
-    if (predicate?.kind === 'property.equal' && predicate.property === property)
-      return String(predicate.value)
+/** The value a condition of the document wants `property` to equal, wherever it stands. */
+function propertyEqual(condition: unknown, property: string): string | undefined {
+  if (condition === null || typeof condition !== 'object') return undefined
+  const atom = condition as { op?: unknown; property?: unknown; value?: unknown }
+  if (atom.op === 'eq' && atom.property === property) return String(atom.value)
+  for (const part of Object.values(condition)) {
+    const found = propertyEqual(part, property)
+    if (found !== undefined) return found
   }
   return undefined
 }

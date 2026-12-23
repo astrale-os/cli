@@ -1,7 +1,7 @@
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 
 import type { AstraleError } from '../../../errors.js'
-import type { AdminGraphQueryApi } from '../../graph/.spec/api.js'
+import type { AdminGraphQueryApi, NodePage } from '../../graph/.spec/api.js'
 
 export type RegistryDigest = `sha256:${string}`
 
@@ -116,10 +116,7 @@ export interface AdminRegistryApi {
   index(origin: string): Promise<RegistryIndexV1>
   claim(origin: string): Promise<ClaimResultV1>
   bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1>
-  domains(page: {
-    readonly size: number
-    readonly after?: string
-  }): ReturnType<AdminGraphQueryApi['query']>
+  domains(page: { readonly size: number; readonly after?: string }): Promise<NodePage>
   publish(request: PublishRequestV1): Promise<PublishResultV1>
   yank(
     origin: string,
