@@ -51,7 +51,7 @@ export interface BackgroundStudio {
   readonly url: string
   /** the Project's folder; null for a Studio opened on none */
   readonly project: string | null
-  /** the process that supervises it, which `astrale studio stop` ends */
+  /** the process that supervises it, which `astrale studio legacy stop` ends */
   readonly pid: number
   /** whether this command started it, rather than reusing the one that ran */
   readonly started: boolean
@@ -123,7 +123,7 @@ export async function backgroundStudio(
         throw new AstraleError(
           'STUDIO_START_FAILED',
           `The Studio running for this Project is in error: ${claim.reused.error ?? 'unknown'}.`,
-          'Stop it with `astrale studio stop`, then start it again.',
+          'Stop it with `astrale studio legacy stop`, then start it again.',
         )
       const record = await settled(dir, claim.reused, undefined)
       if (record === undefined)
@@ -135,7 +135,7 @@ export async function backgroundStudio(
         throw new AstraleError(
           'STUDIO_START_FAILED',
           `The Studio running for this Project is in error: ${record.error ?? 'unknown'}.`,
-          'Stop it with `astrale studio stop`, then start it again.',
+          'Stop it with `astrale studio legacy stop`, then start it again.',
         )
       return shown(record, false)
     }
@@ -186,7 +186,7 @@ const shown = (record: StudioRecord, started: boolean): BackgroundStudio => ({
 const detachedStudio =
   (cwd: string) =>
   (args: string[], env: NodeJS.ProcessEnv, log: number): ChildProcess => {
-    const invocation = selfInvocation(['studio', ...args])
+    const invocation = selfInvocation(['studio', 'legacy', ...args])
     return spawn(invocation.file, invocation.args, {
       cwd,
       detached: true,
@@ -284,7 +284,7 @@ async function settled(
       throw new AstraleError(
         'STUDIO_TIMEOUT',
         `The Domain Studio is still ${now.state} after ${READY_WITHIN_MS / 60_000} minutes.`,
-        'See where it is with `astrale studio status`.',
+        'See where it is with `astrale studio legacy status`.',
       )
     await within(exited, POLL_MS)
   }

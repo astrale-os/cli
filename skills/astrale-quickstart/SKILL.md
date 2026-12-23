@@ -20,7 +20,7 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
   - Repositories (origin `repositories.astrale.ai`) holds the instance's Git repositories. Your code goes there.
   - Services hosts the deployments of the instance's own Domains.
   - The Studio shows the instance to the person, in two modes: Instance shows live what is installed; Code shows the code of a repository and branch they pick. It updates from your pushes and installs.
-- Do not start the local Studio (`astrale studio`) unless the person asks for it: they follow your work in the cloud Studio.
+- Do not start the local Studio (`astrale studio legacy`) unless the person asks for it: they follow your work in the cloud Studio, which `astrale studio` opens.
 
 ## Skills
 

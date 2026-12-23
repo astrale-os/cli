@@ -149,7 +149,7 @@ async function ensureBun(): Promise<void> {
   }
   throw new AstraleError(
     'STUDIO_START_FAILED',
-    'Domain Studio requires Bun on PATH. Install it from https://bun.sh, then re-run `astrale studio`.',
+    'Domain Studio requires Bun on PATH. Install it from https://bun.sh, then re-run `astrale studio legacy`.',
   )
 }
 
@@ -860,9 +860,14 @@ async function launchStudio(
   process.exitCode = code
 }
 
-export default {
-  name: 'studio',
-  description: 'Launch the local Domain Studio GUI for a Project',
+/**
+ * @deprecated The local Domain Studio (L-CLI-3). Replaced by `astrale studio`, the instance's
+ * cloud Studio (`studio-cloud.ts`). Removal: once the cloud Studio shows a Project's code, its
+ * lenses and its agents, and the desktop app no longer launches `astrale studio --embedded`.
+ */
+export const legacyStudioCommand = {
+  name: 'legacy',
+  description: 'Launch the local Domain Studio GUI for a Project (legacy)',
   arguments: [
     {
       name: 'path',
@@ -911,6 +916,11 @@ export default {
   ],
   commands: [statusCommand, stopCommand],
   afterHelpText: `
+Legacy:
+  This is the local Studio Astrale shipped before the cloud one. \`astrale
+  studio\` now opens the instance's cloud Studio; this one stays reachable here
+  until the cloud Studio covers what it does.
+
 Behavior:
   Launches the Domain Studio — a local web GUI to author and inspect a domain —
   pointed at <path> (the current directory by default), so you can run it from
@@ -956,9 +966,9 @@ Behavior:
   started }). A Project has one: when a Studio already runs for it, from a
   terminal or another --background, the command prints that one's URL
   (started: false). Beside the desktop app's Studio, which opens in the app
-  alone, it starts a browser one. \`astrale studio status\` lists the Studios
-  running, one line each; \`astrale studio stop\` stops one. A folder named
-  status or stop opens as ./status.
+  alone, it starts a browser one. \`astrale studio legacy status\` lists the Studios
+  running, one line each; \`astrale studio legacy stop\` stops one. A folder
+  named status or stop opens as ./status.
 
   Links: --at <place> prints (and with --open opens) a link to one place of
   the Studio rather than its home (--json: link, beside url):
@@ -1001,18 +1011,18 @@ Exit status:
   143  stopped by SIGTERM
 
 Examples:
-  $ astrale studio                 # start the studio + print its URL (no browser)
-  $ astrale studio --open          # …and open it in a browser
-  $ astrale studio ./my-domain
-  $ astrale studio --install       # install missing dependencies first
-  $ astrale studio --harness codex
-  $ astrale studio --port 4400
-  $ astrale studio --dev           # live-edit the studio itself (from source)
-  $ astrale studio --background    # start it detached; print its URL once ready
-  $ astrale studio --background --at crm/class/Customer   # a link to one Class
-  $ astrale studio status          # the Studios running, one line each
-  $ astrale studio stop            # stop the Studio of the Project here
-  $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio --embedded   # as an app starts it
+  $ astrale studio legacy               # start it + print its URL (no browser)
+  $ astrale studio legacy --open        # …and open it in a browser
+  $ astrale studio legacy ./my-domain
+  $ astrale studio legacy --install     # install missing dependencies first
+  $ astrale studio legacy --harness codex
+  $ astrale studio legacy --port 4400
+  $ astrale studio legacy --dev         # live-edit the studio itself (from source)
+  $ astrale studio legacy --background  # start it detached; print its URL once ready
+  $ astrale studio legacy --background --at crm/class/Customer   # one Class
+  $ astrale studio legacy status        # the Studios running, one line each
+  $ astrale studio legacy stop          # stop the Studio of the Project here
+  $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio legacy --embedded   # an app
 `,
   action: async (pathArg: string | undefined, opts: StudioOpts) => {
     if (opts.background === true && opts.embedded !== true)

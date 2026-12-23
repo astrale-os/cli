@@ -68,6 +68,15 @@ test("a command's subcommand runs when named, reading an option both take wherev
   find(program, 'studio').action((path, options) => void seen.push(['studio', path, options]))
   find(program, 'studio status').action((options) => void seen.push(['status', options]))
   find(program, 'studio stop').action((path, options) => void seen.push(['stop', path, options]))
+  find(program, 'studio legacy').action(
+    (path, options) => void seen.push(['legacy', path, options]),
+  )
+  find(program, 'studio legacy status').action(
+    (options) => void seen.push(['legacy status', options]),
+  )
+  find(program, 'studio legacy stop').action(
+    (path, options) => void seen.push(['legacy stop', path, options]),
+  )
   for (const argv of [
     ['studio', 'status', '--json'],
     ['studio', '--json', 'status'],
@@ -76,6 +85,10 @@ test("a command's subcommand runs when named, reading an option both take wherev
     ['studio', 'stop', '--all', '--json'],
     ['studio', './billing', '--port', '4400', '--background'],
     ['studio', '--json'],
+    ['studio', 'legacy', './billing', '--port', '4400', '--background'],
+    ['studio', 'legacy', '--json'],
+    ['studio', 'legacy', 'status', '--json'],
+    ['studio', 'legacy', 'stop', './billing', '--force'],
   ])
     await program.parseAsync(['node', 'astrale', ...argv])
   expect(seen).toEqual([
@@ -84,8 +97,12 @@ test("a command's subcommand runs when named, reading an option both take wherev
     ['status', {}],
     ['stop', './billing', { force: true }],
     ['stop', undefined, { all: true, json: true }],
-    ['studio', './billing', { port: '4400', background: true }],
-    ['studio', undefined, { json: true }],
+    ['studio', './billing', { browser: true, port: '4400', background: true }],
+    ['studio', undefined, { browser: true, json: true }],
+    ['legacy', './billing', { port: '4400', background: true }],
+    ['legacy', undefined, { json: true }],
+    ['legacy status', { json: true }],
+    ['legacy stop', './billing', { force: true }],
   ])
 })
 

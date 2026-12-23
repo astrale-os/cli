@@ -76,6 +76,11 @@ export type ViewServeConfig = {
    * leaves and comes back, so the grace has to outlast one.
    */
   releaseGraceMs?: number
+  /**
+   * How the host page frames the View: `full` draws it alone, full frame, without the session bar
+   * (`astrale studio`); absent, the bar shows the View, its Domain and the identity.
+   */
+  frame?: 'full'
 }
 
 export const recordPath = (id: string, directory = VIEW_DIR): string =>

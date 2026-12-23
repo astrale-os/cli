@@ -68,3 +68,7 @@ lists the items. L-CLI-1 keeps the guide of the Shell subclass model (Domains ex
 and `Group`, `member_of_group`, Core groups) until the Shell major release that makes `User` and
 `Group` final. L-CLI-2 keeps the operator upgrade of an instance to a Shell with Roles until that
 Shell major removes its two migration Functions.
+
+[`legacy/LEDGER.md`](../legacy/LEDGER.md) lists the legacy code. L-CLI-3 keeps the local Domain
+Studio as `astrale studio legacy` now that `astrale studio` opens the instance's cloud Studio, until
+the cloud Studio covers it and the desktop app stops launching the local one.
