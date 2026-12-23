@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * A user's first `astrale studio`: the executable the release builds (cli-release.yml), with the
+ * A user's first `astrale studio legacy`: the executable the release builds (cli-release.yml), with the
  * `@astrale-os/studio` this repository pins embedded, started on a Domain with every cache cold.
  * It must come up and read the Domain: its revision, and the classes of its Schema.
  *
@@ -35,7 +35,7 @@ const home = mkdtempSync(join(tmpdir(), 'astrale-studio-cold-'))
 const studioState = join(fixture, '.domain-studio')
 rmSync(studioState, { recursive: true, force: true })
 
-const child = spawn(executable, ['studio', '--json', fixture], {
+const child = spawn(executable, ['studio', 'legacy', '--json', fixture], {
   env: { ...process.env, ASTRALE_HOME: home, ASTRALE_STUDIO_PUBLISH: 'off' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
@@ -67,7 +67,7 @@ try {
     `Studio started from the package on a cold cache and read ${domainId} at ${local.value.revision}`,
   )
 } catch (error) {
-  console.error(`--- astrale studio stderr ---\n${stderr}\n--- stdout ---\n${stdout}`)
+  console.error(`--- astrale studio legacy stderr ---\n${stderr}\n--- stdout ---\n${stdout}`)
   throw error
 } finally {
   await stop()
@@ -89,8 +89,9 @@ async function ready() {
     }
     const ended = await Promise.race([exited, sleep(250)])
     if (ended)
-      throw new Error(`astrale studio exited before it was ready (${JSON.stringify(ended)})`)
-    if (Date.now() > deadline) throw new Error(`astrale studio was not ready in ${READY_MS} ms`)
+      throw new Error(`astrale studio legacy exited before it was ready (${JSON.stringify(ended)})`)
+    if (Date.now() > deadline)
+      throw new Error(`astrale studio legacy was not ready in ${READY_MS} ms`)
   }
 }
 
