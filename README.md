@@ -24,7 +24,7 @@ Optional installer environment:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_INSTALL_DIR=/usr/local/bin sh
-curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=canary sh
+curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=beta sh
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_VERSION=<version> sh
 ```
 
@@ -46,7 +46,7 @@ publish and yank.
 # 1. Log in to your Astrale account.
 astrale auth login
 
-# 2. Create a managed alpha instance.
+# 2. Create a managed instance.
 astrale instance create my-app
 
 # 3. Check local CLI context.
@@ -58,7 +58,8 @@ astrale get @self --json
 
 Creation finalizes and verifies the selected WorkOS owner's access before bookmarking or selecting
 the instance. If interrupted, rerun your original `instance create` command with the same slug,
-Admin target options (`--admin`, `--admin-url`, `--domain-issuer`) and creator identity. Admin checks
+Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--fleet`, `--operation` and
+creator identity. Admin checks
 the original creation receipt and resumes the same Instance and reserved User. Existing bookmarks
 and selection remain untouched until human access succeeds. Creation preserves the active target,
 including a selection made by another CLI process while creation runs. With no active target, it
@@ -215,10 +216,15 @@ Main command groups:
 
 | Group | What it covers |
 |-------|----------------|
+| Start | `setup`, `login` |
+| Code | `repo clone` |
 | Kernel | `get`, `upload`, `download`, `mutate`, `call`, `execution`, `query`, `introspect`, `logs`, `view`, `token` |
 | Context | `status`, `whoami`, `use` |
 | Management | `admin`, `instance`, `domain`, `identity`, `auth`, `idp`, `update` |
+| Application | `ui` |
 | Agent | `browser`, `skills` |
+| Studio | `studio` |
+| Reports | `issue`, `session` |
 
 Files go through the Kernel: `astrale upload <file>` streams one (at most 100 MiB)
 and prints the receipt a blob property or a Domain callable's file field takes;
