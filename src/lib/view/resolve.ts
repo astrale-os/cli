@@ -113,22 +113,24 @@ export type ViewCandidate = ResolvedView & {
 export interface DomainViews {
   domain: string
   candidates: ViewCandidate[]
-  /** The Domain's published entrypoint, when its catalog names one. */
+  /** The Domain's published entrypoint, when it was asked for and its catalog names one. */
   entrypoint?: ViewCandidate
 }
 
 /**
- * Read every View one Domain declares from its Node, and its entrypoint through the Domain's
- * `entrypoint` Edge, under the caller's own rights.
+ * Read every View one Domain declares from its Node, under the caller's own rights, and its
+ * entrypoint through the Domain's `entrypoint` Edge when `entrypoint` asks for it: only a caller
+ * that opens a Domain without naming a View does.
  */
 export async function resolveDomainViews(
   ctx: Pick<ConnectionContext, 'session'>,
   origin: string,
+  { entrypoint: wanted }: { readonly entrypoint: boolean },
 ): Promise<DomainViews> {
   const domain = Path.domain(origin).raw
   const [views, entry] = await Promise.all([
     ctx.session.view({ domain: origin as View['domain'] }),
-    readEntrypoint(ctx, origin),
+    wanted ? readEntrypoint(ctx, origin) : undefined,
   ])
   const candidates = views.flatMap((view) => {
     const route = declaredRoute(view, origin)

@@ -154,7 +154,8 @@ describe('view session resolution', () => {
     const result = await resolveSession('ai-gateway.astrale.ai', { view: 'chat' })
 
     // The Views are read from their Nodes, never through the deprecated View.resolve.
-    expect(viewMock).toHaveBeenCalledWith({ domain: ORIGIN })
+    // A named View needs no entrypoint.
+    expect(viewMock.mock.calls).toEqual([[{ domain: ORIGIN }]])
     expect(viewsForMock).not.toHaveBeenCalled()
     expect(result.view).toEqual({
       target: Path.domain('ai-gateway.astrale.ai').raw,
@@ -183,6 +184,7 @@ describe('view session resolution', () => {
     answerViews({ views: resolved })
     const result = await view.resolveSession('ai-gateway.astrale.ai', { list: true })
     expect(result.view).toBeUndefined()
+    expect(viewMock.mock.calls).toEqual([[{ domain: ORIGIN }]])
     expect(result.candidates).toEqual([
       expect.objectContaining({
         target: '/:ai-gateway.astrale.ai',
