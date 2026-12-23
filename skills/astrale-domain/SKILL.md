@@ -13,6 +13,14 @@ Load only the references the task needs.
   and scopes the release requests. Handlers run only admitted calls and never re-decide them.
 - Writes go through the Domain's callables as `executor`; Class `create`/`update`/`delete` slots
   stay absent (`references/policies.md`).
+- The Instance owner can take Root and rewrite any Node, Edge or Property of their graph, past every
+  Policy. Graph data may decide what happens inside that Instance, not access to a resource the
+  Domain manages outside it (an account shared by every Instance, another Instance's data) nor
+  billing, credits, quotas or usage limits. The Domain's Runtime and Services decide those from their
+  own storage (such as D1), keyed on the Kernel issuer the call proves (`kernel.issuer`): it
+  identifies the Instance and stays the same when the Instance is renamed, unlike a slug or a name.
+  For example, Integrations records in its own database which external connection belongs to which
+  issuer, so a connection id rewritten in the graph opens nothing.
 - The installed SDK's public exports and the current Domain source are authoritative for API
   syntax, over memory.
 
