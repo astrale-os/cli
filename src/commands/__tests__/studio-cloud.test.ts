@@ -8,14 +8,6 @@ test('astrale studio serves the cloud Studio page; an app still launches the loc
   expect(folderStudioOpts({ embedded: true })).toEqual({ embedded: true, ui: 'legacy' })
 })
 
-test('--legacy opens the local Studio, in a browser as the new one does', () => {
-  expect(studioUiOf({ legacy: true })).toBe('legacy')
-  const opts = folderStudioOpts({ legacy: true, port: '4400' }, false)
-  expect(opts).toMatchObject({ ui: 'legacy', open: true, port: '4400' })
-  expect(opts).not.toHaveProperty('legacy')
-  expect(folderStudioOpts({ legacy: true, browser: false }, false)).toMatchObject({ open: false })
-})
-
 test('a person at a terminal gets a browser, unless --no-browser or machine output', () => {
   expect(folderStudioOpts({}, false)).toMatchObject({ ui: 'cloud', open: true })
   expect(folderStudioOpts({ browser: false }, false)).toMatchObject({ ui: 'cloud', open: false })

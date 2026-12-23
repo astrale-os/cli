@@ -174,7 +174,7 @@ instance runs. Reinstalling the running release changes nothing.
   --background` (it prints the URL once ready; `--at <place>` points at one Class, Action, Policy or
   View), and stop it when done if you started it (`"started": true` under `--json`):
   `astrale studio legacy stop <project>`. The local Studio's older interface is `astrale studio
-  --legacy [path]` (or `astrale studio legacy [path]`, with every flag it took).
+  legacy [path]`, with the same flags.
 - A Domain the local Studio shows as behind: `astrale-domain deploy <environment> --json`, then
   `astrale domain install <url> -i <instance>`.
 

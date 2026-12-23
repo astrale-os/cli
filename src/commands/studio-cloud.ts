@@ -16,15 +16,11 @@ import { statusCommand, stopCommand } from './studio-control'
 export type FolderStudioOpts = StudioOpts & {
   /** `--no-browser` → false: the URL is printed, no browser is opened */
   browser?: boolean
-  /** `--legacy`: the local Studio's interface, as `astrale studio legacy` */
-  legacy?: boolean
 }
 
-/** The page `astrale studio` serves for these flags: `--legacy`, and an app's launch, the local one. */
-export function studioUiOf(
-  opts: Pick<StudioOpts, 'embedded'> & { legacy?: boolean },
-): 'cloud' | 'legacy' {
-  return opts.embedded === true || opts.legacy === true ? 'legacy' : 'cloud'
+/** The page `astrale studio` serves for these flags: an app's launch keeps the local Studio's. */
+export function studioUiOf(opts: Pick<StudioOpts, 'embedded'>): 'cloud' | 'legacy' {
+  return opts.embedded === true ? 'legacy' : 'cloud'
 }
 
 /** What `astrale studio` hands the launch: the cloud page, opened in a browser unless asked not. */
@@ -32,10 +28,9 @@ export function folderStudioOpts(
   opts: FolderStudioOpts,
   machine: boolean = isMachine(opts),
 ): StudioOpts {
-  const { browser, legacy: _legacy, ...rest } = opts
+  const { browser, ...rest } = opts
   const ui = studioUiOf(opts)
-  // an app shows the Studio itself
-  if (rest.embedded === true) return { ...rest, ui }
+  if (ui === 'legacy') return { ...rest, ui }
   return {
     ...rest,
     ui,
@@ -56,10 +51,6 @@ export default {
     },
   ],
   options: [
-    {
-      flags: '--legacy',
-      description: "Open the local Studio's interface instead (as astrale studio legacy)",
-    },
     { flags: '--no-browser', description: 'Print the Studio URL; open no browser' },
     { flags: '--port <n>', description: 'Studio HTTP port (default: first free in 4319-4338)' },
     {
@@ -121,16 +112,16 @@ What it does:
   \`astrale studio legacy stop\` list and stop the Studios running.
 
 Legacy:
-  The local Studio's interface stays reachable as \`astrale studio --legacy
-  [path]\`, or \`astrale studio legacy [path]\` with every flag it took. The
-  desktop app's \`astrale studio --embedded\` still starts that one.
+  The local Studio's interface stays reachable as \`astrale studio legacy
+  [path]\`, with every flag it took. The desktop app's \`astrale studio
+  --embedded\` still starts that one.
 
 Examples:
   $ astrale studio                    # this folder, in your browser
   $ astrale studio ~/code/domains     # another repository
   $ astrale studio --no-browser       # print its URL
   $ astrale studio --background       # start it detached; print its URL once ready
-  $ astrale studio --legacy           # the local Studio's interface
+  $ astrale studio legacy ./my-domain # the local Studio's interface
 `,
   action: async (pathArg: string | undefined, opts: FolderStudioOpts) =>
     runStudio(pathArg, folderStudioOpts(opts)),
