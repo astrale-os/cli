@@ -100,6 +100,8 @@ export type ViewOpts = KernelCommandOpts &
     idleMs?: number
     /** Internal Studio host override; ordinary CLI calls resolve their own executable. */
     serveRuntime?: { file: string; args: string[] }
+    /** `full`: the page draws the View alone, without the session bar (`astrale studio`). */
+    frame?: 'full'
   }
 
 // the ports the Studio's page frames a preview from (`frame-src`), and an app admits
@@ -371,6 +373,7 @@ export function createViewServeConfig(
     | 'allowIdentity'
     | 'as'
     | 'creds'
+    | 'frame'
     | 'idleMs'
     | 'instance'
     | 'owner'
@@ -415,6 +418,7 @@ export function createViewServeConfig(
       ? { identities: [...new Set([record.identity!, ...opts.allowIdentity])] }
       : {}),
     idleMs: opts.idleMs ?? IDLE_MS,
+    ...(opts.frame === undefined ? {} : { frame: opts.frame }),
   }
 }
 

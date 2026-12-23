@@ -20,7 +20,7 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
   - Repositories (origin `repositories.astrale.ai`) holds the instance's Git repositories. Your code goes there.
   - Services hosts the deployments of the instance's own Domains.
   - The Studio shows the instance to the person, in two modes: Instance shows live what is installed; Code shows the code of a repository and branch they pick. It updates from your pushes and installs.
-- Do not start the local Studio (`astrale studio`) unless the person asks for it: they follow your work in the cloud Studio.
+- Do not start a Studio on this machine (`astrale studio`, or `astrale studio legacy`) unless the person asks for it: they follow your work in the instance's cloud Studio, at `https://<instance>/builder`.
 
 ## Skills
 
@@ -114,7 +114,7 @@ Then pick the instance:
   Instances where they are only an invited member are not candidates.
 - `astrale instance list` shows the instances you can use. If the instance is not there, you are most likely signed in with another account: check it as above. If the account is right, stop and tell the person; never create one.
 - `astrale whoami` confirms who you are signed in as (it reads the local identity and takes no `-i`).
-- Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance.
+- Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance, and `--as <identity>` too once more than one account is signed in. The `→ <instance> · as <identity>` line a command writes on stderr says which account it used: if it is not the person's, stop and fix the account before going on.
 
 ## 3. Clone the repository
 

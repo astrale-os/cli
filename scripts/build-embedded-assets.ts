@@ -73,6 +73,15 @@ function buildStudioClient(options: BuildEmbeddedAssetsOptions): void {
     stderr: 'inherit',
   })
   if (studio.exitCode !== 0) throw new Error('studio client build failed')
+  // the cloud Studio's page for a folder (`astrale studio`), built beside the local one's
+  if (existsSync(join(STUDIO_PACKAGE, 'vite.folder.config.ts'))) {
+    const folder = Bun.spawnSync([viteBin, 'build', '-c', 'vite.folder.config.ts'], {
+      cwd: STUDIO_PACKAGE,
+      stdout: options.quiet ? 'ignore' : 'inherit',
+      stderr: 'inherit',
+    })
+    if (folder.exitCode !== 0) throw new Error('studio folder client build failed')
+  }
 }
 
 /**

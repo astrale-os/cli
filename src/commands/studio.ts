@@ -64,7 +64,14 @@ export type StudioOpts = StudioLaunchOpts & {
   install?: boolean
   /** the Studio a `--background` command started: it runs on, detached, its output in a file */
   detached?: boolean
+  /**
+   * Which page the server serves: `cloud`, the cloud Studio's interface on the folder (`astrale
+   * studio`), or `legacy`, the local Studio's (`astrale studio legacy`, and every app's launch).
+   */
+  ui?: StudioUi
 }
+
+export type StudioUi = 'cloud' | 'legacy'
 
 // Uncommon, safe bands in the IANA Registered range (well below the OS
 // ephemeral range), away from the popular dev ports (3000/5173/8080/…).
@@ -149,7 +156,7 @@ async function ensureBun(): Promise<void> {
   }
   throw new AstraleError(
     'STUDIO_START_FAILED',
-    'Domain Studio requires Bun on PATH. Install it from https://bun.sh, then re-run `astrale studio`.',
+    'Domain Studio requires Bun on PATH. Install it from https://bun.sh, then re-run `astrale studio legacy`.',
   )
 }
 
@@ -534,6 +541,8 @@ async function launchStudio(
     [STUDIO_CLI_DESCRIPTOR_ENV]: cliDescriptor,
     [STUDIO_LAUNCH_ENV]: plan.launch,
     ...(opts.harness ? { DOMAIN_STUDIO_HARNESS: opts.harness } : {}),
+    // the cloud Studio's page, which the Studio builds beside its own (client/dist/cloud)
+    ...(opts.ui === 'cloud' ? { DOMAIN_STUDIO_UI: 'cloud' } : { DOMAIN_STUDIO_UI: 'legacy' }),
   }
   const proofKey = plan.token === undefined ? undefined : newProofKey()
   // stdin: the app's pipe under --embedded, which the server watches too; fd 3: the private
@@ -565,7 +574,13 @@ async function launchStudio(
           detached: true,
           // STUDIO_VITE_PORT → vite.config points the HMR WebSocket at Vite
           // directly (the page is served via the studio proxy on another port).
-          env: { ...process.env, STUDIO_VITE_PORT: String(port), [VITE_LAUNCH_ENV]: launch },
+          env: {
+            ...process.env,
+            STUDIO_VITE_PORT: String(port),
+            [VITE_LAUNCH_ENV]: launch,
+            // Vite serves the cloud Studio's files over the local ones' (the Studio's vite.config)
+            ...(opts.ui === 'cloud' ? { STUDIO_CLOUD: '1' } : {}),
+          },
           stdio: ['ignore', machine ? 2 : 'inherit', 'inherit'],
         }),
       stop: stop.signal,
@@ -597,6 +612,12 @@ async function launchStudio(
     const dist = await unlessStopped(materializeEmbeddedAssets('studio'), stop)
     // a stop during the copy: the launch ends with the status the stop asked for
     if (stoppedBeforeStart() || dist === undefined) return
+    if (opts.ui === 'cloud' && !existsSync(join(dist, 'cloud', 'index.html')))
+      throw new AstraleError(
+        'STUDIO_START_FAILED',
+        "This CLI's Studio does not ship the cloud Studio's page for a folder yet.",
+        'Open the folder in the local Studio: astrale studio legacy, or update the CLI: astrale update',
+      )
     const invocation = selfInvocation([
       '__studio-server',
       ...serverArgs(plan, askedPort),
@@ -860,9 +881,14 @@ async function launchStudio(
   process.exitCode = code
 }
 
-export default {
-  name: 'studio',
-  description: 'Launch the local Domain Studio GUI for a Project',
+/**
+ * @deprecated The local Domain Studio (L-CLI-3). Replaced by `astrale studio`, the instance's
+ * cloud Studio (`studio-cloud.ts`). Removal: once the cloud Studio shows a Project's code, its
+ * lenses and its agents, and the desktop app no longer launches `astrale studio --embedded`.
+ */
+export const legacyStudioCommand = {
+  name: 'legacy',
+  description: 'Launch the local Domain Studio GUI for a Project (legacy)',
   arguments: [
     {
       name: 'path',
@@ -911,6 +937,11 @@ export default {
   ],
   commands: [statusCommand, stopCommand],
   afterHelpText: `
+Legacy:
+  This is the local Studio Astrale shipped before the cloud one. \`astrale
+  studio\` now opens the instance's cloud Studio; this one stays reachable here
+  until the cloud Studio covers what it does.
+
 Behavior:
   Launches the Domain Studio — a local web GUI to author and inspect a domain —
   pointed at <path> (the current directory by default), so you can run it from
@@ -956,9 +987,9 @@ Behavior:
   started }). A Project has one: when a Studio already runs for it, from a
   terminal or another --background, the command prints that one's URL
   (started: false). Beside the desktop app's Studio, which opens in the app
-  alone, it starts a browser one. \`astrale studio status\` lists the Studios
-  running, one line each; \`astrale studio stop\` stops one. A folder named
-  status or stop opens as ./status.
+  alone, it starts a browser one. \`astrale studio legacy status\` lists the Studios
+  running, one line each; \`astrale studio legacy stop\` stops one. A folder
+  named status or stop opens as ./status.
 
   Links: --at <place> prints (and with --open opens) a link to one place of
   the Studio rather than its home (--json: link, beside url):
@@ -1001,20 +1032,26 @@ Exit status:
   143  stopped by SIGTERM
 
 Examples:
-  $ astrale studio                 # start the studio + print its URL (no browser)
-  $ astrale studio --open          # …and open it in a browser
-  $ astrale studio ./my-domain
-  $ astrale studio --install       # install missing dependencies first
-  $ astrale studio --harness codex
-  $ astrale studio --port 4400
-  $ astrale studio --dev           # live-edit the studio itself (from source)
-  $ astrale studio --background    # start it detached; print its URL once ready
-  $ astrale studio --background --at crm/class/Customer   # a link to one Class
-  $ astrale studio status          # the Studios running, one line each
-  $ astrale studio stop            # stop the Studio of the Project here
-  $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio --embedded   # as an app starts it
+  $ astrale studio legacy               # start it + print its URL (no browser)
+  $ astrale studio legacy --open        # …and open it in a browser
+  $ astrale studio legacy ./my-domain
+  $ astrale studio legacy --install     # install missing dependencies first
+  $ astrale studio legacy --harness codex
+  $ astrale studio legacy --port 4400
+  $ astrale studio legacy --dev         # live-edit the studio itself (from source)
+  $ astrale studio legacy --background  # start it detached; print its URL once ready
+  $ astrale studio legacy --background --at crm/class/Customer   # one Class
+  $ astrale studio legacy status        # the Studios running, one line each
+  $ astrale studio legacy stop          # stop the Studio of the Project here
+  $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio legacy --embedded   # an app
 `,
-  action: async (pathArg: string | undefined, opts: StudioOpts) => {
+  action: async (pathArg: string | undefined, opts: StudioOpts) =>
+    runStudio(pathArg, { ...opts, ui: 'legacy' }),
+} satisfies CommandDefinition
+
+/** Launch a Studio on a folder, with the page `opts.ui` names: the local Studio's by default. */
+export async function runStudio(pathArg: string | undefined, opts: StudioOpts): Promise<void> {
+  {
     if (opts.background === true && opts.embedded !== true)
       return startInBackground(pathArg, opts, { cwd: process.cwd() })
     // Under --embedded stdout is this launch's events from the first line, its failures included:
@@ -1040,6 +1077,7 @@ Examples:
         owner: plan.embedded ? 'desktop' : opts.detached === true ? 'agent' : 'terminal',
         launch: plan.launch,
         project: plan.target,
+        ...(opts.ui ? { ui: opts.ui } : {}),
       })
       await launchStudio(plan, opts, events, stop, record)
       // an app's launch ends here, whatever a stop left pending (an asset copy, a read)
@@ -1058,5 +1096,5 @@ Examples:
       events.emit({ event: 'error', code: error.code, message: error.message, exit })
       process.exit(exit)
     }
-  },
-} satisfies CommandDefinition
+  }
+}

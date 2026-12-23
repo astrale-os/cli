@@ -33,7 +33,7 @@ rules that hold across commands, and the traps.
 | What an instance runs, what a Domain published | `astrale domain list`, `astrale domain versions` |
 | Why a call failed | `astrale logs --invocation <id>` |
 | See or drive a Domain's View | `astrale view` |
-| Inspect a Project's Domains in a GUI | `astrale studio` |
+| Show the person a Project's folder in the Studio | `astrale studio [path]` |
 | UI source for a React and Tailwind v4 app | `astrale ui` |
 | A token for another tool | `astrale token` |
 | Report an Astrale problem | `astrale issue` |
@@ -46,7 +46,15 @@ rules that hold across commands, and the traps.
   never reach the Admin kernel: Admin operations take `--admin [<bookmark>]` or `--admin-url`, and
   refuse `-i`.
 - **Identity.** `--as <identity>` picks a local identity; `--creds <token>` presents a token;
-  `--anonymous` sends none. They exclude each other.
+  `--anonymous` sends none. They exclude each other. Without them the command takes the instance
+  bookmark's identity, else the CLI default, which any `astrale use` changes for every terminal and
+  agent at once. As an agent, pass `-i <instance> --as <identity>` on every command that reaches an
+  instance as soon as `astrale identity list` shows more than one signed-in account, and never run
+  `astrale use` to switch for one command.
+- **Who called.** A command that left its instance or account implicit writes
+  `→ <instance> · as <identity> (<where it came from>)` on stderr before its first call (a terminal
+  always shows it); `⚠ ... no --as` means a default was used while several accounts are signed in:
+  check it is the account you meant, then name it with `--as`.
 - **Machine output.** `--json` prints one JSON document (NDJSON for `logs --follow`); `--raw`
   unwraps a scalar or writes raw bytes. For automation: `--ci --no-prompt`, explicit `-i`, `--as`
   and `--timeout`, not ambient state.
@@ -165,11 +173,17 @@ instance runs. Reinstalling the running release changes nothing.
   Views); a View is not opened for a Node. `--snapshot` or `--screenshot <file>` show it in one step.
   To interact, run the exact `agent-browser` command printed under "Drive it": another
   agent-browser session does not see the View.
-- From an agent, start the Studio with `astrale studio <project> --background`: it prints the URL
-  once ready, or the URL of the Studio already running for that Project. Give the user that link,
-  with `--at <place>` to point at one Class, Action, Policy or View. Stop it when done if you
-  started it (`"started": true` under `--json`): `astrale studio stop <project>`.
-- A Domain the Studio shows as behind: `astrale-domain deploy <environment> --json`, then
+- `astrale studio [path]` opens a Project's folder (a git repository) in the person's browser, with
+  the cloud Studio's interface: its branches, local and remote, and the Domains of the branch
+  picked, read without changing the folder (another branch is read from a copy of its last
+  commit); Instance mode shows what an instance runs, read as its root where this machine holds its root key. `--no-browser` prints
+  its URL. The person also has the instance's own Studio at `https://<instance>/builder`.
+- Start a Studio only when the person asks for it. From an agent: `astrale studio <project>
+  --background` (it prints the URL once ready; `--at <place>` points at one Class, Action, Policy or
+  View), and stop it when done if you started it (`"started": true` under `--json`):
+  `astrale studio legacy stop <project>`. The local Studio's older interface is `astrale studio
+  legacy [path]`, with the same flags.
+- A Domain the local Studio shows as behind: `astrale-domain deploy <environment> --json`, then
   `astrale domain install <url> -i <instance>`.
 
 ## Instances and identities

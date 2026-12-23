@@ -125,7 +125,7 @@ const LAUNCHER = `
         )
       }
     }
-    const { default: command } = await import(launch.studioModule)
+    const { legacyStudioCommand: command } = await import(launch.studioModule)
     await command.action(launch.path, launch.opts)
   `
 

@@ -154,7 +154,7 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
   {
     names: ['studio'],
     register: async (program) =>
-      registerCommand(program, (await import('../commands/studio')).default),
+      registerCommand(program, (await import('../commands/studio-cloud')).default),
   },
   {
     names: ['skills'],
@@ -446,7 +446,7 @@ Command groups:
   Management    admin, instance, domain, identity, auth, idp, update
   Application   ui                initialize, inspect, and install Astrale UI source
   Agent         browser, skills   drive the GUI; configure global agent skills
-  Studio        studio            launch the local Domain Studio GUI for a Project
+  Studio        studio            open a Project folder in the Studio (legacy: studio legacy)
 
 Path syntax:
   /:origin                       Domain root

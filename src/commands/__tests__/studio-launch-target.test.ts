@@ -43,7 +43,7 @@ const plan = JSON.parse(readFileSync(new URL('./launch.json', import.meta.url), 
 mock.module(plan.assetsModule, () => ({ materializeEmbeddedAssets: async () => plan.client }))
 mock.module(plan.invocationModule, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [plan.server, ...args] }) }))
 mock.module(plan.devServerModule, () => ({ devServerPath: () => plan.server }))
-const { default: command } = await import(plan.studioModule)
+const { legacyStudioCommand: command } = await import(plan.studioModule)
 await command.action(process.argv[2], { json: true, dev: plan.dev })
 `
 

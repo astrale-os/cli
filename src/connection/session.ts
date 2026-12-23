@@ -32,6 +32,7 @@ import {
 import { SESSION_ROUTE_STORE } from '../state/session-routes'
 import { bindCredentialIdentity } from './auth'
 import { callableOrigin, resolveCallableTarget, withCallableIssuer } from './callable-target'
+import { announceCaller, callerChoice } from './caller'
 import {
   createCliCredential,
   type CredentialIntent,
@@ -93,8 +94,10 @@ export async function withClientSession<Value>(
   const target = await resolveConnectionTarget(options, config, {
     managed: (slug) => lookupManagedInstance(slug, options),
   })
+  const caller = await callerChoice(options, target)
   options = await bindCredentialIdentity(options, target)
   warnMissingExplicitTarget(options, target)
+  await announceCaller(options, target, caller)
   return runResolvedClientSession(
     target,
     timeoutMs,
@@ -121,7 +124,9 @@ export async function withAdminClientSession<Value>(
   const timeoutMs = resolveTimeoutMs(options.timeout)
   const config = await readConfig()
   const target = await resolveAdminConnectionTarget(options, config)
+  const caller = await callerChoice(options, target)
   options = await bindCredentialIdentity(options, target)
+  await announceCaller(options, target, caller)
   return runResolvedClientSession(
     target,
     timeoutMs,

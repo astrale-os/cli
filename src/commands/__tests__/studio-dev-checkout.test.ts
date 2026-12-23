@@ -18,7 +18,7 @@ test('--dev on the published package is refused, saying how to link a checkout',
     mkdirSync(join(packaged, 'server', 'launch'), { recursive: true })
     writeFileSync(join(packaged, 'server', 'launch', 'studio.ts'), '')
     mkdirSync(join(temporary, 'empty'))
-    const result = spawnSync(process.execPath, [cli, 'studio', '--dev', '--json'], {
+    const result = spawnSync(process.execPath, [cli, 'studio', 'legacy', '--dev', '--json'], {
       cwd: join(temporary, 'empty'),
       env: {
         ...process.env,
