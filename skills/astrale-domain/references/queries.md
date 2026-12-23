@@ -293,18 +293,27 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
 ## Fast reads
 
 The linter owns the rest: the Class beside an id, constant bounds, one read per item, serial
-`useQuery`, polling.
+`useQuery`.
 
 | Slow | Fast |
 | --- | --- |
-| `d.kernel.Node.where((n) => n.id.in(ids))` when the Class is known | `d.Task.where((t) => t.id.in(ids))`; several possible: their abstract Class |
+| `d.kernel.Node.where((n) => n.id.in(ids))` when the Class is known | `d.Task.where((t) => t.id.in(ids))`; several possible: their abstract Class; unknown: leave it |
 | Read the Issue, then its assignee in a second step | one request: `d.Issue.with((i) => ({ assignee: i.assignee.find() })).find(id)` |
-| `await query(a, …)` then `await query(b, …)`, `b` not using `a` | `Promise.all`, or two facets of one Query |
 | Ten `count()` reads around one Node | Ten `count()` relations of that Node in one `with` |
+| Read a list, then filter, sort or count it in JavaScript | `where`, `orderBy`, `count`, `exists`: the Kernel does it |
 | Rows read for their ids | `.ref()`: no value leaves the Kernel |
+| The View, its card and an Action each read the same data | Read it once and pass it down; components with the same `useQuery` input share one read |
 | `useAction(save)`, which re-reads the whole View | `useAction(save, { refresh: { queries: [queryRefresh(taskList, input)] } })` |
 | A tab, card or dialog that reads before it is shown | `useQuery(q, shown ? input : skip)` |
+| A timer that re-reads what rarely changes | read on opening and on return to the page; poll only what must be live |
 
+Several reads, in this order:
+
+1. One Query, when they start from the same Node or show on the same screen.
+2. `Promise.all`, when `b` does not use `a`: `await Promise.all([query(a, x), query(b, y)])`.
+3. One after the other, when `b` needs `a`, or when `a` often makes `b` useless.
+
+Each read costs the Kernel its own work: do not start ten in parallel where one Query answers.
 Never merge or drop a last authorization or "still current" check to save a read.
 
 ## What v7 does not express
