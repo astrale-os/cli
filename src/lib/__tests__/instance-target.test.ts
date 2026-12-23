@@ -91,6 +91,34 @@ describe('resolveInstanceTarget', () => {
     })
   })
 
+  test('a label no name answers to names the one bookmark whose address starts with it', async () => {
+    const unknown = async (slug: string): Promise<never> => {
+      throw new AdminInstanceNotFoundError(slug)
+    }
+    const label = 'grid-metal-shuffle-ramp'
+    const demo = { url: `https://${label}.astrale.cloud/api`, slug: 'demo', name: 'demo' }
+    const at = (instances: InstanceStore['instances'], managed = unknown) =>
+      named(label, { active: 'demo', instances }, managed)
+
+    expect(await at({ demo })).toMatchObject({
+      name: 'demo',
+      source: 'bookmark',
+      url: `https://${label}.astrale.cloud/api`,
+    })
+    // A name always wins over an address.
+    const other = { url: 'https://other.eu.astrale.ai/api' }
+    expect(await at({ demo, [label]: other })).toMatchObject({ name: label, url: other.url })
+    // Two addresses may share their first label: the CLI never picks one.
+    const chosen = { url: `https://${label}.on.astrale.cloud/api` }
+    await expect(at({ demo, chosen })).rejects.toMatchObject({ code: 'INSTANCE_AMBIGUOUS' })
+    // Only an Astrale address is one, and only its whole first label names it.
+    const elsewhere = { url: `https://${label}.example.com/api` }
+    await expect(at({ elsewhere })).rejects.toMatchObject({ code: 'INSTANCE_NOT_FOUND' })
+    await expect(
+      named('grid-metal', { active: 'demo', instances: { demo } }, unknown),
+    ).rejects.toMatchObject({ code: 'INSTANCE_NOT_FOUND' })
+  })
+
   /** @evidence TEST-CLI-INSTANCE-MANAGED-USER-ACTS-FOR-ITSELF */
   test('the user of a managed bookmark acts for itself unless an exact issuer is set', async () => {
     const own = await named('bryan', store)

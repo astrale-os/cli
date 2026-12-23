@@ -238,6 +238,24 @@ export function resolveInstanceKey(store: InstanceStore, identifier: string): st
 }
 
 /**
+ * The key of the one bookmark whose Astrale address starts with the label `label`
+ * (`https://<label>.astrale.cloud`). Several refuse: the label alone does not say which is meant.
+ */
+export function bookmarkKeyAtAddress(store: InstanceStore, label: string): string | undefined {
+  const matches = Object.entries(store.instances).filter(
+    ([, { url }]) =>
+      url !== undefined && isManagedRoute(url) && new URL(url).hostname.split('.')[0] === label,
+  )
+  if (matches.length <= 1) return matches[0]?.[0]
+  throw new AstraleError(
+    'INSTANCE_AMBIGUOUS',
+    `Several bookmarked instances have an address that starts with "${label}":\n` +
+      matches.map(([key, { url }]) => `  - ${key} (${url})`).join('\n'),
+    'Name one of them with -i.',
+  )
+}
+
+/**
  * Find other bookmarks for the same normalized Kernel URL whose TLS trust
  * configuration differs. System trust (`undefined`) is a configuration too:
  * mixing it with a custom CA is exactly as significant as mixing two CA files.

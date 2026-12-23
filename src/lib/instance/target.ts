@@ -12,6 +12,7 @@ import { validateSlug } from '../validation'
 import {
   activeName,
   bookmarkIn,
+  bookmarkKeyAtAddress,
   normalizeInstanceKernelUrl,
   readInstances,
   resolveInstance,
@@ -75,7 +76,26 @@ export async function resolveInstanceTarget(
   }
 }
 
+/**
+ * An instance by its name. A name nothing answers to may be the first label of an address: the
+ * adapter of a Domain project names its instance that way, and an address under astrale.cloud is
+ * not the instance's name.
+ */
 async function resolveNamedInstanceTarget(
+  identifier: string,
+  opts: ResolveInstanceTargetOpts,
+): Promise<ResolvedInstanceTarget> {
+  try {
+    return await resolveInstanceByName(identifier, opts)
+  } catch (e) {
+    if (!(e instanceof AstraleError) || e.code !== 'INSTANCE_NOT_FOUND') throw e
+    const key = bookmarkKeyAtAddress(opts.instances ?? (await readInstances()), identifier)
+    if (key === undefined) throw e
+    return resolveBookmarkedInstanceTarget(key, opts)
+  }
+}
+
+async function resolveInstanceByName(
   identifier: string,
   opts: ResolveInstanceTargetOpts,
 ): Promise<ResolvedInstanceTarget> {
