@@ -52,7 +52,8 @@ export default {
       ? normalizeInstanceKernelUrl(opts.issuer)
       : store.instances[name]?.issuer
     const effectiveCa = opts.ca ?? store.instances[name]?.caFile
-    const fetchImpl = effectiveCa ? fetchWithCaFile(effectiveCa) : undefined
+    // The CA is read only to probe: --skip-probe records one this machine cannot read yet.
+    const fetchImpl = effectiveCa && !opts.skipProbe ? fetchWithCaFile(effectiveCa) : undefined
     // A chosen name or a customer's domain may change: the bookmark keeps the Kernel's own address.
     const behind =
       opts.issuer || opts.skipProbe ? undefined : await fetchKernelBehind(asked, fetchImpl)
