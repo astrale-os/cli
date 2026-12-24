@@ -352,6 +352,13 @@ astrale call /:shell.astrale.ai:class.Invitation:send \
   user=@user-id -i staging --as operator
 ```
 
+To try a Domain as several people without inviting anyone, create test people: `User.createTest`
+(`{ name, givenName?, familyName?, attributes? }`, by a holder of `user.writer`) returns
+`{ user, email }`. It is a `User` with `test: true`, fixed at creation: no one signs in to it, and it
+takes Roles, groups and your Edges like any account. On a dev instance, the builders view the
+instance as a test person from the plus of the orange rail; only an administrator can view it as a
+real one.
+
 Verify the same account before and after sign-in, its `holds_account` Edge, and a real allowed and
 refused business call for a holder and a non-holder of each Role. Root success proves nothing about a
 user's access.

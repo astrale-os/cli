@@ -167,6 +167,25 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   A View that fails shows its error message instead of the page: fix that first.
   If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`), ask the person to approve running the same command outside the sandbox. If they decline or you cannot ask, give them the link and ask them to tell you what they see.
   A successful install alone does not prove the app works.
+- When people with different rights use the app (an employee and their manager, someone who must not
+  see it), try it as each of them, with test people. A test person is an account no one signs in to,
+  usable at once, without an invitation; its email ends in `@person.test`.
+  Creating one takes an administrator of the instance, which the person who created it is:
+
+```sh
+astrale call /:shell.astrale.ai:class.User:createTest name="Ada Martin" -i <slug> --json
+astrale mutate -i <slug> --data '{"preconditions":[],"operations":[{"op":"edge.create","class":"kernel.astrale.ai:class.extends_with","source":"<user>","target":"/:shell.astrale.ai:core.workspace.member","props":{}}]}'
+```
+
+  `<user>` is the `user` that the first command returns (`@...`). The second gives it the member
+  profile, so it opens the workspace; add the Domain's Roles the same way, or from the Shell's
+  administration. Link it to your records like any `User`.
+  Tell the person about it: on a dev instance (their page has an orange rail with a "Dev" label), the
+  plus on that rail opens the instance as a test person, beside their own page. A builder can view as
+  test people only; an administrator, as anyone.
+  Without that plus, the instance does not offer it: give them `astrale view <origin> --as-owner -i <slug> --headed`,
+  which the owner of the instance runs to open one View as a person they pick.
+  Test people stay until deleted: name the ones you created, and offer to remove them.
 
 ## 5. Make the first app a delight, fast
 
