@@ -258,6 +258,21 @@ export const LEGACY_WORKOS_CLIENT_ID = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
 /** Only a name of the CLI's own: `WORKOS_CLIENT_ID` is the console's and the Admin's setting. */
 const WORKOS_CLIENT_ID_ENV_NAME = 'ASTRALE_WORKOS_CLIENT_ID'
 
+declare const __ASTRALE_BUNDLED__: true | undefined
+
+/**
+ * The WorkOS host of the built-in IdP. Only a run from source reads `WORKOS_API_HOSTNAME`: a
+ * published binary always uses the public WorkOS host, so an environment it runs in cannot point
+ * the built-in IdP, which login persists, at another server. The client id stays the CLI's own
+ * setting (`ASTRALE_WORKOS_CLIENT_ID`): it names an application of that host, never another host.
+ */
+export function workosApiHost(
+  env: NodeJS.ProcessEnv = process.env,
+  bundled = typeof __ASTRALE_BUNDLED__ !== 'undefined',
+): string {
+  return bundled ? DEFAULT_WORKOS_API_HOST : (env.WORKOS_API_HOSTNAME ?? DEFAULT_WORKOS_API_HOST)
+}
+
 function idpMetadataPath(name: string): string {
   return join(paths.idpDir(name), 'metadata.json')
 }
@@ -443,7 +458,7 @@ export function workosAuthKitMetadata(
 function builtinWorkosConfig(clientIdOverride?: string): IdpConfig {
   const clientId =
     clientIdOverride || process.env[WORKOS_CLIENT_ID_ENV_NAME]?.trim() || DEFAULT_WORKOS_CLIENT_ID
-  const apiHost = process.env.WORKOS_API_HOSTNAME ?? DEFAULT_WORKOS_API_HOST
+  const apiHost = workosApiHost()
   const now = new Date().toISOString()
   return {
     name: BUILTIN_WORKOS_IDP_NAME,

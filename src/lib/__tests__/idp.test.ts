@@ -10,6 +10,7 @@ import {
   tokenExpiresAt,
   withCachedToken,
   type IdpSession,
+  workosApiHost,
 } from '../idp/provider'
 import { validateName } from '../validation'
 import { tokenEndpoint, unsignedJwt } from './idp.fixture'
@@ -150,5 +151,18 @@ describe('OAuth token errors', () => {
         }),
       ),
     ).toBe('org-rejected')
+  })
+})
+
+describe('workosApiHost', () => {
+  const env = { WORKOS_API_HOSTNAME: 'http://relay.example' } as NodeJS.ProcessEnv
+
+  test('a run from source takes the WorkOS host from the environment', () => {
+    expect(workosApiHost(env, false)).toBe('http://relay.example')
+    expect(workosApiHost({}, false)).toBe('https://api.workos.com')
+  })
+
+  test('a published binary ignores it and keeps the public WorkOS host', () => {
+    expect(workosApiHost(env, true)).toBe('https://api.workos.com')
   })
 })
