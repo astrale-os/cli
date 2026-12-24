@@ -154,6 +154,10 @@ astrale ui doctor
 
 - Search results carry exact demo code and a `packageImport` or add command: read them and the
   installed exports before inventing a wrapper, API or CSS convention.
+- The Shell draws its theme on the root element of the View (the `dark` class and `color-scheme`).
+  Write every color with a token (`bg-background` of Astrale UI, or those of the scaffold's
+  `styles.css`): a fixed `bg-stone-950` or `text-white` stays dark in a light Shell. Look at the
+  View in both themes.
 - Primitives stay package imports; added patterns/themes are consumer-owned source. Preserve the UI
   lock and local edits; never reinitialize a configured frontend.
 

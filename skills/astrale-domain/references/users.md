@@ -40,6 +40,17 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 - The Shell's Schema is the npm package `@astrale-domains/shell`, from its `latest` tag:
   `pnpm add -w @astrale-domains/shell@latest`. Declare it in `dependencies: { shell: ShellSchema }` and reference
   `S.classes.User` from an Edge end.
+- That package must describe the Shell the instance runs. Typecheck, lint, tests and build all pass
+  against another version; the Views then fail when they read a User (`has no value for
+  kernel.astrale.ai:class.Named.property.name`). Compare the two revisions before the first deploy:
+
+  ```sh
+  astrale introspect /:shell.astrale.ai -i <slug>   # `revision` is the installed Shell
+  pnpm exec bun -e "import { ShellSchema } from '@astrale-domains/shell'; import { schema } from '@astrale-os/sdk/schema'; console.log(schema.resolve(ShellSchema).revision)"
+  ```
+
+  When they differ, install the package version whose revision matches, or have the instance's Shell
+  updated first.
 
 ## Wire a Domain
 
@@ -188,16 +199,11 @@ export const schema = defineSchema('employees.example', {
 
 ```ts
 // domain.ts
-import { S } from '@astrale-domains/shell'
 import { defineDomain, requirements } from '@astrale-os/sdk/domain'
 import { K, schema as language } from '@astrale-os/sdk/schema'
 
 import { schema } from '#schema'
 import runtime from './runtime.js'
-
-const own = language.resolve(schema).core.nodes
-const admin = S.core.nodes['workspace.admin']
-const User = S.classes.User
 
 export const domain = defineDomain({
   schema,
@@ -207,26 +213,45 @@ export const domain = defineDomain({
       // The installed Domain: its own Queries and Mutations, and the Shell account methods (P4).
       { role: K.core.nodes['graph.reader'], members: [requirements.domain] },
       { role: K.core.nodes['graph.writer'], members: [requirements.domain] },
-      { role: S.core.nodes['user.writer'], members: [requirements.domain] },
+      { role: language.resolve(schema).dependencies.shell.core.nodes['user.writer'], members: [requirements.domain] },
+      // Any Query of the Domain that reads or lists accounts.
+      { role: language.resolve(schema).dependencies.shell.core.nodes['user.reader'], members: [requirements.domain] },
       // Its Roles: the Team matrix (P6) and Shell admin as granter (P7).
-      { role: own.administrator, members: [own.it], granters: [admin] },
-      { role: own.reader, members: [own.it, own.sales], granters: [admin] },
-      { role: own.worker_operator, members: [own.sales], granters: [admin] },
+      {
+        role: language.resolve(schema).core.nodes.administrator,
+        members: [language.resolve(schema).core.nodes.it],
+        granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
+      },
+      {
+        role: language.resolve(schema).core.nodes.reader,
+        members: [language.resolve(schema).core.nodes.it, language.resolve(schema).core.nodes.sales],
+        granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
+      },
+      {
+        role: language.resolve(schema).core.nodes.worker_operator,
+        members: [language.resolve(schema).core.nodes.sales],
+        granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
+      },
     ],
     scopes: [
-      { on: User.static.methods.create, operations: ['call'] },
-      { on: S.classes.Invitation.static.methods.send, operations: ['call'] },
-      { on: User.methods.deactivate, operations: ['call'] },
-      { on: User.methods.reactivate, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.User.static.methods.create, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.Invitation.static.methods.send, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.User.methods.deactivate, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.User.methods.reactivate, operations: ['call'] },
     ],
   }),
 })
 ```
 
+- `domain.ts` neither imports `@astrale-domains/shell` nor declares constants: the linter refuses both
+  (`ROOT-COMPOSE`). Reach Shell through `language.resolve(schema).dependencies.shell`, inline.
 - `user.writer` is installable because Shell `workspace.admin` is its granter: the installer must
-  be able to grant every Role the release asks for (`roles.md`, Installing). Ask `user.reader` only
-  if the Domain reads accounts.
-- Your Team may hold a dependency's Role (`{ role: agencies.core.nodes.reader, members: [own.it] }`),
+  be able to grant every Role the release asks for (`roles.md`, Installing). Ask `user.reader`
+  as soon as the Domain reads accounts, even to list people in a select: without it the View fails
+  with `shell.astrale.ai:class.User … may not be read`, which names no Role, while typecheck, lint,
+  tests and build pass. `user-profile.reader` does not cover the account.
+- Below, `own` is short for `language.resolve(schema).core.nodes`. Your Team may hold a dependency's
+  Role (`{ role: agencies.core.nodes.reader, members: [own.it] }`),
   and a dependent Domain may name your Team member of its own Roles
   (`{ role: own.reader, members: [employees.core.nodes.it] }`). A holder is the Domain, one of its
   own Core Identities, or a Core Identity of a Domain in its dependency closure, the last only
