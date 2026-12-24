@@ -8,7 +8,7 @@ import {
   setActive,
   upsertInstance,
 } from '../../lib/instance/bookmarks'
-import { checkIssuerReachability } from '../../lib/meta'
+import { checkIssuerReachability, fetchKernelBehind } from '../../lib/meta'
 import { log, withSpinner } from '../../lib/terminal/log'
 import { isMachine } from '../../lib/terminal/output'
 import { validateName, validateUrl } from '../../lib/validation'
@@ -45,13 +45,18 @@ export default {
     },
   ) => {
     validateName(name, 'Instance')
-    const url = normalizeInstanceKernelUrl(opts.url)
-    validateUrl(url)
+    const asked = normalizeInstanceKernelUrl(opts.url)
+    validateUrl(asked)
     const store = await readInstances()
     const expectedIssuer = opts.issuer
       ? normalizeInstanceKernelUrl(opts.issuer)
       : store.instances[name]?.issuer
     const effectiveCa = opts.ca ?? store.instances[name]?.caFile
+    const fetchImpl = effectiveCa ? fetchWithCaFile(effectiveCa) : undefined
+    // A chosen name or a customer's domain may change: the bookmark keeps the Kernel's own address.
+    const behind =
+      opts.issuer || opts.skipProbe ? undefined : await fetchKernelBehind(asked, fetchImpl)
+    const url = behind ?? asked
     const trustConflicts = findBookmarkTrustConflicts(store, name, url, effectiveCa)
     if (trustConflicts.length > 0) {
       log.warn(
@@ -65,11 +70,7 @@ export default {
     if (!opts.skipProbe) {
       try {
         const { issuer, keys } = await withSpinner(`Probing ${name}`, !isMachine(), () =>
-          checkIssuerReachability(
-            url,
-            expectedIssuer,
-            effectiveCa ? fetchWithCaFile(effectiveCa) : undefined,
-          ),
+          checkIssuerReachability(url, expectedIssuer, fetchImpl),
         )
         log.dim(`  iss=${issuer} keys=${keys.length}`)
       } catch (error) {

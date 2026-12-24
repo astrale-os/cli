@@ -46,6 +46,8 @@ export interface ConnectionTarget {
 interface TargetDependencies {
   readonly instances?: InstanceStore
   readonly managed?: (slug: string) => Promise<ManagedInstance>
+  /** The Kernel behind a --url that is not its own address. */
+  readonly kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
 /**
@@ -86,10 +88,13 @@ export async function resolveConnectionTarget(
     ...(dependencies.instances === undefined ? {} : { instances: dependencies.instances }),
     admin: {},
     ...(dependencies.managed === undefined ? {} : { managed: dependencies.managed }),
+    ...(dependencies.kernelBehind === undefined ? {} : { kernelBehind: dependencies.kernelBehind }),
   })
   return connectionTarget(
     resolved,
-    options.url === undefined ? undefined : normalizeInstanceKernelUrl(options.url),
+    options.url === undefined || options.instance === undefined
+      ? undefined
+      : normalizeInstanceKernelUrl(options.url),
   )
 }
 

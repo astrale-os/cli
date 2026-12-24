@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { checkIssuerReachability } from '../meta'
+import { checkIssuerReachability, fetchKernelBehind } from '../meta'
 
 const ISSUER = 'https://host.example/kernel/child'
 const INVOCATION = `${ISSUER}/invoke`
@@ -64,5 +64,35 @@ describe('issuer reachability', () => {
         code: 'ISSUER_UNREACHABLE',
       })
     }
+  })
+})
+
+describe('the Kernel behind an address', () => {
+  const KERNEL = 'https://four-words-of-kernel.astrale.cloud/api'
+  const saying =
+    (body: unknown, status = 200) =>
+    async (input: RequestInfo | URL): Promise<Response> => {
+      expect(String(input)).toBe('https://acme.astrale.cloud/auth/org')
+      return Response.json(body, { status })
+    }
+
+  test('is the issuer a chosen name states', async () => {
+    const fetch = saying({ organizationId: 'org_1', issuer: KERNEL })
+    expect(await fetchKernelBehind('https://acme.astrale.cloud/api', fetch)).toBe(KERNEL)
+  })
+
+  test('is unknown when the address is the Kernel own, or states nothing usable', async () => {
+    for (const fetch of [
+      saying({ issuer: 'https://acme.astrale.cloud/api' }),
+      saying({ organizationId: 'org_1' }),
+      saying({ issuer: 'http://four-words-of-kernel.astrale.cloud/api' }),
+      saying({ issuer: 'not a url' }),
+      saying(null),
+      saying({ issuer: KERNEL }, 404),
+      async () => {
+        throw new TypeError('unreachable')
+      },
+    ])
+      expect(await fetchKernelBehind('https://acme.astrale.cloud/api', fetch)).toBeUndefined()
   })
 })
