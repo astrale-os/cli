@@ -319,13 +319,13 @@ function refusedCreate(
 function organizationRequired(reason: string | undefined, command: string): AstraleError {
   const choose = `rerun \`${command} --organization '@<organization-id>'\``
   const where =
-    'the id follows /organizations/ in the address of its page on https://app.astrale.ai'
+    'the id follows /organizations/ in the address of its page on https://console.astrale.ai'
   const code = 'INSTANCE_ORGANIZATION_REQUIRED'
   if (reason === 'subscription-ended') {
     return new AstraleError(
       code,
       'The subscription of this Organization has ended, so it cannot create an Instance.',
-      'Subscribe again on https://app.astrale.ai, or choose another Organization with --organization.',
+      'Subscribe again on https://console.astrale.ai, or choose another Organization with --organization.',
     )
   }
   if (reason === 'not-administered') {
@@ -338,7 +338,7 @@ function organizationRequired(reason: string | undefined, command: string): Astr
   return new AstraleError(
     code,
     'Name the Organization this Instance is for: you administer none, or more than one.',
-    `To choose one, ${choose}; ${where}. To create your first one, open https://app.astrale.ai.`,
+    `To choose one, ${choose}; ${where}. To create your first one, open https://console.astrale.ai.`,
   )
 }
 
