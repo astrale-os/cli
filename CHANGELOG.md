@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0-beta.236](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.235...cli/v1.0.0-beta.236) (2026-12-24)
+
+
+### Features
+
+* **studio:** let an app show the cloud Studio with --embedded --ui cloud ([#1256](https://github.com/astrale-os/cli/issues/1256)) ([75bdf69](https://github.com/astrale-os/cli/commit/75bdf692ee619b9811b81222daaa2741a836daa3))
+
+
+### Bug Fixes
+
+* **ci:** compile the binary without .env or bunfig.toml autoload ([#1112](https://github.com/astrale-os/cli/issues/1112)) ([9d1a61c](https://github.com/astrale-os/cli/commit/9d1a61c96145e325f0fa848edddee27943004d6a))
+* **lib:** keep the public WorkOS IdP in the published binary ([#1113](https://github.com/astrale-os/cli/issues/1113)) ([911de72](https://github.com/astrale-os/cli/commit/911de720e79f49c7d9fd403c641ee337a9ff99f4))
+* **lib:** never write the git helper into an application bundle ([#1259](https://github.com/astrale-os/cli/issues/1259)) ([418f795](https://github.com/astrale-os/cli/commit/418f7952e6e3392d23df8f58ec35343903e41b69))
+
 ## [1.0.0-beta.235](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.234...cli/v1.0.0-beta.235) (2026-12-24)
 
 
