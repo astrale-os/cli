@@ -10,7 +10,8 @@ import { statusCommand, stopCommand } from './studio-control'
  * remote, and reads every Domain of the one picked, without changing a file of the folder (another
  * branch than the one checked out is read from a copy of its last commit). Instance mode shows what
  * an instance runs, as the CLI's account. The local Studio's interface stays reachable as `astrale
- * studio legacy [path]`; the desktop app's `astrale studio --embedded` still starts that one.
+ * studio legacy [path]`. The desktop app's `astrale studio --embedded` starts that one unless it
+ * names the page with `--ui cloud`, as the app does from the version that shows the cloud Studio.
  */
 
 export type FolderStudioOpts = StudioOpts & {
@@ -18,8 +19,13 @@ export type FolderStudioOpts = StudioOpts & {
   browser?: boolean
 }
 
-/** The page `astrale studio` serves for these flags: an app's launch keeps the local Studio's. */
-export function studioUiOf(opts: Pick<StudioOpts, 'embedded'>): 'cloud' | 'legacy' {
+/**
+ * The page `astrale studio` serves for these flags: the one `--ui` names, else the cloud Studio's,
+ * except for an app's launch that names none, which keeps the local Studio's (an app built before
+ * `--ui` existed knows only that one).
+ */
+export function studioUiOf(opts: Pick<StudioOpts, 'embedded' | 'ui'>): 'cloud' | 'legacy' {
+  if (opts.ui === 'cloud' || opts.ui === 'legacy') return opts.ui
   return opts.embedded === true ? 'legacy' : 'cloud'
 }
 
@@ -35,7 +41,9 @@ export function folderStudioOpts(
     ...rest,
     ui,
     // a person at a terminal sees the Studio; a script, an app or `--no-browser` gets its URL
-    open: rest.open ?? (browser !== false && rest.detached !== true && !machine),
+    open:
+      rest.open ??
+      (browser !== false && rest.detached !== true && rest.embedded !== true && !machine),
   }
 }
 
@@ -81,6 +89,13 @@ export default {
     { flags: '--open', description: 'Open the Studio in your browser (the default)', hidden: true },
     // what the desktop app launches: the local Studio, shown in the app
     { flags: '--embedded', description: 'Run under an app (the local Studio)', hidden: true },
+    // the page an app shows: `--embedded --ui cloud` for the cloud Studio's, under the same contract
+    {
+      flags: '--ui <page>',
+      description: 'The page to serve: cloud or legacy',
+      choices: ['cloud', 'legacy'],
+      hidden: true,
+    },
     { flags: '--detached', description: 'Run as the Studio --background started', hidden: true },
     ...RAW_OUTPUT_OPTIONS,
   ],
@@ -113,8 +128,8 @@ What it does:
 
 Legacy:
   The local Studio's interface stays reachable as \`astrale studio legacy
-  [path]\`, with every flag it took. The desktop app's \`astrale studio
-  --embedded\` still starts that one.
+  [path]\`, with every flag it took. An app's \`astrale studio --embedded\`
+  starts that one too, unless it adds \`--ui cloud\`.
 
 Examples:
   $ astrale studio                    # this folder, in your browser

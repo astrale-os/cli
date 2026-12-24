@@ -8,6 +8,16 @@ test('astrale studio serves the cloud Studio page; an app still launches the loc
   expect(folderStudioOpts({ embedded: true })).toEqual({ embedded: true, ui: 'legacy' })
 })
 
+test('an app that names the cloud page with --ui gets it, and no browser', () => {
+  expect(studioUiOf({ embedded: true, ui: 'cloud' })).toBe('cloud')
+  expect(studioUiOf({ ui: 'legacy' })).toBe('legacy')
+  expect(folderStudioOpts({ embedded: true, ui: 'cloud' }, false)).toEqual({
+    embedded: true,
+    ui: 'cloud',
+    open: false,
+  })
+})
+
 test('a person at a terminal gets a browser, unless --no-browser or machine output', () => {
   expect(folderStudioOpts({}, false)).toMatchObject({ ui: 'cloud', open: true })
   expect(folderStudioOpts({ browser: false }, false)).toMatchObject({ ui: 'cloud', open: false })
