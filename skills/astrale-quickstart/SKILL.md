@@ -185,7 +185,13 @@ astrale mutate -i <slug> --data '{"preconditions":[],"operations":[{"op":"edge.c
   test people only; an administrator, as anyone.
   Without that plus, the instance does not offer it: give them `astrale view <origin> --as-owner -i <slug> --headed`,
   which the owner of the instance runs to open one View as a person they pick.
-  Test people stay until deleted: name the ones you created, and offer to remove them.
+  Test people stay until deleted: name the ones you created, and offer to remove them. An account is
+  deactivated first, then deleted:
+
+```sh
+astrale call "<user>::shell.astrale.ai:class.User.method.deactivate" -i <slug>
+astrale call "<user>::shell.astrale.ai:class.User.method.delete" -i <slug>
+```
 
 ## 5. Make the first app a delight, fast
 
