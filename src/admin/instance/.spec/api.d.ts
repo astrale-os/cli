@@ -92,7 +92,8 @@ export interface AdminInstanceContext {
 export interface AdminInstanceApi {
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
-  create(slug: string, requestedOperationId?: string): Promise<InstanceInfo>
+  /** `organization` is a node path; without it, Admin takes the only one the caller administers. */
+  create(slug: string, requestedOperationId?: string, organization?: string): Promise<InstanceInfo>
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
   invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
