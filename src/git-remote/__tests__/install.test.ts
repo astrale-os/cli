@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -61,6 +61,25 @@ test('a standalone astrale writes its missing helper once, and never beside a ru
     )
     expect(await ensureHelperBesideExecutable(join(root, 'bin', 'astrale'))).toBe(false)
     expect(await ensureHelperBesideExecutable(join(root, 'bin', 'bun'))).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a CLI carried in an application bundle never writes into it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'astrale-bundle-'))
+  try {
+    const macos = join(root, 'Astrale.app', 'Contents', 'MacOS')
+    mkdirSync(macos, { recursive: true })
+    const astrale = join(macos, 'astrale')
+    writeFileSync(astrale, '')
+    expect(await ensureHelperBesideExecutable(astrale)).toBe(false)
+    const installed = await ensureGitRemoteHelper(join(root, 'state'), astrale, { PATH: macos })
+    expect(installed).toEqual({ directory: join(root, 'state'), onPath: false })
+    expect(existsSync(join(macos, 'git-remote-astrale'))).toBe(false)
+    expect(readFileSync(join(root, 'state', 'git-remote-astrale'), 'utf8')).toContain(
+      `exec '${astrale}' `,
+    )
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
