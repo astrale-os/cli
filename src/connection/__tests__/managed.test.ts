@@ -3,6 +3,7 @@ import { expect, spyOn, test } from 'bun:test'
 import type { DirectoryReadOptions, InstanceDirectory } from '../../lib/admin/directory'
 import type { DirectoryRead } from '../../lib/admin/directory-cache'
 
+import { AstraleError } from '../../errors'
 import { lookupManagedInstance } from '../session'
 
 const PACE = {
@@ -46,6 +47,35 @@ test('an unknown slug is not found, and a slug held twice is refused', async () 
   ).rejects.toMatchObject({ code: 'INSTANCE_NOT_FOUND' })
   await expect(lookupManagedInstance('pace', {}, reading(twice))).rejects.toMatchObject({
     code: 'INSTANCE_AMBIGUOUS',
+  })
+})
+
+test('a name the default sign-in does not hold is looked up for the account --as selects', async () => {
+  const listings: Record<string, InstanceDirectory> = {
+    work: { instances: [PACE], truncated: false },
+  }
+  const seen: DirectoryReadOptions[] = []
+  const read = async (options: DirectoryReadOptions): Promise<DirectoryRead> => {
+    seen.push(options)
+    if (options.as === 'key') throw new AstraleError('DIRECTORY_IDENTITY_UNSUPPORTED', 'no sign-in')
+    return { directory: listings[options.as ?? ''] ?? { instances: [], truncated: false } }
+  }
+
+  await expect(
+    lookupManagedInstance('pace', { as: 'work', creds: 'target-delegation' }, read),
+  ).resolves.toMatchObject({ slug: 'pace' })
+  expect(seen).toEqual([{}, { as: 'work' }])
+  await expect(lookupManagedInstance('pace', { as: 'key' }, read)).rejects.toMatchObject({
+    code: 'INSTANCE_NOT_FOUND',
+  })
+})
+
+test('the first label of the permanent address names a renamed instance', async () => {
+  const renamed = { ...PACE, slug: 'atelier', url: 'https://one-two-three-four.astrale.cloud' }
+  const read = reading({ instances: [renamed], truncated: false })
+  await expect(lookupManagedInstance('one-two-three-four', {}, read)).resolves.toEqual({
+    slug: 'atelier',
+    url: renamed.url,
   })
 })
 

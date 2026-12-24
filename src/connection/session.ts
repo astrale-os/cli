@@ -13,7 +13,11 @@ import type { AstraleConfig } from '../lib/config'
 import type { AdminConnectionOptions, ConnectionOptions, ConnectionTarget } from './target'
 
 import { AstraleError, InternalError } from '../errors'
-import { findDirectoryInstance, type DirectoryReadOptions } from '../lib/admin/directory'
+import {
+  findDirectoryInstance,
+  type DirectoryInstance,
+  type DirectoryReadOptions,
+} from '../lib/admin/directory'
 import {
   describeAge,
   readCachedInstanceDirectory,
@@ -489,8 +493,9 @@ export function createClientSessionOptions(
 
 /**
  * The instance a slug names among the user's instances, read from the instance directory: no Admin
- * account and no Admin Kernel are needed. The lookup uses the default sign-in, never the target's
- * own credential (`--as`, `--creds`), which belongs to the instance the command reaches.
+ * account and no Admin Kernel are needed. The default sign-in answers first; when it does not hold
+ * the name, the account `--as` selects is asked for its own instances. `--creds` never is: that
+ * credential belongs to the instance the command reaches.
  *
  * A listing read less than five minutes ago answers without a request; when the directory is
  * unavailable or rate-limited, the last listing (up to seven days old) answers, with a warning.
@@ -498,26 +503,14 @@ export function createClientSessionOptions(
 export async function lookupManagedInstance(
   slug: string,
   options: ConnectionOptions,
-  read: (
-    options: DirectoryReadOptions,
-    mode: 'refresh' | 'prefer-fresh',
-  ) => Promise<DirectoryRead> = readCachedInstanceDirectory,
+  read: DirectoryReader = readCachedInstanceDirectory,
 ): Promise<ManagedInstance> {
-  const readOptions = Object.freeze(
-    options.timeout === undefined ? {} : { timeout: options.timeout },
-  )
-  let result = await read(readOptions, 'prefer-fresh')
-  let found = findDirectoryInstance(result.directory, slug)
-  // A recent listing may predate a new instance: ask the directory before calling it unknown.
-  if (found === undefined && result.cached === true) {
-    result = await read(readOptions, 'refresh')
-    found = findDirectoryInstance(result.directory, slug)
-  }
-  if (result.stale !== undefined) {
-    log.warn(
-      `${result.stale.message} Using your instance list from ${describeAge(result.stale.listedAt)} ago.`,
-    )
-  }
+  const session = options.timeout === undefined ? {} : { timeout: options.timeout }
+  const found =
+    (await instanceInDirectory(slug, session, read)) ??
+    (options.as === undefined
+      ? undefined
+      : await instanceInDirectory(slug, { ...session, as: options.as }, read))
   if (found === undefined) {
     throw new AstraleError(
       'INSTANCE_NOT_FOUND',
@@ -526,4 +519,38 @@ export async function lookupManagedInstance(
     )
   }
   return Object.freeze({ slug: found.slug, url: found.url })
+}
+
+type DirectoryReader = (
+  options: DirectoryReadOptions,
+  mode: 'refresh' | 'prefer-fresh',
+) => Promise<DirectoryRead>
+
+async function instanceInDirectory(
+  slug: string,
+  account: DirectoryReadOptions,
+  read: DirectoryReader,
+): Promise<DirectoryInstance | undefined> {
+  const options = Object.freeze(account)
+  let result: DirectoryRead
+  try {
+    result = await read(options, 'prefer-fresh')
+  } catch (error) {
+    // A key identity has no sign-in, hence no instances of its own to list.
+    if (error instanceof AstraleError && error.code === 'DIRECTORY_IDENTITY_UNSUPPORTED')
+      return undefined
+    throw error
+  }
+  let found = findDirectoryInstance(result.directory, slug)
+  // A recent listing may predate a new instance: ask the directory before calling it unknown.
+  if (found === undefined && result.cached === true) {
+    result = await read(options, 'refresh')
+    found = findDirectoryInstance(result.directory, slug)
+  }
+  if (result.stale !== undefined) {
+    log.warn(
+      `${result.stale.message} Using your instance list from ${describeAge(result.stale.listedAt)} ago.`,
+    )
+  }
+  return found
 }

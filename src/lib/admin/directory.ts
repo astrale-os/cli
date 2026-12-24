@@ -138,12 +138,21 @@ export async function readInstanceDirectory(
   })
 }
 
-/** The instance a slug names in the directory; two instances with one slug are refused. */
+/**
+ * The instance `slug` names in the directory: by the name people chose, else by the first label of
+ * its permanent address, which a Domain project's adapter prints. Two matches are refused.
+ */
 export function findDirectoryInstance(
   directory: InstanceDirectory,
   slug: string,
 ): DirectoryInstance | undefined {
-  const matches = directory.instances.filter((instance) => instance.slug === slug)
+  const named = directory.instances.filter((instance) => instance.slug === slug)
+  const matches =
+    named.length > 0
+      ? named
+      : directory.instances.filter(
+          (instance) => new URL(instance.url).hostname.split('.')[0] === slug,
+        )
   if (matches.length > 1) {
     throw new AstraleError(
       'INSTANCE_AMBIGUOUS',
