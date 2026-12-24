@@ -103,9 +103,9 @@ Without a terminal, the link and the code go to stderr.
 
 With `--email`, the CLI refuses any other account (`IDP_ACCOUNT_MISMATCH`) and saves nothing: say which account signed in and which one is expected, and run the same command again, with the link opened in a private window. Do not go on with another account and do not try other instances.
 An older CLI has no `--email`: update it (`astrale update`), or check `profile.email` in `astrale identity list --json` after the sign-in.
-Once the added identity is the right one, make it the active one with `astrale identity use <slug>`: the deploy uses the active identity, `--as` does not reach it.
+Once the added identity is the right one, pass `--as <slug>` to every command that reaches the instance, the deploy included (`pnpm run deploy <environment> --as <slug>`): the person's active account stays as it was. Without `--as`, a command uses the active one.
 `git` uses the identity its clone names (`git config astrale.identity <slug>`), else the one the instance was selected with, else the active one: set it in the clone, and read the account in the `pushing as ...` line of each push.
-Tell the person you switched, and how to go back when you are done (`astrale identity use <previous name>`, the `name` that `whoami` gave).
+If you do switch it with `astrale identity use <slug>`, tell the person, and how to go back (`astrale identity use <previous name>`, the `name` that `whoami` gave).
 
 Then pick the instance:
 

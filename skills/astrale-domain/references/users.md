@@ -40,6 +40,17 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 - The Shell's Schema is the npm package `@astrale-domains/shell`, from its `latest` tag:
   `pnpm add -w @astrale-domains/shell@latest`. Declare it in `dependencies: { shell: ShellSchema }` and reference
   `S.classes.User` from an Edge end.
+- That package must describe the Shell the instance runs. Typecheck, lint, tests and build all pass
+  against another version; the Views then fail when they read a User (`has no value for
+  kernel.astrale.ai:class.Named.property.name`). Compare the two revisions before the first deploy:
+
+  ```sh
+  astrale introspect /:shell.astrale.ai -i <slug>   # `revision` is the installed Shell
+  pnpm exec bun -e "import { ShellSchema } from '@astrale-domains/shell'; import { schema } from '@astrale-os/sdk/schema'; console.log(schema.resolve(ShellSchema).revision)"
+  ```
+
+  When they differ, install the package version whose revision matches, or have the instance's Shell
+  updated first.
 
 ## Wire a Domain
 
