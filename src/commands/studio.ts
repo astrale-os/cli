@@ -884,7 +884,8 @@ async function launchStudio(
 /**
  * @deprecated The local Domain Studio (L-CLI-3). Replaced by `astrale studio`, the instance's
  * cloud Studio (`studio-cloud.ts`). Removal: once the cloud Studio shows a Project's code, its
- * lenses and its agents, and the desktop app no longer launches `astrale studio --embedded`.
+ * lenses and its agents, and no desktop app in use launches `astrale studio --embedded` without
+ * `--ui cloud`.
  */
 export const legacyStudioCommand = {
   name: 'legacy',
