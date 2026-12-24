@@ -40,6 +40,15 @@ async function writeScript(path: string, content: string): Promise<void> {
   await rename(next, path)
 }
 
+/**
+ * Whether `executable` sits in a macOS application bundle (`<name>.app/Contents/MacOS/`), as the
+ * Desktop app's sidecar does. A file written there breaks the bundle's signature, which the next
+ * launch or update then refuses: such a CLI never writes beside itself.
+ */
+export function insideAppBundle(executable: string): boolean {
+  return /\.app\/Contents\/MacOS\/[^/]+$/u.test(executable)
+}
+
 /** Write `git-remote-astrale` beside an installed `astrale`, as the install script does. */
 export async function writeGitRemoteHelperBeside(executable: string): Promise<void> {
   await writeScript(join(dirname(executable), GIT_REMOTE_HELPER_NAME), gitRemoteHelperScript())
@@ -50,7 +59,7 @@ export async function writeGitRemoteHelperBeside(executable: string): Promise<vo
  * binary named `astrale` (a standalone release), never for a runtime such as bun or node.
  */
 export async function ensureHelperBesideExecutable(executable: string): Promise<boolean> {
-  if (basename(executable) !== 'astrale') return false
+  if (basename(executable) !== 'astrale' || insideAppBundle(executable)) return false
   if (existsSync(join(dirname(executable), GIT_REMOTE_HELPER_NAME))) return false
   await writeGitRemoteHelperBeside(executable)
   return true
@@ -66,14 +75,14 @@ export interface HelperInstallation {
 /**
  * Make sure `git-remote-astrale` exists for this CLI: next to an installed `astrale` executable
  * (the install script writes it there too), else in `fallback`, a directory of the CLI's state, for
- * a CLI run from source.
+ * a CLI run from source or carried in an application bundle.
  */
 export async function ensureGitRemoteHelper(
   fallback: string,
   executable: string = process.execPath,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<HelperInstallation> {
-  const standalone = basename(executable) === 'astrale'
+  const standalone = basename(executable) === 'astrale' && !insideAppBundle(executable)
   const directory = standalone ? dirname(executable) : fallback
   const script = standalone
     ? gitRemoteHelperScript()
