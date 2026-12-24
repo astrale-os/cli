@@ -24,7 +24,7 @@ authority a call uses: `authority.md`. Scopes and the rest of a release's requir
 | `domain.reader` | reading Class, Function and Policy Nodes, `extends` and `governed_by` Edges | `domain.manager`, `reader` |
 | `domain.installer` | `install` | `domain.manager` |
 | `domain.uninstaller` | `uninstall` | `domain.manager` |
-| `view.reader` | reading View Nodes and `entrypoint` Edges; the deprecated `View.resolve` | `reader`, `view.manager` |
+| `view.reader` | reading every View Node and `entrypoint` Edge (without it, only the Views a `view_access` gives); the deprecated `View.resolve` | `view.manager` |
 | `view.manager` | creating and deleting `view_access` Edges: opening or closing one View to an Identity | `admin` |
 | `authority.reader` | reading Role properties and every `extends_with`, `constrained_by`, `excluded_from`, scope and grant Edge | `admin` |
 | `identity.resolver` | `Identity.whois`: an Identity from its issuer and subject | `identity.manager` |
@@ -33,6 +33,10 @@ authority a call uses: `authority.md`. Scopes and the rest of a release's requir
 | `journal.reader` | `journal` | `admin` |
 | `execution.reader` | following any Execution; reading Execution Nodes and `created_by` Edges | `execution.manager` |
 | `execution.terminator` | force-cancelling or deleting any Execution | `execution.manager` |
+| `schedule.reader` | reading every Schedule and its `schedule_of` links | `admin` |
+| `schedule.creator` | `Schedule.create`: a runtime Schedule of a Function it may call (`workflows.md`) | `writer` |
+| `stats.reader` | `stats`: the size, activity and health of the Instance | `admin` |
+| `delegate.caller`, `delegate.reader`, … | as a delegate, one operation on another Domain's targets, within what the Identity it acts for may do | none: assigned by name only |
 
 Bundles, each a member of the Roles it lists:
 
@@ -43,9 +47,10 @@ Bundles, each a member of the Roles it lists:
 | `domain.manager` | `domain.reader`, `domain.installer`, `domain.uninstaller` |
 | `identity.manager` | `identity.resolver`, `identity.registrar` |
 | `execution.manager` | `execution.reader`, `execution.terminator` |
-| `reader` | `graph.reader`, `blob.reader`, `domain.reader`, `view.reader` |
-| `writer` | `reader`, `graph.writer`, `blob.writer` |
-| `admin` | `writer`, `domain.manager`, `identity.manager`, `execution.manager`, `view.manager`, `authority.reader`, `journal.reader` |
+| `view.manager` | `view.reader` |
+| `reader` | `graph.reader`, `blob.reader`, `domain.reader` |
+| `writer` | `reader`, `graph.writer`, `blob.writer`, `schedule.creator` |
+| `admin` | `writer`, `domain.manager`, `identity.manager`, `execution.manager`, `view.manager`, `authority.reader`, `journal.reader`, `schedule.reader`, `stats.reader` |
 
 - The reader Roles restrict reading Kernel Nodes and Edges only; the Domain's own Classes are read
   under their own Policies (`policies.md`). A Role Node is traversed by every caller; its properties
@@ -69,7 +74,7 @@ The installed Domain needs a Kernel Role for each Kernel operation its handlers 
 | Register a person (`kernel.auth.register(...)`, `users.md`) | `identity.registrar` |
 | Resolve an Identity from an issuer and subject | `identity.resolver` |
 | Read installed Classes, Functions or Policies | `domain.reader` |
-| Read Views | `view.reader` |
+| Read every View | `view.reader` |
 | Give or withdraw a View (`view_access`) | `view.manager` |
 | Read other Identities' memberships, scopes or grants | `authority.reader` |
 | Install or uninstall Domains | `domain.installer`, `domain.uninstaller` |
@@ -122,11 +127,12 @@ export const domain = defineDomain({
 
 - A person holds Roles directly or through the groups they belong to, never through a Domain's
   requirements (`users.md`). Each Shell profile holds the Kernel bundle of its rank:
-  `workspace.member` holds `writer` (read and write the graph and blobs, read Domain definitions and
-  Views), `workspace.admin` holds `workspace.member` and `admin` (also manage Domains, Identities and
-  Executions, and read authority and the journal). Whoever only opens the Views it is given holds
-  `reader` and a `view_access` to each, with no profile.
-- Opening Views in the Shell needs `view.reader` (`views.md`).
+  `workspace.member` holds `writer` (read and write the graph and blobs, read Domain definitions),
+  `workspace.admin` holds `workspace.member` and `admin` (also manage Domains, Identities, Executions
+  and Views, and read authority, Schedules and the journal). Whoever only opens the Views it is
+  given holds `reader` and a `view_access` to each, with no profile.
+- No profile holds `view.reader`: a person reads every View only with it, otherwise the Views a
+  `view_access` gives them (`views.md`).
 - A person calling a Domain whose handler acts as `caller` needs the Kernel Role of each Kernel
   operation it makes for them.
 - Give `identity.impersonator` by name, only to an operator who needs it: no bundle includes it.

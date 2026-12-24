@@ -40,12 +40,15 @@ export const frontend = defineFrontend({
   Node `name`, an `entrypoint` Edge). The Shell lists Domains with an entrypoint only.
   `defineFrontend` takes no `entrypoint`.
 - A View Node carries its placement (URL, handshake). Reading a View Node or an `entrypoint` Edge
-  needs the Kernel Role `view.reader` (in `reader`): the Shell opens and lists only the Views its
-  caller reads.
+  needs the Kernel Role `view.reader` (in `view.manager`, which no Shell profile holds), or a
+  `view_access` Edge to that View: the Shell opens and lists only the Views its caller reads.
 - `handshake: 'shell'`: host-provided session and client. `none`: standalone public documents. A
   View has no callable auth mode; its reads and calls keep their own authorization.
 - `frontend/`: browser entry, router, styles. `views/`: SDK hooks, screen orchestration. `ui/`:
   presentation; leaf UI receives values and callbacks, never credentials or a Kernel client.
+- The React scaffold starts there: `application` with `handshake: 'shell'`, `main.tsx` wrapping the
+  router in `<Astrale>` and `<DomainProvider schema>`, and `vite.config.ts` resolving every package
+  `#` import (`#queries/<module>`, `#views/<screen>`) for the browser build. Keep them.
 - The SDK's Cloudflare adapter manages caching of the frontends it serves; standalone Workers do
   not inherit it. Long-lived caching only for files the build marks content-addressed (never a
   filename regex); never for HTML, API/auth or cookie-bearing responses; keep `private`/`no-store`.
@@ -59,11 +62,17 @@ export const frontend = defineFrontend({
 - `useSelf()`: the caller's identity, synchronous, no read. `useUser()`: reads the User node and may
   suspend; only for profile properties.
 - `useDomain(schema)`: binds synchronously, asks the Kernel nothing, one binding per origin and
-  revision per client. Pass its callables to `useAction`; never rebuild method keys, forge bound
+  revision per client. Pass its callables to `useMutation`; never rebuild method keys, forge bound
   nodes or resolve a client per component.
 - A frontend compiled against another Schema revision than the installed one fails at its first
   request the Kernel refuses; fix the deployment coherence, not the binding.
-- `useAction(callable, { refresh })`: `refresh` defaults to `'all'`; `'none'` skips invalidation.
+- `useMutation(callable)` calls one declared Function or Method (Action or Workflow); `run(...)`
+  resolves to an Outcome: `{ kind: 'done', value }`, or `{ kind: 'rejected', rejection }` for a
+  declared error (`rejection.code`, `.family`, `.message`, `.details`). Any other failure throws and sets
+  `error`. After a `done` call every Query re-reads. `useAction` is deprecated.
+- Instance Method: `classes.<Class>.methods.<name>`, `run(receiver, input)`; the receiver is
+  `{ id }` or a row a Query returned. Static Method: `classes.<Class>.static.methods.<name>`, and a
+  Function: `functions.<name>`; both `run(input)`.
 
 ```tsx
 // frontend/src/main.tsx
@@ -81,17 +90,24 @@ createRoot(document.getElementById('root')!).render(
   </Astrale>,
 )
 
-// views/issue/use-close-issue.ts: Issue.close is a schema-declared instance callable
-import { useAction, useDomain } from '@astrale-os/shell-react'
+// views/issue/use-issue-actions.ts: Issue.close is an instance Method, Issue.open a static one
+import { useDomain, useMutation } from '@astrale-os/shell-react'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
+import { schema } from '#schema'
 
-export function useCloseIssue() {
-  const binding = useDomain(schema)
-  const action = useAction(binding.domain.classes.Issue.methods.close, { refresh: 'all' })
+export function useIssueActions() {
+  const { classes } = useDomain(schema).domain
+  const open = useMutation(classes.Issue.static.methods.open)
+  const close = useMutation(classes.Issue.methods.close)
   return {
-    close: (id: NodeId) => action.run({ id }, {}),
-    pending: action.pending,
-    error: action.error,
+    open: (title: string) => open.run({ title }),
+    close: async (id: NodeId) => {
+      const outcome = await close.run({ id }, {})
+      // A declared error is a value: show its message next to the row, keep the input.
+      return outcome.kind === 'rejected' ? outcome.rejection.message : undefined
+    },
+    pending: open.pending || close.pending,
+    error: open.error ?? close.error,
   }
 }
 ```
@@ -113,12 +129,15 @@ export function useCloseIssue() {
 The host owns session selection, exchange and refresh (`authority.md`, `policies.md`,
 `debugging.md`).
 
-- Instance `useAction.run` takes `{ id: NodeId }`: no second Class read, no fabricated `BoundNode`.
+- An instance `run` takes `{ id: NodeId }` or the queried row: no second Class read, no fabricated
+  `BoundNode`.
 - Optimistic UI proves no persistence and must recover on refusal.
 - Distinguish loading, empty, missing routed record, auth failure, expected error, pending
   mutation; keep editable input on failure; show actionable refusal details, not transport
   internals.
 - No IDs, digests, SHAs or Paths in product labels or fallback text.
+- Instants, dates and durations are formatted for the user, never shown raw or parsed as local
+  dates (Time values in `astrale-frontend-design`).
 
 ## Use Astrale UI
 
@@ -135,6 +154,10 @@ astrale ui doctor
 
 - Search results carry exact demo code and a `packageImport` or add command: read them and the
   installed exports before inventing a wrapper, API or CSS convention.
+- The Shell draws its theme on the root element of the View (the `dark` class and `color-scheme`).
+  Write every color with a token (`bg-background` of Astrale UI, or those of the scaffold's
+  `styles.css`): a fixed `bg-stone-950` or `text-white` stays dark in a light Shell. Look at the
+  View in both themes.
 - Primitives stay package imports; added patterns/themes are consumer-owned source. Preserve the UI
   lock and local edits; never reinitialize a configured frontend.
 

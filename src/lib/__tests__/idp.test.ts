@@ -10,7 +10,7 @@ import {
   tokenExpiresAt,
   withCachedToken,
   type IdpSession,
-  workosEnvironmentOverride,
+  workosApiHost,
 } from '../idp/provider'
 import { validateName } from '../validation'
 import { tokenEndpoint, unsignedJwt } from './idp.fixture'
@@ -154,20 +154,15 @@ describe('OAuth token errors', () => {
   })
 })
 
-describe('workosEnvironmentOverride', () => {
-  const env = {
-    WORKOS_API_HOSTNAME: 'http://relay.example',
-    WORKOS_CLIENT_ID: ' client_other ',
-  } as NodeJS.ProcessEnv
+describe('workosApiHost', () => {
+  const env = { WORKOS_API_HOSTNAME: 'http://relay.example' } as NodeJS.ProcessEnv
 
-  test('a run from source takes the WorkOS host and client id from the environment', () => {
-    expect(workosEnvironmentOverride(env, false)).toEqual({
-      apiHost: 'http://relay.example',
-      clientId: 'client_other',
-    })
+  test('a run from source takes the WorkOS host from the environment', () => {
+    expect(workosApiHost(env, false)).toBe('http://relay.example')
+    expect(workosApiHost({}, false)).toBe('https://api.workos.com')
   })
 
-  test('a published binary ignores them and keeps the public WorkOS IdP', () => {
-    expect(workosEnvironmentOverride(env, true)).toEqual({})
+  test('a published binary ignores it and keeps the public WorkOS host', () => {
+    expect(workosApiHost(env, true)).toBe('https://api.workos.com')
   })
 })

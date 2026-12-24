@@ -24,9 +24,10 @@ stable ingress lifecycle. Neither requires a CLI-bundled tunnel executable.
 3. That merge runs **Release Please** again. It creates the `cli/v<version>` tag
    and a draft release, then calls **CLI Release** without another manual
    dispatch or approval.
-4. **CLI Release** tests and builds the four Bun 1.4.4 toolchains. Each CLI
-   embeds Studio, viewer assets, and the release's Skills. Current source has no
-   provider binary pin, acquisition script, or separate provider license asset.
+4. **CLI Release** tests and builds the four Bun 1.5.0 toolchains, each ahead
+   of time (`bun compile`) on its own platform. Each CLI embeds Studio, viewer
+   assets, and the release's Skills. Current source has no provider binary pin,
+   acquisition script, or separate provider license asset.
    Intel macOS builds receive an explicit ad-hoc signature because Bun's built-in
    signer currently handles ARM64 only. macOS builds must pass strict code-signature
    verification both before execution and after archive extraction. A failing signature blocks publication; these
@@ -141,8 +142,7 @@ a release whose manifest describes another version. They never download from a
 channel release. `astrale update --check` reads only the channel pointer. An
 `ASTRALE_DOWNLOAD_BASE` or `ASTRALE_UPDATE_BASE` mirror is read as is.
 
-`install.sh` is served from `main` and reads the `latest` pointer by default,
-so that pointer must exist before this behavior reaches `main`.
+`install.sh` is served from `main` and reads the `latest` pointer by default.
 
 ## Compatibility
 
@@ -204,7 +204,7 @@ gh release list --repo astrale-os/cli --limit 20 --json tagName,publishedAt
 node scripts/promote.mjs cli/v1.0.0-beta.133
 ```
 
-After the workflow is on `main`:
+Through the workflow:
 
 ```bash
 # Preview, no public writes and no environment approval.
@@ -250,19 +250,12 @@ of releases in one day does not trip it early. A deliberate hold fails every rel
 The failed job fails the run, not the release: promotion accepts a release whose run failed only in
 `latest-lag`. After promoting, rerun that job alone to clear the run.
 
-### First activation
-
-There is no public `latest` CLI channel until the first authorized promotion. **Seed it before
-rolling out the installer default change**, otherwise bare installation will fail with a missing
-manifest. An authorized operator can seed a qualified existing release with
-`node scripts/promote.mjs <exact-cli-tag> --apply` from this checkout before merging. Then merge the
-changes, release a CLI beta containing the new updater default, and promote that version. This setup
-change alone must not seed or publish anything.
+### Channel defaults
 
 Old binaries still default to `beta`, including when an old release is selected for rollback. Use
 `astrale update --channel latest` explicitly to move those installations to the selected channel.
 New binaries use `latest` by default; `--channel beta` opts into the moving beta for that run. For
-installation before activation or for deliberate beta consumption, use `ASTRALE_CHANNEL=beta`.
+deliberate beta consumption at installation, use `ASTRALE_CHANNEL=beta`.
 A bare `astrale update` (and Studio's Update badge) never moves an installation back to an older
 release of another channel: a beta installation ahead of `latest` stays put until `latest` catches up.
 No implicit fallback to beta is used when latest is absent or unavailable.

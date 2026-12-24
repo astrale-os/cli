@@ -1,26 +1,14 @@
-import type { ClassRef } from '@astrale-os/sdk/graph/class'
-import type {
-  NodeQueryBuilder,
-  QueryDocument,
-  QueryAST as QueryASTValue,
-  QueryDirection,
-  QueryNodeInput,
-} from '@astrale-os/sdk/query'
+import type { QueryDocument, QueryAST as QueryASTValue } from '@astrale-os/sdk/query'
 
-import { isQueryInputInvalid } from '@astrale-os/sdk/client'
-import { ClassKey } from '@astrale-os/sdk/graph/class'
-import { Path } from '@astrale-os/sdk/graph/path'
-import { Query, QueryAST } from '@astrale-os/sdk/query'
+import { QueryAST } from '@astrale-os/sdk/query'
 
 export interface QueryCommandInput {
-  readonly search?: string
-  readonly sources: readonly string[]
-  readonly class?: string
-  readonly ast?: unknown
-  readonly edge?: string
-  readonly direction?: QueryDirection
+  /** The document --ast or --file gives. */
+  readonly document: unknown
   readonly limit?: string
   readonly cursor?: string
+  /** Whether to accept an answer no certificate covers. */
+  readonly uncertified?: boolean
 }
 
 interface PreparedQuery {
@@ -36,127 +24,75 @@ interface PreparedDocument {
   }
 }
 
+const QUERY_V7 = 'astrale.query/7'
 const DEFAULT_LIMIT = 100
 
-/** The Kernel admits the v7 document against its live Registry. Source and Edge arguments
- * belong to the V6 builder. Text search uses the standard name and description Properties. */
+/** Said on stderr when a Query V6 document is read. */
+export const QUERY_V6_DEPRECATED =
+  'Query v6 is deprecated: pass an astrale.query/7 document (astrale query --help shows its grammar).'
+
+/**
+ * One v7 document as it is given (the Kernel's decoder judges it), with a page size for each list
+ * that writes no `limit`. Undefined for a V6 document, which names a format.
+ */
 export function prepareQueryDocument(input: QueryCommandInput): PreparedDocument | undefined {
-  const ast = input.ast
-  const v7 =
-    ast !== null && typeof ast === 'object' && 'query' in ast && ast.query === 'astrale.query/7'
-  if (input.search === undefined && !v7) return undefined
-  if (
-    input.sources.length ||
-    input.direction !== undefined ||
-    input.edge !== undefined ||
-    (input.ast !== undefined && (input.search !== undefined || input.class !== undefined))
-  )
-    throw new TypeError('Use a v7 document alone or --search with an optional --class.')
-  const document = v7 ? (ast as QueryDocument) : searchDocument(input.search!, input.class)
-  if (!('list' in document) && (input.limit !== undefined || input.cursor !== undefined))
-    throw new TypeError('--limit and --cursor require a list')
-  if (input.cursor === '') throw new TypeError('--cursor must contain a continuation')
+  const given = input.document
+  if (given === null || typeof given !== 'object' || Array.isArray(given))
+    throw new TypeError('A query is one JSON document: { "query": "astrale.query/7", ... }')
+  if (!('query' in given) && 'format' in given) return undefined
+  if (!('query' in given) || given.query !== QUERY_V7)
+    throw new TypeError(`A query document names its version: "query": "${QUERY_V7}"`)
+  const document = given as unknown as QueryDocument
   const size = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
-  const sizes =
-    'list' in document && (input.limit !== undefined || input.search !== undefined)
-      ? [{ at: [], size }]
-      : undefined
+  if (!('list' in document)) {
+    if (input.limit !== undefined || input.cursor !== undefined)
+      throw new TypeError('--limit and --cursor require a list')
+    return { document, paging: {} }
+  }
+  if (input.cursor === '') throw new TypeError('--cursor must contain a continuation')
+  const sizes = listSizes(document.list, size)
   return {
     document,
-    paging: { ...(sizes && { sizes }), ...(input.cursor && { after: input.cursor }) },
-  }
-}
-
-function searchDocument(text: string, source?: string): QueryDocument {
-  const named = 'kernel.astrale.ai:class.Named'
-  const descriptable = 'kernel.astrale.ai:class.Descriptable'
-  const name = `${named}.property.name`
-  return {
-    query: 'astrale.query/7',
-    list: {
-      nodes:
-        source === undefined
-          ? [named, descriptable]
-          : [ClassKey.of(classReference(source, '--class'))],
-      where: { op: 'search', properties: [name, `${descriptable}.property.description`], text },
-      orderBy: [{ property: name, relevance: text, missing: 'last' }],
-      select: 'value',
+    paging: {
+      ...(sizes.length > 0 && { sizes }),
+      ...(input.cursor && { after: input.cursor }),
     },
   }
 }
 
-/** A class with no Named Nodes has no name order. Its cursors are sealed to the unordered document. */
-export async function readQueryDocument<Result>(
-  document: QueryDocument,
-  input: { readonly search?: string; readonly class?: string; readonly cursor?: string },
-  read: (document: QueryDocument) => Promise<Result>,
-): Promise<Result> {
-  if (input.search === undefined || input.class === undefined || !('list' in document))
-    return read(document)
-  try {
-    return await read(document)
-  } catch (error) {
-    if (!isQueryInputInvalid(error)) throw error
-    const details = error.reason.details
-    if (details.phase !== 'plan') throw error
-    const missingName =
-      details.issue === 'QUERY_PROPERTY_FAMILY' &&
-      details.path === '/document/list/orderBy/0/property'
-    const otherCursor = input.cursor !== undefined && details.issue === 'QUERY_CURSOR_INVALID'
-    if (!missingName && !otherCursor) throw error
-    const { orderBy: _nameOrder, ...list } = document.list
-    return read({ ...document, list })
-  }
-}
-
-/** Admit canonical Query V6 or author the intentionally small Path/Class/one-edge subset. */
-export function prepareQuery(input: QueryCommandInput): PreparedQuery {
-  const limit = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
-  if (input.ast !== undefined) {
-    if (
-      input.sources.length > 0 ||
-      input.class !== undefined ||
-      input.edge !== undefined ||
-      input.direction !== undefined
-    ) {
-      throw new TypeError(
-        '--ast/--file cannot be combined with sources, --class, --edge, or --direction',
-      )
+/** The Kernel wants a size for each list, the root's and its Branches'; one with a `limit` has it. */
+function listSizes(root: unknown, size: number) {
+  const sizes: { at: readonly string[]; size: number }[] = []
+  const visit = (list: unknown, at: readonly string[]): void => {
+    if (list === null || typeof list !== 'object') return
+    const { limit, with: branches } = list as { limit?: unknown; with?: unknown }
+    if (limit === undefined) sizes.push({ at, size })
+    if (!Array.isArray(branches)) return
+    for (const branch of branches as unknown[]) {
+      if (branch === null || typeof branch !== 'object') continue
+      const { name, mode } = branch as { name?: unknown; mode?: unknown }
+      if (typeof name === 'string' && mode !== 'count') visit(branch, [...at, name])
     }
-    return withPage(QueryAST.decode(input.ast), limit, input.cursor)
   }
-
-  if (input.sources.length === 0 && input.class === undefined) {
-    throw new TypeError('query requires a Path source, --class, or a canonical Query V6 document')
-  }
-  if (input.direction !== undefined && input.edge === undefined) {
-    throw new TypeError('--direction requires --edge')
-  }
-
-  const paths = input.sources.map((source) => Path.parse(source))
-  const selectedClass =
-    input.class === undefined ? undefined : classReference(input.class, '--class')
-  const nodes = selectedClass === undefined ? paths : [...paths, selectedClass]
-  const query: NodeQueryBuilder<unknown> = Query.from({
-    nodes: nodes as [QueryNodeInput, ...QueryNodeInput[]],
-  })
-  const ast =
-    input.edge === undefined
-      ? query.select({ kind: 'graph', binding: query.node })
-      : expanded(query, input.edge, input.direction)
-  return withPage(ast, limit, input.cursor)
+  visit(root, [])
+  return sizes
 }
 
-function expanded(
-  query: NodeQueryBuilder<unknown>,
-  edge: string,
-  direction: QueryDirection | undefined,
-): QueryASTValue {
-  const result = query.expand({
-    via: [classReference(edge, '--edge')],
-    direction: direction ?? 'outgoing',
+/**
+ * Admit one canonical Query V6 document.
+ * @deprecated Query V6 is deprecated: the command warns with QUERY_V6_DEPRECATED on stderr.
+ */
+export function prepareQuery(input: QueryCommandInput): PreparedQuery {
+  if (input.uncertified)
+    throw new TypeError('--uncertified takes an astrale.query/7 document, not a Query v6 one')
+  const size = positiveInteger(input.limit, '--limit', DEFAULT_LIMIT)
+  return Object.freeze({
+    ast: QueryAST.decode(input.document),
+    page: Object.freeze({
+      size,
+      ...(input.cursor === undefined ? {} : { after: input.cursor }),
+    }),
   })
-  return result.select({ kind: 'graph', binding: result.node })
 }
 
 function positiveInteger(raw: string | undefined, name: string, fallback: number): number {
@@ -167,32 +103,4 @@ function positiveInteger(raw: string | undefined, name: string, fallback: number
     throw new TypeError(`${name} must be a positive integer`)
   }
   return value
-}
-
-function withPage(ast: QueryASTValue, size: number, cursor: string | undefined): PreparedQuery {
-  return Object.freeze({
-    ast,
-    page: Object.freeze({ size, ...(cursor === undefined ? {} : { after: cursor }) }),
-  })
-}
-
-/** Admit one canonical Domain-rooted Class Path into its DSL coordinate. */
-function classReference(input: string, label: string): ClassRef {
-  const path = Path.parse(input)
-  const step = path.ast.steps[0]
-  if (
-    path.ast.anchor.kind !== 'domain' ||
-    path.ast.steps.length !== 1 ||
-    step?.kind !== 'projection' ||
-    step.projection.kind !== 'class'
-  ) {
-    throw new TypeError(`${label} must be one canonical Class Path`)
-  }
-  return ClassKey.ref(
-    ClassKey.of({
-      origin: path.ast.anchor.origin,
-      kind: 'class',
-      name: step.projection.name,
-    }),
-  )
 }

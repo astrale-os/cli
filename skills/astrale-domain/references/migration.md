@@ -10,6 +10,7 @@ initialization, a Provider or an undocumented repair Action; there is no Domain 
 | Optional Property, new Class, Edge or callable, widened enum | additive | install online |
 | New required Property, minimum cardinality `1`, tightened bound, enum or cardinality | breaking: existing data may not satisfy it | online install if the data may already satisfy it, else a maintenance session |
 | Removed or renamed Property, Class, Edge or origin | breaking | maintenance session (default), or a staged online transition |
+| Text or number Property retyped to `schema.values.instant`, `date` or `duration` (`schema.md`) | breaking, a major version: the install revalidates every stored value and activates nothing if one is not in the exact form | normalize the values first in a maintenance session, or expand/migrate/contract through a new Property |
 
 - Additive: keep origin and existing Definition keys. Rebuild, verify the revision changed while
   unchanged callable/Class keys stayed stable, reinstall, prove existing data still valid.
@@ -28,7 +29,7 @@ An install or uninstall is a durable Execution; its status `detail.class`:
 | --- | --- |
 | `noop` | Nothing changes (reinstalling the same release) |
 | `immediate` | Applied without reading data: optional Property, new Class or Edge, widened enum, removed callable |
-| `revalidate` | Existing data validated before activation: tightened bound, new required Property, stricter cardinality. Incremental by default; `--validation-scope full` re-reads everything; `--validation-counts exact` counts every offender (small Classes only, see `apply`) |
+| `revalidate` | Existing data validated before activation: tightened bound, new required Property, stricter cardinality, a Property retyped to a time kind. Incremental by default; `--validation-scope full` re-reads everything; `--validation-counts exact` counts every offender (small Classes only, see `apply`) |
 
 - Online (default mode): the Instance stays open; it validates while applications write; only the
   activation briefly pauses writes.
@@ -37,7 +38,9 @@ An install or uninstall is a durable Execution; its status `detail.class`:
   `remove-facts`, …), reason (`invalid-existing`, `unbounded`, `budget-exceeded`,
   `transform-required`, `destructive-change`, `foreign-reference`, `restricted-deletion`), subject,
   `work` (facts and bytes observed, and their bound). Repair in a maintenance session,
-  delete facts that should go, or migrate online and install again.
+  delete facts that should go, or migrate online and install again. `validate-existing` with
+  `budget-exceeded` is a check that did not finish: it names no data to repair, and the Host
+  operator raises the bound its `work` carries.
 - An Edge endpoint's lifetime is `onDelete: 'restrict' | 'detach'` (`schema.md`). Deleting a Node
   detaches the Edges other Domains hold toward it; the Mutation result does not report them and
   your Domain cannot query their Edge Classes to move them first. Agree a Class change that
@@ -48,16 +51,17 @@ An install or uninstall is a durable Execution; its status `detail.class`:
 
 - Keep the printed Execution, even when the CLI stops waiting first (exit 0 without `changed`).
   Follow it with `astrale execution status|result <execution>` as the same identity, Root or an
-  `execution.reader`. Never resubmit an install to learn whether it worked.
+  `execution.reader`. Never resubmit an install whose Execution you have.
 - Install needs the Kernel Role `domain.installer`, uninstall `domain.uninstaller` (or Root);
   `deployment.md`, Authority an install needs.
-- After a transport failure the Kernel may already have accepted it: install again with a fresh
-  operation; while the first still changes the Schema the second is refused `SCHEMA_CHANGE_ACTIVE`,
-  naming that Execution.
-- An operation id names one request with a final outcome. Reusing it replays only that exact request
-  (`replayed`); anything else under it is refused `SCHEMA_OPERATION_CONFLICT`. A call refused before
-  dispatch (validation, authority, `SCHEMA_CHANGE_ACTIVE`) leaves the id free. After `failed` or
-  `cancelled`, use a fresh operation.
+- After a lost answer or an unknown outcome the Kernel may already have accepted it, and can start it
+  later: run the command the CLI prints, the same one with its `--operation`. It returns the recorded
+  outcome, or starts it once if it never did. Under a fresh operation both can run, in any order.
+- An operation id names one request with a final outcome. The CLI keeps that request until its
+  outcome is known and sends it again as it was (`replayed`); anything else under the id is refused
+  `SCHEMA_OPERATION_CONFLICT`. After `failed` or `cancelled`, use a fresh operation.
+- An install is refused `SCHEMA_REVISION_CONFLICT` when one of its Domains changed after it was
+  planned: nothing was installed, install again with a fresh operation.
 
 ## Dependency compatibility and grouped activation
 
@@ -130,7 +134,7 @@ In a maintenance session that is one target: install the final revision, delete 
 ## Maintenance repair sessions
 
 Requires Root as both executor and caller; closes the **whole Instance**. Every other caller is
-refused `INSTANCE_MAINTENANCE` (`BACKEND_UNAVAILABLE` 5001 with a retry delay; CLI exit 75 once its
+refused `INSTANCE_MAINTENANCE` (`BACKEND_UNAVAILABLE` 5001 with a retry delay; CLI exit 1 once its
 retries run out), and Root's writes are refused while `apply` validates. Prepare the repair before
 entering; warn the Instance's users.
 
@@ -140,8 +144,10 @@ entering; warn the Instance's users.
 - During the session Root writes raw graph Mutations in the union of the source and target
   vocabularies, with the state rules (required Properties, cardinality, accepted endpoints) of
   neither; `apply` validates against the target and activates in one step. No intermediate
-  revision. Application Actions stay closed, even to Root. The Kernel serves no Query v7 in a
-  session: read with Query V6.
+  revision. Application Actions stay closed, even to Root. Read with
+  `astrale query --uncertified --as "$INSTANCE-root"`: no validation covers the data then, so the
+  Kernel refuses a Query without it and marks the answer `"certification": "uncertified"`. A Host
+  before 1.0.0-beta.78 serves no v7 there: only then, read with a Query V6 document.
 
 1. Retain source revisions, exact target releases, representative node ids/Properties and Edge
    endpoints. Plan the repair toward both target and source before entering.
@@ -175,7 +181,8 @@ astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --as "$INSTANCE-root
 
 The online refusal's report, or `detail.report.summary` after a refused `apply`, lists each failing
 rule: Class, Property, count, ≤ 20 offenders (`truncated` past them). Beyond them, read the Class as
-Root (`astrale query --class`, V6) and select offenders yourself. A repair is an ordinary Mutation
+Root (`astrale query --ast`, a list of the Class; `--uncertified` in a session) and select offenders
+yourself. A repair is an ordinary Mutation
 (`astrale mutate --as "$INSTANCE-root"`; `--dry` checks its form, not the data) keyed by full
 Property keys; `node.delete` and `edge.delete` (`edge: { source, target, class }`) remove facts:
 

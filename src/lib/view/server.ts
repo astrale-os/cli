@@ -452,6 +452,7 @@ export function startViewServer(
         ...(config.identities ? { identities: config.identities } : {}),
         // The page then lists what the View may run as from `/identities`.
         ...(config.owner === undefined ? {} : { owner: true }),
+        ...(config.frame === undefined ? {} : { frame: config.frame }),
       })
       return
     }

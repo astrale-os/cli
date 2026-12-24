@@ -11,7 +11,8 @@ import type { InstanceRootToken } from '../../admin/instance'
 import type { OwnerAccessDependencies } from '../view/owner'
 import type { ViewServeConfig } from '../view/session'
 
-import { mintedCredential } from './view.fixture'
+import { nodeListAnswer } from '../../admin/__tests__/fixture'
+import { mintedCredential, sessionView } from './view.fixture'
 
 export type View = ViewServeConfig['session']['view']
 
@@ -24,12 +25,9 @@ export const view = (key: string, issuer: string | undefined): View =>
     target: `/:${key.slice(0, key.indexOf(':view.'))}`,
     route: {
       key,
-      declaration: { target: { kind: 'domain' } },
       href: `https://views.test/${key}`,
       handshake: 'shell',
       ...(issuer === undefined ? {} : { issuer }),
-      release: `sha256:${'a'.repeat(64)}`,
-      revision: `sha256:${'b'.repeat(64)}`,
     },
   }) as unknown as View
 
@@ -102,14 +100,11 @@ export function instanceKernel(
     sessions.push(own)
     const by = () => presentWith(source)
     if (auth === undefined) auth = source
-    const graph = async (call: { input: { ast: unknown } }) => {
+    const graph = async (call: { input: unknown }) => {
       await by()
-      const users = JSON.stringify(call.input.ast).includes('shell.astrale.ai')
+      const users = JSON.stringify(call.input).includes('shell.astrale.ai')
       const nodes = users ? [ALICE, BOB] : [AGENT, BOB, ALICE]
-      return {
-        result: { kind: 'nodes', nodes: nodes.map((value) => ({ kind: 'value', value })) },
-        page: {},
-      }
+      return nodeListAnswer(nodes)
     }
     return {
       session: {
@@ -122,7 +117,7 @@ export function instanceKernel(
           credential: `exchanged:${await by()}@${issuer}`,
           expiresAt: Date.now() + ttlSeconds * 1_000,
         }),
-        viewsFor: async () => ({ views: input.routes ?? [DOMAIN_VIEW.route] }),
+        view: sessionView(async () => ({ views: input.routes ?? [DOMAIN_VIEW.route] })),
         call: graph,
       } as never,
       close: () => closed.push(String(sessions.indexOf(own))),

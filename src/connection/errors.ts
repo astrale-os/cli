@@ -13,12 +13,22 @@ import {
 import { PathError } from '@astrale-os/sdk/graph/path'
 import chalk from 'chalk'
 
-import type { OperationRecovery, PendingFollowUp } from './command'
+import type { PendingFollowUp } from './command'
 
 import { AstraleError } from '../errors'
+import { pathHint } from '../lib/path-hint'
 import { log, printFailureDebug } from '../lib/terminal/log'
 import { isMachine, type MachineOpts } from '../lib/terminal/output'
 import { RECEIPT_REFUSED_HINT, receiptRefused } from '../lib/upload'
+import {
+  EffectFailure,
+  effectNotes,
+  failureOf,
+  installationCall,
+  RecordedFailure,
+  type FailureNotes,
+  type SentCall,
+} from './effect'
 import {
   IncompleteInstallation,
   lifecycleFailureNotes,
@@ -28,15 +38,19 @@ import {
   type LifecycleContext,
 } from './installation-result'
 import {
+  ADDRESS_NOT_PUBLIC_HINT,
   CREDENTIAL_REFUSED,
+  CREDENTIAL_REFUSED_HINT,
   functionInputIssues,
   operationConflict,
   queryInputRepair,
   reasonCode,
   scheduleRefusalHint,
   schemaDataRemovalHint,
-  schemaUpgradeDetails,
-  schemaUpgradeHint,
+  schemaRefusal,
+  unreadQuery,
+  type Refused,
+  type RequestGuards,
 } from './reasons'
 import { unreadableData } from './unreadable'
 
@@ -71,6 +85,11 @@ export async function formatKernelError(
     renderIncompleteInstallation(error, machine, lifecycle, options.fields)
     return
   }
+  // What its command knows of a call that can change something, beside how it failed.
+  const effect = error instanceof EffectFailure ? effectNotes(error) : undefined
+  const sent = sentCall(error)
+  const refused = refusedBy(sent, lifecycle)
+  error = failureOf(error)
   // A conflict over the operation is this command's refusal: it ran nothing.
   const conflict =
     error instanceof OperationConflict
@@ -83,19 +102,40 @@ export async function formatKernelError(
     if (debug) printFailureDebug(conflict.refusal, urlArg)
     return
   }
-  const failure = classifyFailure(error instanceof OperationConflict ? error.refusal : error)
-  // An install or uninstall says whether its operation started an Execution: a Kernel refusal
-  // before any Execution answered left the operation unused.
-  const notes =
-    lifecycle === undefined
-      ? undefined
-      : lifecycleFailureNotes(lifecycle, failure.kind === 'response')
-  renderFailure(failure, machine, urlArg, lifecycle?.recovery, {
-    ...options.fields,
-    ...notes?.fields,
+  const refusal = error instanceof OperationConflict ? error.refusal : error
+  const failure = classifyFailure(refusal)
+  const notes = lifecycle === undefined ? effect : lifecycleFailureNotes(lifecycle, refusal)
+  renderFailure(failure, {
+    machine,
+    url: urlArg,
+    fields: { ...options.fields, ...notes?.fields },
+    notes,
+    callable: sent?.callable,
+    refused,
+    guards: lifecycle?.guards,
   })
-  if (!machine) for (const line of notes?.lines ?? []) log.dim(`  ${line}`)
+  if (!machine) {
+    for (const line of notes?.lines ?? []) log.dim(`  ${line}`)
+    if (notes?.hint !== undefined) log.dim(`  ${notes.hint}`)
+  }
   if (debug) printFailureDebug(error, urlArg)
+}
+
+/** What the command that failed knows of the call it sent, when it states it. */
+function sentCall(error: unknown): SentCall | undefined {
+  return error instanceof EffectFailure || error instanceof RecordedFailure ? error.sent : undefined
+}
+
+/**
+ * Whose refusal a failure is, the one place that decides it: an install or uninstall command's,
+ * whatever it read, or a call's to the install or uninstall operation, its answer or the record of
+ * its Execution, is the Kernel's install operations'; any other is another call's. A repair session
+ * signal is answered as any signal of an Execution is, so it is another call's.
+ */
+function refusedBy(sent: SentCall | undefined, lifecycle: LifecycleContext | undefined): Refused {
+  return lifecycle !== undefined || (sent !== undefined && installationCall(sent))
+    ? 'installation'
+    : 'call'
 }
 
 /** Whether a read failed only because its Execution has not ended: there is no outcome yet. */
@@ -186,7 +226,7 @@ export function classifyFailure(error: unknown): FailureDiagnostic {
       error.message,
       'Check the instance and identity (-i/--as). Missing and inaccessible nodes have the same result; a Path also requires access to its intermediate nodes and edges.',
     )
-  if (error instanceof PathError) return simple('PATH_INVALID', error.message)
+  if (error instanceof PathError) return simple('PATH_INVALID', error.message, pathHint(error))
   if (error instanceof AuthValueError) return simple('AUTH_VALUE_INVALID', error.message)
   if (error instanceof ClientError) return simple('CLIENT_ERROR', error.message)
   return simple('UNEXPECTED_ERROR', 'The CLI encountered an unexpected internal failure.')
@@ -216,37 +256,45 @@ const simple = (
   ...(details === undefined ? {} : { details }),
 })
 
-function renderFailure(
-  failure: FailureDiagnostic,
-  machine: boolean,
-  url: string,
-  recovery: OperationRecovery | undefined,
-  fields: Readonly<Record<string, unknown>> = {},
-): void {
-  if (failure.kind === 'transport') return renderTransport(failure, machine, url, recovery, fields)
-  if (failure.kind === 'response') return renderResponse(failure, machine, fields)
+/** What surrounds one failure: the output it goes to, and what its command knows of the request. */
+interface Presentation {
+  readonly machine: boolean
+  readonly url: string
+  readonly fields: Readonly<Record<string, unknown>>
+  /** What the command that sent the request adds after the failure, if it does. */
+  readonly notes: FailureNotes | undefined
+  /** The Path of the callable the request called, when its command states it. */
+  readonly callable: string | undefined
+  /** Whose refusal it is, as {@link refusedBy} decides it. */
+  readonly refused: Refused
+  /** What the request expected, when it is an install. */
+  readonly guards: RequestGuards | undefined
+}
+
+function renderFailure(failure: FailureDiagnostic, shown: Presentation): void {
+  if (failure.kind === 'transport') return renderTransport(failure, shown)
+  if (failure.kind === 'response') return renderResponse(failure, shown)
+  const { machine, fields, notes } = shown
   if (machine)
     return writeRaw({
       ...fields,
       error: failure.code,
       message: failure.message,
-      hint: failure.hint,
+      hint: joined(failure.hint, notes?.hint),
       details: failure.details,
     })
   log.error(`${chalk.bold(failure.code)}: ${failure.message}`)
+  // The recorded failure of an Execution a plain call waited for.
+  const refusal = schemaRefusal(shown.refused, failure.code, failure.details)
+  for (const fact of refusal.facts) log.dim(`  ${fact}`)
+  if (refusal.hint) log.dim(`  ${refusal.hint}`)
   if (failure.hint) log.dim(`  ${failure.hint}`)
 }
 
 function renderTransport(
   failure: Extract<FailureDiagnostic, { kind: 'transport' }>,
-  machine: boolean,
-  url: string,
-  recovery: OperationRecovery | undefined,
-  fields: Readonly<Record<string, unknown>>,
+  { machine, url, fields, notes }: Presentation,
 ): void {
-  const invocation = failure.context.kind === 'invocation' ? failure.context : undefined
-  // Once an Execution answered, its operation is known to have reached the Kernel.
-  const unknown = invocation?.delivery === 'unknown' && typeof fields.execution !== 'string'
   if (machine) {
     writeRaw({
       ...fields,
@@ -255,27 +303,30 @@ function renderTransport(
       phase: failure.phase,
       transport: failure.context,
       ...(url === '' ? {} : { url }),
-      ...(unknown && recovery !== undefined
-        ? { operation: recovery.operation, fresh: recovery.fresh }
-        : {}),
+      ...(notes?.hint === undefined ? {} : { hint: notes.hint }),
     })
     return
   }
   log.error(`${chalk.bold(failure.code)}: ${failure.message}`)
   if (url) log.dim(`  target: ${url}`)
   log.dim(`  phase: ${failure.phase}`)
+  // Lines of its own say what to do now: none of them is to send a new request and wait longer.
+  if (notes !== undefined && notes.lines.length > 0) return
   if (failure.phase === 'connect') log.dim('  Check the target and run `astrale status`.')
   else if (failure.phase === 'timeout') log.dim('  Try increasing `--timeout`.')
-  else if (unknown) renderRecovery(recovery)
+  else if (
+    notes === undefined &&
+    failure.context.kind === 'invocation' &&
+    failure.context.delivery === 'unknown'
+  )
+    log.dim('  Delivery is unknown; do not automatically retry a mutating call.')
 }
 
-/**
- * A 2002 does not say whether the Kernel knows no Identity for this account or no longer accepts
- * its credential. A fresh sign-in renews only the credential, so it cannot help an account that was
- * never given access.
- */
-const CREDENTIAL_REFUSED_HINT =
-  'This Kernel does not accept this identity. If this account has no access to it, signing in again does not help: ask an administrator for an invitation. If it had access, sign in again with `astrale auth login`.'
+/** The hints of one `--json` failure, as its one `hint`. */
+function joined(...hints: readonly (string | undefined)[]): string | undefined {
+  const said = hints.filter((hint) => hint !== undefined)
+  return said.length === 0 ? undefined : said.join(' ')
+}
 
 /**
  * INSTANCE_UNCERTIFIED (kernel#2266): a break-glass release left data the active Schema may refute,
@@ -287,17 +338,21 @@ const INSTANCE_UNCERTIFIED_HINT =
 
 function renderResponse(
   failure: Extract<FailureDiagnostic, { kind: 'response' }>,
-  machine: boolean,
-  fields: Readonly<Record<string, unknown>>,
+  { machine, fields, notes, callable, refused, guards }: Presentation,
 ): void {
   const uncertified = failure.uncertified === true
   const code = reasonCode(failure.reason)
   const issues = functionInputIssues(failure.reason)
   const removalHint = schemaDataRemovalHint(failure.reason)
   const addressNotPublic = code === 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
-  const upgrade = schemaUpgradeDetails(failure.reason)
+  const refusal = schemaRefusal(
+    refused,
+    code,
+    (failure.reason as { details?: unknown } | undefined)?.details,
+    guards,
+  )
   const message = addressNotPublic
-    ? 'Expose the Domain through a public HTTPS URL or public tunnel, then retry.'
+    ? ADDRESS_NOT_PUBLIC_HINT
     : removalHint && !machine
       ? 'Existing business data still uses schema definitions being removed.'
       : failure.message
@@ -307,22 +362,25 @@ function renderResponse(
       ? RECEIPT_REFUSED_HINT
       : code === 'FUNCTION_INPUT_INVALID' && (machine || issues.length === 0)
         ? 'Use `astrale introspect <path>` to see the callable input.'
-        : (removalHint ??
-          (upgrade
-            ? schemaUpgradeHint(upgrade)
-            : failure.code === CREDENTIAL_REFUSED
+        : unreadQuery(failure.reason)
+          ? 'Run `astrale query --help` for the Query v7 grammar and examples.'
+          : (removalHint ??
+            (failure.code === CREDENTIAL_REFUSED
               ? CREDENTIAL_REFUSED_HINT
               : code === 'EXECUTION_PENDING'
                 ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
-                : scheduleRefusalHint(failure.reason)))
+                : addressNotPublic
+                  ? undefined
+                  : (refusal.hint ?? scheduleRefusalHint(failure, callable))))
   if (machine) {
+    const said = joined(hint, notes?.hint)
     writeRaw({
       ...fields,
       error: 'RESPONSE_ERROR',
       code: failure.code,
       message,
       ...(failure.reason === undefined ? {} : { reason: failure.reason }),
-      ...(hint === undefined ? {} : { hint }),
+      ...(said === undefined ? {} : { hint: said }),
     })
     return
   }
@@ -344,27 +402,8 @@ function renderResponse(
   else if (repair?.phase === 'limit')
     log.dim(`  ${repair.path ?? '/'}  ${repair.limit} limit ${repair.actual}/${repair.maximum}`)
   else if (repair) log.dim(`  ${repair.path}  ${repair.phase} input`)
-  if (upgrade?.issue === 'issuer-changed') {
-    log.dim(`  installed issuer: ${upgrade.installedIssuer}`)
-    log.dim(`  replacement issuer: ${upgrade.replacementIssuer}`)
-    if (upgrade.consented !== undefined) {
-      log.dim(`  consented: ${upgrade.consented.from} -> ${upgrade.consented.to}`)
-    }
-  } else if (upgrade?.issue === 'in-flight-limit') {
-    log.dim(`  replaced issuers in flight: ${upgrade.inFlight}`)
-  }
+  for (const fact of refusal.facts) log.dim(`  ${fact}`)
   if (hint) log.dim(`  ${hint}`)
-}
-
-function renderRecovery(recovery: OperationRecovery | undefined): void {
-  if (!recovery)
-    return log.dim('  Delivery is unknown; do not automatically retry a mutating call.')
-  log.dim(
-    `  Delivery is unknown: it may have reached the Kernel under operation ${recovery.operation}.`,
-  )
-  log.dim(
-    `  Run it again with a fresh operation (the Kernel refuses it while that one runs): ${recovery.fresh}`,
-  )
 }
 
 const writeRaw = (payload: Record<string, unknown>): void =>

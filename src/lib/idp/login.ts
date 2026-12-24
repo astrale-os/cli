@@ -5,6 +5,7 @@ import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
 import {
   BUILTIN_WORKOS_IDP_NAME,
+  LEGACY_WORKOS_CLIENT_ID,
   decodeTokenClaims,
   identityNameFromClaims,
   normalizeTokenResponse,
@@ -36,6 +37,8 @@ import {
 export type LoginFlowOpts = {
   idp?: string
   name?: string
+  /** The account that must approve: another one is refused, and nothing is saved. */
+  email?: string
   scope?: string
   audience?: string
   clientId?: string
@@ -54,6 +57,8 @@ export type LoginFlowOpts = {
 }
 
 export type DeviceVerification = {
+  /** The account expected to approve, when the caller named one. */
+  email?: string
   verificationUri: string
   verificationUriComplete?: string
   userCode?: string
@@ -80,7 +85,12 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   await readIdentityStore()
   const idpName = await resolveIdpName(opts.idp)
   const previous = opts.name && !opts.clientId ? await readIdpSession(opts.name) : null
-  const savedClientId = previous?.idp === idpName ? previous.clientId : undefined
+  // A login under the name of a session of the environment's default application moves to the
+  // CLI's own; any other client the session names is kept.
+  const savedClientId =
+    previous?.idp === idpName && previous.clientId !== LEGACY_WORKOS_CLIENT_ID
+      ? previous.clientId
+      : undefined
   const requestedClientId = opts.clientId ?? savedClientId
   const idp = await readIdpConfigOrBuiltin(idpName, {
     clientId: requestedClientId,
@@ -124,6 +134,7 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   }
 
   const profile = signInProfile(token)
+  if (opts.email !== undefined) requireAccount(opts.email, profile)
   await saveIdpSession(session)
   await upsertIdpIdentity(identityName, {
     subject,
@@ -135,6 +146,23 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   })
 
   return { session, identityName, idpName, profile }
+}
+
+/**
+ * Refuse a sign-in another account approved. The browser that opens the link may be signed in as
+ * someone else, and the IdP's page does not say which account approves. An account whose email the
+ * IdP does not assert is refused too: it cannot be shown to be the expected one.
+ */
+function requireAccount(expected: string, profile: IdentityProfile | undefined): void {
+  const actual = profile?.email
+  if (actual?.toLowerCase() === expected.trim().toLowerCase()) return
+  throw new AstraleError(
+    'IDP_ACCOUNT_MISMATCH',
+    actual === undefined
+      ? `The IdP did not say which account signed in; ${expected} was expected. Nothing was saved.`
+      : `${actual} signed in, but ${expected} was expected. Nothing was saved.`,
+    `Run the command again and open the link in a private window, signed in as ${expected}.`,
+  )
 }
 
 /** Resolve which IdP to use: explicit name, the sole configured one, or WorkOS. */
@@ -230,21 +258,24 @@ async function obtainToken(
     )
   }
   const verification: DeviceVerification = {
+    ...(opts.email === undefined ? {} : { email: opts.email }),
     verificationUri,
     verificationUriComplete: device.verification_uri_complete,
     userCode: device.user_code,
     expiresIn: device.expires_in,
     message: device.message,
   }
-  // `log.*` writes to stdout, which a --json run reserves for its single
-  // parseable value — so the coordinates are only printed when a human is
-  // reading. A machine caller either supplies `onVerification` or reads the
-  // session from the command's JSON.
+  // A person must open the link whoever runs the command: a terminal, or an agent whose shell is
+  // not a terminal and relays the link and code to the person. `log.*` writes to stdout, which a
+  // --json run reserves for its single parseable value, so a machine run writes them to stderr.
   if (opts.onVerification) opts.onVerification(verification)
   else if (!isMachine()) {
     log.info(`Open: ${device.verification_uri_complete || verificationUri}`)
     if (device.user_code) log.info(`Code: ${device.user_code}`)
+    if (opts.email) log.info(expectedAccountLine(opts.email))
     if (device.message) log.dim(`  ${device.message}`)
+  } else {
+    process.stderr.write(deviceVerificationLines(verification))
   }
 
   // The longest wait in the CLI: this polls until the user finishes in their
@@ -290,6 +321,9 @@ async function obtainToken(
     {
       safetyMs: device.expires_in * 1000,
       longRunningText: 'Still waiting for browser approval — the code expires soon.',
+      // Ctrl-C cancels the sign-in. Nothing is saved before the token arrives, so an identity
+      // already signed in under this name keeps its session.
+      interruptedText: 'Sign-in cancelled. Nothing was changed.',
     },
   )
 }
@@ -304,4 +338,23 @@ type DeviceAuthorizationResponse = {
   message?: string
   error?: string
   error_description?: string
+}
+
+function expectedAccountLine(email: string): string {
+  return `Sign in as ${email}. If the browser uses another account, open the link in a private window.`
+}
+
+/**
+ * The sign-in link and code as plain lines, for a run whose stdout is not a terminal: the person
+ * opens the link and enters the code while the command waits for them.
+ */
+export function deviceVerificationLines(verification: DeviceVerification): string {
+  const lines = [
+    `Open this link to sign in: ${verification.verificationUriComplete || verification.verificationUri}`,
+    ...(verification.userCode ? [`Code: ${verification.userCode}`] : []),
+    ...(verification.email ? [expectedAccountLine(verification.email)] : []),
+    ...(verification.message ? [verification.message] : []),
+    'Waiting for the sign-in in the browser...',
+  ]
+  return `${lines.join('\n')}\n`
 }

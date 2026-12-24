@@ -90,3 +90,10 @@ export const CLI_STATE_INSTALLATION_CACHE = defineLaw({
     { file: '__tests__/installations.test.ts', id: 'TEST-CLI-INSTALLATION-CACHE-EVICTABLE' },
   ],
 })
+
+export const CLI_STATE_SAVED_REQUESTS = defineLaw({
+  id: 'CLI-STATE-SAVED-REQUESTS',
+  statement:
+    'A request kept to be sent again is published whole in one owner-private file of an owner-private directory, only as its strict schema admits it, and is read back only as that schema admits it: a missing, oversized, invalid or other-version file is refused, and a forgotten request is gone.',
+  tests: [{ file: '__tests__/saved-requests.test.ts', id: 'TEST-CLI-STATE-SAVED-REQUESTS' }],
+})

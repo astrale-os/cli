@@ -1,11 +1,10 @@
 import type { Node, NodeId } from '@astrale-os/sdk/graph/node'
-import type { ClassRef } from '@astrale-os/sdk/schema'
 import type { ResolvedView } from '@astrale-os/shell'
 
 import { credential, issuer } from '@astrale-os/sdk/auth'
 import { createGraph } from '@astrale-os/sdk/client'
 import { ClientSession, credentials, type SessionAuth } from '@astrale-os/sdk/client/session'
-import { Query } from '@astrale-os/sdk/query'
+import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { K } from '@astrale-os/sdk/schema'
 
 import type { InstanceRootToken } from '../../admin/instance'
@@ -15,7 +14,7 @@ import type { InstanceOwnership } from '../admin/ownership'
 import type { ViewResolutionContext } from './resolve'
 import type { ViewOwnerConfig } from './session'
 
-import { readAllNodes } from '../../admin/graph'
+import { readAllNodes, type NodeListDocument } from '../../admin/graph'
 import { adminSessionOptions } from '../../connection'
 import {
   createClientSessionOptions,
@@ -29,6 +28,7 @@ import { resolveInstanceOwnership, retrieveInstanceRootToken } from '../admin/in
 import { kernelKey } from '../admin/ownership'
 import { fetchWithCaFile } from '../ca-fetch'
 import { readConfig } from '../config'
+import { fetchKernelBehind } from '../meta'
 import { exchangedIssuer, mintedExpiry, type TokenGrant } from './grant'
 import { reresolveView } from './refresh'
 
@@ -76,20 +76,16 @@ export interface ViewIdentity {
 export const ROOT_IDENTITY: ViewIdentity = Object.freeze({ id: null, label: 'Root', kind: 'root' })
 
 /** The Shell's User class: every Shell User and every subclass a Domain derives from it. */
-const SHELL_USER = Object.freeze({
-  origin: 'shell.astrale.ai',
-  kind: 'class',
-  name: 'User',
-}) as ClassRef
+const SHELL_USER = ClassKey.of({ origin: 'shell.astrale.ai', kind: 'class', name: 'User' })
 
-const IDENTITIES = Query.from({ nodes: [K.classes.Identity] }).select({
-  kind: 'nodes',
-  projection: { kind: 'value' },
-})
-const USERS = Query.from({ nodes: [SHELL_USER] }).select({
-  kind: 'nodes',
-  projection: { kind: 'value' },
-})
+const IDENTITIES: NodeListDocument = {
+  query: 'astrale.query/7',
+  list: { nodes: [K.classes.Identity.key], select: 'value' },
+}
+const USERS: NodeListDocument = {
+  query: 'astrale.query/7',
+  list: { nodes: [SHELL_USER], select: 'value' },
+}
 
 /** The instance Kernel a session reaches, exactly as its proxy records it. */
 export interface OwnerKernel {
@@ -314,6 +310,7 @@ function className(key: string): string {
 export async function resolveViewTarget(options: ConnectionOptions): Promise<ConnectionTarget> {
   return resolveConnectionTarget(options, await readConfig(), {
     managed: (slug) => lookupManagedInstance(slug, options),
+    kernelBehind: fetchKernelBehind,
   })
 }
 

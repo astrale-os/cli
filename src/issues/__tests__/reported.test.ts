@@ -1,6 +1,5 @@
 import type { Node } from '@astrale-os/sdk/graph/node'
 
-import { edge, edgeKeyOf } from '@astrale-os/sdk/graph/edge'
 import { NodeId, node } from '@astrale-os/sdk/graph/node'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { normalizeProperties } from '@astrale-os/sdk/graph/properties'
@@ -8,6 +7,7 @@ import { describe, expect, it, mock } from 'bun:test'
 
 import type { ConnectionContext } from '../../connection'
 
+import { nodeListAnswer } from '../../admin/__tests__/fixture'
 import { archiveReportedIssueCommand } from '../../commands/issue/archive'
 import { editReportedIssueCommand } from '../../commands/issue/edit'
 import { listReportedIssuesCommand } from '../../commands/issue/list'
@@ -17,6 +17,7 @@ import { readReportedIssues, reportedIssueMethodPath } from '../reported'
 
 const ISSUE = 'issues.astrale.ai:class.Issue'
 const COMMENT = 'issues.astrale.ai:class.Comment'
+type ListDocument = { readonly list: Readonly<Record<string, unknown>> }
 
 function issueNode(reference: string, updatedAt: string, overrides = {}): Node {
   return node({
@@ -37,8 +38,8 @@ function issueNode(reference: string, updatedAt: string, overrides = {}): Node {
   })
 }
 
-function commentItem(issueId: string, id: string, body: string, createdAt: string) {
-  const comment = node({
+function comment(id: string, body: string, createdAt: string): Node {
+  return node({
     id: NodeId(id),
     class: COMMENT as never,
     props: normalizeProperties({
@@ -47,16 +48,26 @@ function commentItem(issueId: string, id: string, body: string, createdAt: strin
       'kernel.astrale.ai:class.Timestamped.property.updatedAt': createdAt,
     }),
   })
-  const relationship = edge({
-    class: 'issues.astrale.ai:class.issue_has_comment' as never,
-    source: NodeId(issueId),
-    target: comment.id,
-    props: normalizeProperties({}),
-  })
+}
+
+/** The answer to the Comment Edges read with their target's values. */
+function commentsAnswer(issueId: string, comments: readonly Node[]) {
+  const { facts, list } = nodeListAnswer(comments)
   return {
-    edge: { kind: 'reference' as const, value: edgeKeyOf(relationship) },
-    source: { kind: 'reference' as const, value: { id: NodeId(issueId), class: ISSUE } },
-    target: { kind: 'value' as const, value: comment },
+    facts,
+    list: {
+      complete: true,
+      items: list.items.map((target) => ({
+        fact: {
+          class: 'issues.astrale.ai:class.issue_has_comment',
+          source: issueId,
+          target: target.fact,
+        },
+        source: { fact: issueId, class: ISSUE, branches: {} },
+        target,
+        branches: {},
+      })),
+    },
   }
 }
 
@@ -70,25 +81,15 @@ function graph() {
       'kernel.astrale.ai:class.Descriptable.property.description': 'Details',
     }),
   ]
-  const query = mock(async (ast: { select: { kind: string } }, options: { page: unknown }) => {
-    const after = (options.page as { after?: string }).after
-    if (ast.select.kind === 'nodes')
-      return after === undefined
-        ? {
-            result: { kind: 'nodes', nodes: [{ kind: 'value', value: issues[0] }] },
-            page: { next: 'n' },
-          }
-        : { result: { kind: 'nodes', nodes: [{ kind: 'value', value: issues[1] }] }, page: {} }
-    return {
-      result: {
-        kind: 'edges',
-        edges: [
-          commentItem('astrale-2-id', 'later', 'Fixed in 0.12.2', '2026-10-11T12:00:00.000Z'),
-          commentItem('astrale-2-id', 'earlier', 'Which Host?', '2026-10-11T11:00:00.000Z'),
-        ],
-      },
-      page: {},
-    }
+  const query = mock(async (document: ListDocument, options: { paging: { after?: string } }) => {
+    if ('nodes' in document.list)
+      return options.paging.after === undefined
+        ? nodeListAnswer([issues[0]!], 'n')
+        : nodeListAnswer([issues[1]!])
+    return commentsAnswer('astrale-2-id', [
+      comment('later', 'Fixed in 0.12.2', '2026-10-11T12:00:00.000Z'),
+      comment('earlier', 'Which Host?', '2026-10-11T11:00:00.000Z'),
+    ])
   })
   return { query }
 }
@@ -121,29 +122,26 @@ describe('reported issues read', () => {
   it('walks from the caller Identity through the reporting and Comment Edges', async () => {
     const kernel = graph()
     const issues = await readReportedIssues(kernel as never, 'alice')
-    const [issueQuery, commentQuery] = kernel.query.mock.calls.map(([ast]) => ast) as unknown[]
     const reported = {
-      op: 'expand',
-      via: [{ origin: 'issues.astrale.ai', kind: 'class', name: 'issue_reported_by' }],
-      direction: 'outgoing',
+      op: 'exists',
+      via: ['issues.astrale.ai:class.issue_reported_by'],
+      direction: 'incoming',
+      node: { op: 'id', ids: ['alice'] },
     }
-    expect(issueQuery).toMatchObject({
-      source: { terms: [{ kind: 'path', path: '@alice' }] },
-      steps: [reported],
-      select: { kind: 'nodes', projection: { kind: 'value' } },
-    })
-    expect(commentQuery).toMatchObject({
-      source: { terms: [{ kind: 'path', path: '@alice' }] },
-      steps: [
-        reported,
-        {
-          op: 'expand',
-          via: [{ origin: 'issues.astrale.ai', kind: 'class', name: 'issue_has_comment' }],
-          direction: 'outgoing',
+    expect(kernel.query.mock.calls.slice(0, 2).map(([document]) => document as unknown)).toEqual([
+      {
+        query: 'astrale.query/7',
+        list: { nodes: [ISSUE], where: reported, select: 'value' },
+      },
+      {
+        query: 'astrale.query/7',
+        list: {
+          edges: ['issues.astrale.ai:class.issue_has_comment'],
+          where: { op: 'source', operand: reported },
+          select: { edge: 'reference', source: 'reference', target: 'value' },
         },
-      ],
-      select: { kind: 'edges', projection: { source: 'reference', target: 'value' } },
-    })
+      },
+    ])
     expect(issues).toEqual([
       {
         id: 'astrale-2-id',
@@ -184,16 +182,8 @@ describe('reported issues read', () => {
       }),
       issueNode('ASTRALE-4', '2026-10-11T11:00:00.000Z'),
     ]
-    const query = mock(async (ast: { select: { kind: string } }) =>
-      ast.select.kind === 'nodes'
-        ? {
-            result: {
-              kind: 'nodes',
-              nodes: issues.map((value) => ({ kind: 'value', value })),
-            },
-            page: {},
-          }
-        : { result: { kind: 'edges', edges: [] }, page: {} },
+    const query = mock(async (document: ListDocument) =>
+      'nodes' in document.list ? nodeListAnswer(issues) : commentsAnswer('astrale-1-id', []),
     )
     const read = await readReportedIssues({ query } as never, 'alice')
     expect(read.map(({ reference, description }) => [reference, description])).toEqual([

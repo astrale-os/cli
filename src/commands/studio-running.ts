@@ -43,6 +43,8 @@ export interface StudioRecord {
   readonly server?: number
   /** what its page last active shows, while a page says */
   readonly shown?: StudioShown
+  /** the cloud Studio's page (`astrale studio`); absent, the local Studio's (`studio legacy`) */
+  readonly ui?: 'cloud'
 }
 
 /** Why a Studio that stays up is not ready: its index went quiet past the launch budget. */
@@ -87,7 +89,7 @@ export interface StudioRecordHandle {
  * cannot be written leaves the Studio as it is: status does not list it.
  */
 export function recordStudio(
-  input: { owner: StudioOwner; launch: string; project: string | null },
+  input: { owner: StudioOwner; launch: string; project: string | null; ui?: 'cloud' | 'legacy' },
   dir = runningDir(),
 ): StudioRecordHandle {
   const file = join(dir, `${process.pid}.json`)
@@ -99,6 +101,7 @@ export function recordStudio(
     startedAt: new Date().toISOString(),
     project: input.project === null ? null : projectOf(input.project),
     state: 'starting',
+    ...(input.ui === 'cloud' ? { ui: 'cloud' as const } : {}),
   }
   let removed = false
   const write = (next: StudioRecord) => {
@@ -174,7 +177,8 @@ export function studioRecordOf(value: unknown): StudioRecord | undefined {
     (r.port === undefined || positive(r.port)) &&
     (r.server === undefined || positive(r.server)) &&
     (r.error === undefined || typeof r.error === 'string') &&
-    (r.shown === undefined || studioShownOf(r.shown) !== undefined)
+    (r.shown === undefined || studioShownOf(r.shown) !== undefined) &&
+    (r.ui === undefined || r.ui === 'cloud')
   return valid ? (value as StudioRecord) : undefined
 }
 

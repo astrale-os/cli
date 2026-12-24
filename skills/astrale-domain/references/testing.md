@@ -4,11 +4,14 @@ Read for Domain tests, fixtures, demos and live acceptance.
 
 ## Test at the semantic owner
 
+Tests sit next to what they test, in the module's `__tests__/`
+(`queries/device/__tests__/device-list.test.ts`): add a focused test when you add a module.
+
 | Behavior | Smallest real boundary |
 | --- | --- |
 | Projection, Rules | Ordinary function calls |
 | A Query | `checkQuery(query, sampleInput, { domain })` (`@astrale-os/sdk/testing`) checks bounds and declared crossings without a Kernel, on an input that builds every optional condition; it checks the first step only. `output` as an ordinary function. What it answers: `runQuery(client, domain, query, input)` (`@astrale-os/sdk/query`) through a real Client, once per authority whose answer differs |
-| A Mutation | `executeMutation(client, domain, mutation, input)` (`@astrale-os/sdk/mutation`) with a narrow `{ mutate(ast) }` double: it realizes the definition, guards, `output` and `reject`; assert `MutationAST.encode(ast)` |
+| A Mutation | `executeMutation(client, domain, mutation, input)` (`@astrale-os/sdk/mutation`) with a narrow `{ mutate(ast) }` double; `domain` is the resolved Schema, `schema.resolve(<your schema>)` (`import { schema } from '@astrale-os/sdk/schema'`), not the `defineSchema` value: it realizes the definition, guards, `output` and `reject`; assert `MutationAST.encode(ast)` |
 | Action orchestration | The Action definition's `run` with an admitted, typed context (an Action has no Step API) |
 | Workflow step order, values, retries, waits and replay | `createTestWorkflowEngine` (`workflows.md`, Test) |
 | Action/Workflow exhaustiveness, Provider initialization | A realized Runtime |

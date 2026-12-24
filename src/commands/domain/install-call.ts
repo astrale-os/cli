@@ -4,10 +4,16 @@ import chalk from 'chalk'
 
 import type { KernelCommandOpts, OperationRecovery } from '../../connection'
 import type { LifecycleContext } from '../../connection/installation-result'
+import type { RequestGuards } from '../../connection/reasons'
 import type { InstallPrecheck } from './install-precheck'
+import type { SavedOperation, SavedOperations } from './saved-operation'
 
 import { formatKernelError } from '../../connection/errors'
-import { failureExitCode, renderInterruptedWait } from '../../connection/installation-result'
+import {
+  failureExitCode,
+  outcomeKnown,
+  renderInterruptedWait,
+} from '../../connection/installation-result'
 import { AstraleError } from '../../errors'
 import { formatElapsed } from '../../lib/terminal/format'
 import { fatal, log, spinner } from '../../lib/terminal/log'
@@ -29,6 +35,8 @@ export interface InstallFailure {
    * under the refusal.
    */
   readonly precheck?: InstallPrecheck
+  /** The exit status of an `input` failure, when it is not 1. */
+  readonly exitCode?: number
 }
 
 /**
@@ -37,16 +45,28 @@ export interface InstallFailure {
  * (Kernel probe, deployment reads, consent prompts) run before the spinner starts. The call learns
  * the Execution the Kernel answered through `started`, with the Kernel's `replayed` marker, so a
  * failure says whether one exists and the presentation whether the operation ran before.
+ *
+ * This is the one place that keeps the request: saved before it is sent, and dropped once its
+ * outcome is known. Whatever ends the command in between leaves it for `--operation`.
  */
 export async function runInstallCall<Result>(
   opts: KernelCommandOpts,
   step: {
-    readonly lifecycle: 'install' | 'uninstall'
     readonly label: string
+    readonly operations: SavedOperations
+    /** The request as it is sent, and as the operation names it from now on. */
+    readonly saved: SavedOperation
+    /** The request was saved by the command that first sent it: this one sends it again. */
+    readonly again: boolean
+    /** What the request expects of the Domains it installs. */
+    readonly guards?: RequestGuards
     readonly recovery: OperationRecovery
     readonly call: (started: (execution: NodeId, replayed?: boolean) => void) => Promise<Result>
-    /** Whether the answer is an Execution still running: the wait ended without its outcome. */
-    readonly running?: (result: Result) => boolean
+    /**
+     * What the answer says of the outcome: `known`, `running` when the wait ended without it, or
+     * `open` for a maintenance session that awaits its next command.
+     */
+    readonly outcome: (result: Result) => 'known' | 'running' | 'open'
     readonly format: (
       result: Result,
       machine: boolean,
@@ -57,12 +77,28 @@ export async function runInstallCall<Result>(
   const machine = isMachine(opts)
   let execution: NodeId | undefined
   let replayed: boolean | undefined
+  const { operations, saved, again } = step
+  const { operation } = saved.request
   const context = (): LifecycleContext => ({
-    lifecycle: step.lifecycle,
+    lifecycle: saved.lifecycle,
     recovery: step.recovery,
+    ...(again ? { savedRequest: true as const } : {}),
+    ...(step.guards === undefined ? {} : { guards: step.guards }),
     ...(execution === undefined ? {} : { started: execution }),
     ...(replayed === undefined ? {} : { replayed }),
   })
+  if (!again) {
+    await operations.save(operation, saved).catch(() => {
+      if (machine) return
+      log.warn(
+        `The request of operation ${operation} could not be saved: sent again, it would be planned again.`,
+      )
+    })
+  } else if (!machine) {
+    log.info(
+      `Operation ${operation} has a saved request: sending it again as it was. Nothing is read or planned again.`,
+    )
+  }
   const spin = machine ? null : spinner(`${step.label}...`, { interruptible: true })
   // Ctrl-C (SIGINT) stops waiting, never the Execution: say where it continues, and exit 130, the
   // shell's convention for an interrupt.
@@ -73,6 +109,10 @@ export async function runInstallCall<Result>(
   }
   process.once('SIGINT', interrupted)
   const startTime = performance.now()
+  const forget = () =>
+    operations.forget(operation).catch(() => {
+      if (!machine) log.warn(`The saved request of operation ${operation} could not be removed.`)
+    })
   try {
     const result = await step
       .call((answered, marker) => {
@@ -81,13 +121,16 @@ export async function runInstallCall<Result>(
       })
       .finally(() => process.off('SIGINT', interrupted))
     const elapsed = chalk.dim(formatElapsed(performance.now() - startTime))
+    const outcome = step.outcome(result)
+    if (outcome === 'known') await forget()
     // A wait that ended before the Execution did is no failure: a neutral mark, not a cross.
-    if (step.running?.(result) === true) spin?.info(`${step.label} still running ${elapsed}`)
+    if (outcome === 'running') spin?.info(`${step.label} still running ${elapsed}`)
     else spin?.succeed(`${step.label} ${elapsed}`)
     if (!machine) console.log('')
     await step.format(result, machine, context())
     return undefined
   } catch (error) {
+    if (outcomeKnown(context(), error)) await forget()
     if (!machine && spin) spin.fail(`${step.label} failed`)
     return { error, render: 'kernel', lifecycle: context() }
   }
@@ -102,7 +145,7 @@ export async function exitWithInstallFailure(
   opts: KernelCommandOpts,
 ): Promise<never> {
   if (failure.render === 'input' && failure.error instanceof AstraleError)
-    fatal(failure.error, opts)
+    fatal(failure.error, { ...opts, exitCode: failure.exitCode })
   const machine = isMachine(opts)
   await formatKernelError(failure.error, machine, undefined, opts.debug, {
     ...(failure.lifecycle === undefined ? {} : { lifecycle: failure.lifecycle }),

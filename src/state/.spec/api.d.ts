@@ -1,4 +1,5 @@
 import type { SessionRouteArtifact, SessionRouteStore } from '@astrale-os/sdk/client/session'
+import type { z } from 'zod'
 
 /** One captured set of CLI-owned durable-state coordinates. */
 export interface Paths {
@@ -182,6 +183,22 @@ export function readPrivateStore<Entry>(
   path: string,
   version: number,
 ): Promise<Record<string, Entry>>
+
+/**
+ * Requests that can change something, each kept from before it is sent until its outcome is known,
+ * so that the very same request can be sent again: one private file each, never a credential.
+ */
+export interface SavedRequests<Request> {
+  read(id: string): Promise<Request>
+  save(id: string, request: Request): Promise<void>
+  forget(id: string): Promise<void>
+}
+
+/** The requests saved in one directory, each read back only as `schema` admits it. */
+export function savedRequests<Schema extends z.ZodType>(
+  directory: string,
+  schema: Schema,
+): SavedRequests<z.infer<Schema>>
 
 /** CLI filesystem representation for Kernel Client's admitted confidential route artifact. */
 export class FileSessionRouteStore implements SessionRouteStore {

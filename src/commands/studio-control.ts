@@ -162,8 +162,8 @@ Output:
   when not known, behind [] when nothing is behind.
 
 Examples:
-  $ astrale studio status
-  $ astrale studio status --json
+  $ astrale studio legacy status
+  $ astrale studio legacy status --json
 `,
   action: async (opts: RawOutputOpts) => {
     const studios = (await runningStudios()).map(statusOf)
@@ -192,19 +192,19 @@ const stopCommand = {
   ],
   afterHelpText: `
 Behavior:
-  Stops the Studios open on the Project, whether \`astrale studio\` runs them
-  in a terminal or --background started them. The desktop app's Studio is
-  never stopped: it ends with the app. A Studio with an agent turn or a
-  Publish under way is left running, and the command fails, unless --force.
+  Stops the Studios open on the Project, whether \`astrale studio legacy\`
+  runs them in a terminal or --background started them. The desktop app's
+  Studio is never stopped: it ends with the app. A Studio with an agent turn
+  or a Publish under way is left running, and the command fails, unless --force.
   Stopping what does not run succeeds and prints nothing.
 
   Prints one line per Studio stopped; --json prints { "stopped": [ { project,
   url, owner, pid } ] }.
 
 Examples:
-  $ astrale studio stop             # the Studio of the Project here
-  $ astrale studio stop ./billing
-  $ astrale studio stop --all
+  $ astrale studio legacy stop             # the Studio of the Project here
+  $ astrale studio legacy stop ./billing
+  $ astrale studio legacy stop --all
 `,
   action: async (
     pathArg: string | undefined,

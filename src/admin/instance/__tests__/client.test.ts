@@ -7,7 +7,7 @@ import { describe, expect, mock, test } from 'bun:test'
 
 import type { AdminGraphQueryApi } from '../../graph'
 
-import { adminSession } from '../../__tests__/fixture'
+import { adminSession, nodeListAnswer } from '../../__tests__/fixture'
 import { AdminContract } from '../../contract'
 import { connectAdminInstances } from '../client'
 
@@ -47,13 +47,9 @@ function admin(
   })
   const can = mock(async (_check: unknown) => input.administers === true)
   Object.defineProperty(remote.session, 'auth', { value: { can } })
-  const query = mock(async (_ast: unknown, _options: unknown) => ({
-    result: {
-      kind: 'nodes' as const,
-      nodes: (input.instances ?? []).map((value) => ({ kind: 'value' as const, value })),
-    },
-    page: {},
-  }))
+  const query = mock(async (_document: unknown, _options: unknown) =>
+    nodeListAnswer(input.instances ?? []),
+  )
   return {
     calls,
     query,
@@ -88,6 +84,7 @@ describe('Admin Instance adapter', () => {
     ])
     await api.create('demo')
     await api.create('demo', 'cli.instance.create.retained')
+    await api.create('demo', 'cli.instance.create.placed', '@customer')
     expect(fixture.can).not.toHaveBeenCalled()
     expect(fixture.calls).toEqual([
       { target: LIST, value: { includeRetired: true } },
@@ -98,6 +95,14 @@ describe('Admin Instance adapter', () => {
       {
         target: `${FLEET}.createInstance`,
         value: { operationId: 'cli.instance.create.retained', slug: 'demo' },
+      },
+      {
+        target: `${FLEET}.createInstance`,
+        value: {
+          operationId: 'cli.instance.create.placed',
+          slug: 'demo',
+          organization: '@customer',
+        },
       },
     ])
     expect(fixture.query).not.toHaveBeenCalled()
@@ -190,12 +195,9 @@ describe('Admin Instance adapter', () => {
     const api = await fixture.connect()
     await expect(api.status('demo')).resolves.toMatchObject({ state: 'ready' })
     await expect(api.delete('@instance-node')).resolves.toMatchObject({ state: 'deleted' })
-    expect(fixture.query.mock.calls.map(([ast]) => JSON.parse(JSON.stringify(ast)))).toMatchObject([
-      { steps: [{ op: 'filter', predicate: { value: 'demo' } }] },
-      {
-        source: { terms: [{ kind: 'path', path: '@instance-node' }] },
-        steps: [{ op: 'filter', predicate: { kind: 'class.equal' } }],
-      },
+    expect(fixture.query.mock.calls.map(([document]) => document)).toMatchObject([
+      { list: { nodes: ['admin.astrale.ai:class.Instance'], where: { op: 'eq', value: 'demo' } } },
+      { list: { nodes: [{ path: '@instance-node' }], where: { op: 'isExactly' } } },
     ])
     expect(fixture.calls).toEqual([
       { target: `${INSTANCE}.status`, value: { operationId: generated('status') } },

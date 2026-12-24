@@ -51,6 +51,22 @@ describe('deployment record reader (CT38)', () => {
     expect(init?.redirect).toBe('error')
   })
 
+  test('a record is admitted with the SDK version its deployer declares, and without one', async () => {
+    const declared = deploymentFixture({
+      origin: 'agencies.example.com',
+      environment: 'staging',
+      release: RELEASE,
+      build: BUILD,
+      sdkVersion: '0.6.0-beta.91',
+    })
+    const read = (source: typeof staging) =>
+      readDeploymentRecord({ ...installation, url: source.url }, recordServer([source]).fetchImpl)
+    expect((await read(declared))?.sdkVersion).toBe('0.6.0-beta.91')
+    const undeclared = await read(staging)
+    expect(undeclared).toEqual(staging.record)
+    expect(undeclared).not.toHaveProperty('sdkVersion')
+  })
+
   test('a record of another release, build or origin is no record', async () => {
     for (const pin of [
       { kind: 'release' as const, release: OTHER, build: BUILD },
@@ -94,6 +110,11 @@ describe('deployment record reader (CT38)', () => {
         }),
       () =>
         new Response(JSON.stringify({ ...staging.record, extra: true }), {
+          status: 200,
+          headers: { 'content-type': DEPLOYMENT_RECORD_MEDIA_TYPE },
+        }),
+      () =>
+        new Response(JSON.stringify({ ...staging.record, sdkVersion: '\u001b[31m1.0.0' }), {
           status: 200,
           headers: { 'content-type': DEPLOYMENT_RECORD_MEDIA_TYPE },
         }),

@@ -51,7 +51,7 @@ export interface BackgroundStudio {
   readonly url: string
   /** the Project's folder; null for a Studio opened on none */
   readonly project: string | null
-  /** the process that supervises it, which `astrale studio stop` ends */
+  /** the process that supervises it, which `astrale studio legacy stop` ends */
   readonly pid: number
   /** whether this command started it, rather than reusing the one that ran */
   readonly started: boolean
@@ -110,7 +110,13 @@ export async function backgroundStudio(
       join(dir, 'background.lock'),
       async (): Promise<Claim> => {
         const running = await runningStudios(dir)
-        const same = running.filter((r) => r.project === project && r.owner !== 'desktop')
+        // a Studio of the same page: `astrale studio` and `studio legacy` each reuse their own
+        const same = running.filter(
+          (r) =>
+            r.project === project &&
+            r.owner !== 'desktop' &&
+            (r.ui === 'cloud') === (opts.ui === 'cloud'),
+        )
         if (same.length > 0)
           return { reused: same.find((r) => r.state === 'ready') ?? same[same.length - 1]! }
         const beside = running.some((r) => r.owner === 'desktop' && r.project === project)
@@ -123,7 +129,7 @@ export async function backgroundStudio(
         throw new AstraleError(
           'STUDIO_START_FAILED',
           `The Studio running for this Project is in error: ${claim.reused.error ?? 'unknown'}.`,
-          'Stop it with `astrale studio stop`, then start it again.',
+          'Stop it with `astrale studio legacy stop`, then start it again.',
         )
       const record = await settled(dir, claim.reused, undefined)
       if (record === undefined)
@@ -135,7 +141,7 @@ export async function backgroundStudio(
         throw new AstraleError(
           'STUDIO_START_FAILED',
           `The Studio running for this Project is in error: ${record.error ?? 'unknown'}.`,
-          'Stop it with `astrale studio stop`, then start it again.',
+          'Stop it with `astrale studio legacy stop`, then start it again.',
         )
       return shown(record, false)
     }
@@ -213,6 +219,8 @@ async function start(
   try {
     child = spawnStudio(
       [
+        // the page it serves: `astrale studio` the cloud Studio's, `astrale studio legacy` the local's
+        ...(opts.ui === 'cloud' ? [] : ['legacy']),
         ...(target !== null ? [target] : []),
         '--detached',
         ...(opts.port !== undefined ? ['--port', opts.port] : []),
@@ -284,7 +292,7 @@ async function settled(
       throw new AstraleError(
         'STUDIO_TIMEOUT',
         `The Domain Studio is still ${now.state} after ${READY_WITHIN_MS / 60_000} minutes.`,
-        'See where it is with `astrale studio status`.',
+        'See where it is with `astrale studio legacy status`.',
       )
     await within(exited, POLL_MS)
   }

@@ -114,6 +114,12 @@ export function expandSelfInPath(
   context: ConnectionContext,
 ): Promise<{ readonly path: string; readonly meta?: SelfExpansionMeta }>
 
+/** Expand @self where a Query v7 document names a Node: path, paths, id and ids. */
+export function expandSelfInDocument<Document>(
+  document: Document,
+  context: ConnectionContext,
+): Promise<Document>
+
 /** Expand @self once across one Call path and its CLI-authored string parameters. */
 export function expandSelfInCall(
   path: string,
@@ -134,8 +140,15 @@ export function withSelfHint<Value>(
 /** The operation a failed command may have applied, and the same command with a fresh one. */
 export interface OperationRecovery {
   readonly operation: string
-  /** The same command without `--operation`: a fresh operation, a new attempt. */
+  /**
+   * The same command with `--operation`: the request this operation names. It answers the recorded
+   * outcome, or starts the request once if it never started.
+   */
+  readonly resend: string
+  /** The same command without `--operation`: a new plan, under a fresh operation. */
   readonly fresh: string
+  /** The operator named the operation, so a request sent elsewhere may already use it. */
+  readonly named?: true
   /** The flags that select the same Instance and identity, for the commands that follow an Execution. */
   readonly target?: readonly string[]
 }

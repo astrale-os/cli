@@ -2,7 +2,10 @@
 
 declare const __ASTRALE_BUNDLED__: true | undefined
 
-export {}
+import { installClientHeaders } from '../src/lib/client-headers'
+
+// First, before any module captures it: every request names this CLI and its version.
+installClientHeaders()
 
 // The CLI's own child processes (`internal-modes.ts`) skip the asset check and the command program.
 const { internalMode } = await import('./internal-modes')
@@ -24,6 +27,13 @@ if (typeof __ASTRALE_BUNDLED__ === 'undefined') {
     import('../src/generated/extraction-sources'),
   ])
   carryExtractionSources(EXTRACTION_SOURCE_TEXTS)
+}
+
+if (typeof __ASTRALE_BUNDLED__ !== 'undefined' && !internal) {
+  // A release updated by an older CLI never wrote git-remote-astrale: write it beside this binary
+  // once, so `git clone astrale::...` works without a second update.
+  const { ensureHelperBesideExecutable } = await import('../src/git-remote/install')
+  await ensureHelperBesideExecutable(process.execPath).catch(() => undefined)
 }
 
 if (internal) await internal()

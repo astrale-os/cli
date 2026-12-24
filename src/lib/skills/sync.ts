@@ -546,12 +546,21 @@ async function restore(ctx: Context, saved: Backup, previous: CohortState): Prom
   }
 }
 
-function skillFailure(error: unknown): AstraleError {
+/** A sandboxed agent (Codex) may not write outside its working folder: `~/.agents` is refused. */
+function deniedWrite(error: unknown): boolean {
+  const code = (error as { code?: unknown } | undefined)?.code
+  return code === 'EPERM' || code === 'EACCES' || code === 'EROFS'
+}
+
+export function skillFailure(error: unknown): AstraleError {
   const detail = error instanceof Error && error.message.trim() ? `: ${error.message}` : ''
   return new AstraleError(
     'SKILL_UPDATE_FAILED',
     `Astrale could not install and verify its agent skills${detail}`,
-    `Retry with \`${SKILL_INSTALL_HINT}\`.`,
+    deniedWrite(error)
+      ? 'This folder is not writable here, as in an agent sandbox. Install the skills in the project instead: ' +
+          'ASTRALE_SKILLS_HOME="$PWD" astrale skills configure --yes (they land in ./.agents/skills, which Codex reads from the project).'
+      : `Retry with \`${SKILL_INSTALL_HINT}\`.`,
     error instanceof Error ? { cause: error } : undefined,
   )
 }

@@ -1,12 +1,19 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 
+import { formatKernelError } from '../../../connection/errors'
 import { registerCommand } from '../../../program/registry'
+import { human } from '../../__tests__/fixtures/process'
 import { installationCommand, installationCommands } from '../installation'
 
 /** A repair session whose status announces `detail`; every Method sent to it is recorded. */
-function repairSession(detail?: Readonly<Record<string, unknown>>) {
+function repairSession(detail?: Readonly<Record<string, unknown>>, lost?: Error) {
   const calls: unknown[][] = []
+  const signalled = (call: unknown[]) => {
+    calls.push(call)
+    if (lost !== undefined) throw lost
+  }
   const installation = {
     status: async (...args: unknown[]) => {
       calls.push(['status', ...args])
@@ -16,8 +23,8 @@ function repairSession(detail?: Readonly<Record<string, unknown>>) {
         ...(detail === undefined ? {} : { detail }),
       }
     },
-    apply: async (...args: unknown[]) => void calls.push(['apply', ...args]),
-    abort: async (...args: unknown[]) => void calls.push(['abort', ...args]),
+    apply: async (...args: unknown[]) => signalled(['apply', ...args]),
+    abort: async (...args: unknown[]) => signalled(['abort', ...args]),
   }
   const install = () => {
     throw new Error('Must not start an install')
@@ -76,6 +83,29 @@ test('a session that announces no index is refused before any signal is sent', a
       hint: expect.stringContaining('astrale execution status existing-execution -i app'),
     })
     expect(calls).toEqual([['status', 'existing-execution']])
+  }
+})
+
+test('a signal whose answer is lost may have run: the status shows it', async () => {
+  const unknown = new ResponseError(5002 as never, 'Outcome unknown.', 'signal' as never, {
+    code: 'FUNCTION_OUTCOME_UNKNOWN',
+    details: {},
+  })
+  for (const [operation, detail] of [
+    ['apply', { phase: 'awaiting', command: 3 }],
+    ['abort', { phase: 'attempting', attempt: { number: 2, destination: 'target' } }],
+  ] as const) {
+    const { calls, ctx } = repairSession(detail, unknown)
+    const command = installationCommand(operation, 'existing-execution', { instance: 'app' })
+    const error = await command.fn(ctx).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    )
+    const { all } = await human(() => formatKernelError(error, false))
+    expect(all).toContain(
+      'It may have run: check before repeating it. astrale execution status existing-execution -i app',
+    )
+    expect(calls).toHaveLength(2)
   }
 })
 

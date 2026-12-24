@@ -93,11 +93,13 @@ filter is written in place: `filter.author && i.author.is(filter.author)`.
 | --- | --- |
 | `p.eq(v)` | Equal. `eq(null)` matches a stored null. |
 | `p.in(values)` | One of at most 16 values. |
-| `node.id.eq(id)`, `node.id.in(ids)` | The Node is this one, or one of these; `id.in` takes any length at a read's root. |
+| `node.id.eq(id)`, `node.id.in(ids)` | The Node is this one, or one of these; `id.in` takes any length at a read's root; elsewhere a read carries at most 32,768 ids and values. |
 | `node.path.eq(path)`, `node.path.in(paths)` | The Node is at this path, or at one of these. |
 | `p.isSet()`, `p.isMissing()` | The value is present, or absent. |
-| `p.gt`, `p.gte`, `p.lt`, `p.lte`, `p.between(lower, upper)` | Ranges on text, numbers and open values; `between` is `lower <= value < upper`. |
-| `p.startsWith(prefix)` | A text prefix. |
+| `p.gt`, `p.gte`, `p.lt`, `p.lte`, `p.between(lower, upper)` | Ranges on text, numbers, instants, dates, durations and open values; `between` is `lower <= value < upper`. |
+| `p.startsWith(prefix)` | An exact text prefix. |
+| `p.search(text)` | Each input word matches the start of a word in the text; word order, case, accents and character width can differ. |
+| `p.relevance(text)` | An order key: matches ranked by a full phrase prefix, then by the least word matching the longest input word. The Property must be searchable. |
 | `node.is(Class)`, `node.isExactly(Class)` | The Node is of the Class (or a subclass for `is`); narrows the handle and the rows. |
 | `node.is(Class, (n) => conditions)` | Of the Class, and meeting conditions written on the narrowed handle. |
 | `c.and(…)`, `c.or(…)`, `c.not()` | Combinators on any condition. |
@@ -109,11 +111,16 @@ Terms by the Property's value kind:
 
 | Kind | Terms |
 | --- | --- |
-| text, instant | `eq` `in` `gt` `gte` `lt` `lte` `between` `startsWith` `isSet` `isMissing` `asc` `desc` |
-| number | `eq` `in` `gt` `gte` `lt` `lte` `between` `isSet` `isMissing` `asc` `desc` |
+| text, instant, date (text order, chronological) | `eq` `in` `gt` `gte` `lt` `lte` `between` `startsWith` `isSet` `isMissing` `asc` `desc`; on text, also `search` `relevance` |
+| number, duration (milliseconds) | `eq` `in` `gt` `gte` `lt` `lte` `between` `isSet` `isMissing` `asc` `desc` |
 | enum, boolean | `eq` `in` `isSet` `isMissing` `asc` `desc` |
 | JSON value | `eq` `isSet` `isMissing` |
 | set (array of unique items) | `isSet` `isMissing` |
+
+A bound on an instant, a date or a duration is written in its exact form
+(`2026-12-14T00:00:00.000Z`, `2026-12-14`, `3_600_000`), and reaches the Query from a callable field
+declared with that kind (`schema.md`). "Before day J" is `dueOn.lt(J)` on a date; a day's instants are
+`between(startOfJ, startOfNextDay)`, both computed in the business time zone.
 
 A relation condition's callback receives `(node, edge)`: conditions on the far Node and on the
 Edge's Properties.
@@ -125,6 +132,21 @@ without the value sort last; `asc({ missing: 'first' })` sorts them first.
   deterministic.
 - On a union whose Classes map one name to different Properties, that name filters but does not
   order. A set or JSON Property never orders.
+
+### Search
+
+```ts
+d.Invoice.where((i) => i.title.search('fac 2023'))
+  .orderBy((i) => i.title.relevance('fac 2023'))
+  .page({ max: 20 })
+```
+
+- A text Node Property is searchable with `property(z.string(), { searchable: true })`; every Named
+  Class inherits a searchable `Named.name`. `search` filters on an ordinary text Property too.
+- An input holds at most 256 Unicode scalars and eight words. `elo mar` finds `Élodie Martin`;
+  typos, stemming and matches inside a word are not found.
+- A search page may answer no row with a `next` cursor: continue with `after` or narrow the input.
+  A single-snapshot verb (`first()`) whose prefix is too short raises `PARTIAL` (`stop`, `next`).
 
 ## Relations
 
@@ -231,10 +253,10 @@ again: `{ errors: { ...query.errors } }`.
 
 | Call | Use |
 | --- | --- |
-| `query(q, input, { as: 'executor' \| 'caller' })` | An Action; in a Workflow, inside `step.run`, as `executor` only. `as` is required. No input: `undefined`. |
+| `query(q, input, { as: 'executor' \| 'caller' })` | An Action; in a Workflow, inside `step.run`. `as` is required. No input: `undefined`. |
 | `query(q, input, { as, size?, after? })` | A page Query (single read `.page({ max })`): answers `{ rows, next? }`. |
 | `query.all(q, input, { as, max })` | Every row of a page Query, page after page; `TOO_MANY` past `max`. |
-| `step.query(id, q, input, { as: 'executor' })` | A durable Workflow: journaled, replayed from the journal. |
+| `step.query(id, q, input, { as })` | A durable Workflow: journaled, replayed from the journal. |
 
 In `step.query`, a `QueryError` other than `REFUSED` fails the Step at once and a replay throws it
 again. `REFUSED` is a failed attempt: a permanent one exhausts the Step, a stale snapshot spends no
@@ -252,7 +274,7 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
   only some callers needs the scope on it in the Domain's requirements:
   `requirements({ scopes: [{ on: Class, operations: ['traverse'] }] })`, or `read` when a condition
   tests one of its values. Otherwise the call throws a `TypeError` naming the Query, the relation and
-  the requirement. A walk is checked for every Class it passes through.
+  the requirement; a durable Step fails at once. A walk is checked for every Class it passes through.
 - **`checkQuery(query, sampleInput, { domain, as? })`** from `@astrale-os/sdk/testing` runs both
   checks in a test, without a Kernel. Give it an input that builds every optional condition.
 
@@ -261,15 +283,15 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
 | `NOT_FOUND` | A root `get` found nothing. | `class`; `target` |
 | `NOT_READABLE` | `get` or `find` met a fact the reader may not read. | `class`; `id`, a Node id or an Edge key |
 | `INTEGRITY` | A relation's `get` found none, or a second row came where one is allowed. | `relation`; `parent`; `found: 0 \| 2` |
-| `TOO_MANY` | Past a verb's `max`, `query.all`'s, the Query's rows or reads, or the answer's bytes. | `limit: 'max' \| 'rows' \| 'reads' \| 'bytes'`; `bound` |
+| `TOO_MANY` | Past a verb's `max`, `query.all`'s, the Query's rows or reads, or the bytes or members the Kernel allows one answer. | `limit: 'max' \| 'rows' \| 'reads' \| 'bytes' \| 'members'`; `bound` |
+| `PARTIAL` | A bounded search page could not prove the verb's result. | `stop: 'budget' \| 'preparing'`; `next` |
 | `REFUSED` | The Kernel refused the read. | `kernelCode`; `retryable` |
-| `INPUT_INVALID` | The SDK or the Kernel refused the document before reading. | `kernelCode`, `phase`, `path`; `limit: 'in'` |
-| `OUTDATED` | The Host's Registry does not match the Domain's build. | `kernelCode: 'QUERY_EXPECTATION_MISMATCH'` |
+| `INPUT_INVALID` | The SDK or the Kernel refused the document before reading. | `kernelCode`, `phase`, `path`; `limit`: `'in'` (past 16 values), `'count'` (`upTo` past 1,000,000), `'counted-per-page'`, `'condition-witnesses'` |
+| `OUTDATED` | The read names in `expected` a Domain revision the Host does not serve; the SDK sends none. | `kernelCode: 'QUERY_EXPECTATION_MISMATCH'` |
+| `UNCERTIFIED` | No validation covers the Instance's data (break-glass release); not sent again. | `kernelCode: 'INSTANCE_UNCERTIFIED'` |
 | `UNSUPPORTED` | The Host does not serve the `feature`. | `feature: 'v7' \| 'classes' \| 'reachable'` |
 
-`isQueryError(error, code?)` recognizes one. The Domain linter reads Queries too: `QRY-CLOCK` (no
-clock in `build` or `output`; take now in the input), `QRY-ROWS` (constant bounds multiply past
-10,000 rows), `QRY-FALSY` (a skipped entry whose value may be `false` or `0`).
+`isQueryError(error, code?)` recognizes one.
 
 ## Mistakes that change the answer
 
@@ -280,14 +302,33 @@ clock in `build` or `output`; take now in the input), `QRY-ROWS` (constant bound
   row behind it, and `all({ max })` raises `TOO_MANY` past `max` rows read.
 - Changing the rendering can change the rows: read as values, a row the reader may not read is left
   out; `.ref()` reads identities, and `.includeWithheld()` keeps the row and names what is withheld.
-- `filter.x && p.eq(filter.x)` skips the filter when `x` is `false` or `0`. Write
-  `filter.x !== undefined && …` when it applies whenever the caller sends it.
 - `eq(null)` is a stored null; an absent value is `isMissing()`.
 - A filter in `output` runs after the Kernel applied the verb's bound: it is not a complete
   server-side search. Express the condition in `where`, or read a bounded complete list.
 - Facets, steps and pages each read at their own snapshot: do not treat them as one point in time.
 - An ID alone does not prove existence, visibility or Class, and absence from a caller-visible read
   is not global nonexistence.
+
+## Fast reads
+
+The linter owns the rest: the Class beside an id, constant bounds, one read per item, serial
+`useQuery`.
+
+| Slow | Fast |
+| --- | --- |
+| `d.kernel.Node.where((n) => n.id.in(ids))` when the Class is known | `d.Task.where((t) => t.id.in(ids))`; several possible: their abstract Class; unknown: leave it |
+| Read the Issue, then its assignee in a second step | one request: `d.Issue.with((i) => ({ assignee: i.assignee.find() })).find(id)` |
+| Ten `count()` reads around one Node | Ten `count()` relations of that Node in one `with` |
+| Read a list, then filter, sort or count it in JavaScript | `where`, `orderBy`, `count`, `exists`: the Kernel does it |
+| Rows read for their ids | `.ref()`: no value leaves the Kernel |
+| The View, its card and an Action each read the same data | Read it once and pass it down; components with the same `useQuery` input share one read |
+| A defined Mutation through `useMutation(m)`, which re-reads every Query | `useMutation(m, { refresh: { queries: [queryRefresh(taskList, input)] } })` |
+| A tab, card or dialog that reads before it is shown | `useQuery(q, shown ? input : skip)` |
+| A timer that re-reads what rarely changes | read on opening and on return to the page; poll only what must be live |
+
+Independent reads in `Promise.all` save round trips but share the Host's processor and slow each other
+down: measure both ways.
+Never merge or drop a last authorization or "still current" check to save a read.
 
 ## What v7 does not express
 
@@ -297,9 +338,9 @@ Bridge inside the Query, with a step or in `output`; the bridge counts toward it
 | --- | --- |
 | A value compared with a parent's | A first step reads the parent, the next compares; or filter in `output`. |
 | Two parts of a pattern meeting at one Node | Read both with `.with`, compare in `output`. |
-| A hierarchy by depth, or cut at a depth | One step per level with `id.in`, up to 8 steps. |
+| A hierarchy by depth, or cut at a depth | `.reachable()` reads every level in no order of depth; for a depth, one step per level with `id.in`, up to 8 steps. |
 | Sums, averages, groups | Read the values with `all({ max })`, compute in `output`. |
-| Case-insensitive search, locale sorting | A normalized Property the Domain writes, or sort in `output`. |
+| Infix or typo-tolerant search, locale sorting | A normalized Property the Domain writes, or filter and sort in `output`. |
 
 ## Guard ranges
 
@@ -317,8 +358,8 @@ deprecated V6 forms:
 - They keep their meaning; write nothing new with them.
 - Move a Domain's V6 Queries to v7 when the Domain is next changed; the installed SDK's
   `docs/legacy/query-v6.md` maps every form.
-- Maintenance and repair sessions (`INSTANCE_MAINTENANCE`) serve no v7: a migration that runs there
-  reads with V6 (`migration.md`).
+- A migration in a maintenance session needs no V6: `astrale query --uncertified` reads v7 there,
+  on a Host from 1.0.0-beta.78 (`migration.md`).
 
 | V6 | v7 |
 | --- | --- |

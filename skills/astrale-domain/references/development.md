@@ -8,7 +8,7 @@ build a parallel pipeline (issuer and redirect internals: `debugging.md`).
 ## Scaffold and dependencies
 
 ```sh
-npx create-astrale-domain@beta issues \
+npx -y @astrale-os/create-astrale-domain@beta issues \
   --yes --adapter astrale --frontend react \
   --origin issues.example --dir issues --no-link
 ```
@@ -19,10 +19,13 @@ npx create-astrale-domain@beta issues \
   dependencies`). Move the SDK and the adapter together, to the adapter release whose SDK is the
   one the project pins: a project resolving two SDK versions builds, but its deployment is refused
   as not admitted. `pnpm why @astrale-os/sdk` lists one version.
-- Import only `@astrale-os/sdk/*` facades, never Kernel packages or private SDK paths. Depend on the
-  chosen adapter only, not its transitive implementation adapter.
-- Declare what source imports: the SDK-compatible exact `zod` (a second, structurally equal copy
-  can fail compilation), and frontend UI / React Shell packages when used.
+- Depend on the chosen adapter only, not its transitive implementation adapter.
+- Declare what source imports, and only that: packaging refuses a production dependency the
+  Schema does not use. The scaffold pins `zod` at the exact version of the SDK's `zod` peer
+  (DEP-ZOD-PEER) and its React version depends on `@astrale-os/shell-react`.
+- The Domain folder is a pnpm workspace (root plus `frontend/`): add packages at its root with
+  `-w`. A library only the frontend imports (`lucide-react`) is a dev dependency,
+  `pnpm add -D -w <pkg>`: Vite bundles it and packaging ignores it.
 - One `tsconfig.json` for Worker code, Views and tests: `lib` includes the DOM, `types` is
   `["node", "vitest/globals"]`, `skipLibCheck: false`. Never narrow `types` to `[]` nor split the
   project per runtime (Workers run with `nodejs_compat`; the SDK and Kernel already type-check their
@@ -31,7 +34,7 @@ npx create-astrale-domain@beta issues \
 ## Composition and owners
 
 ```text
-schema/             business modules: classes, policies, functions, errors, types, states, core, views
+schema/             business modules: classes, policies, functions, errors, types, states, constants, views
 functions/          Actions and Workflows
 queries/            graph observations and their projections
 mutations/          atomic graph changes
@@ -45,10 +48,40 @@ domain.ts           schema, runtime, frontend, optional routes, requirements
 astrale.config.ts   defineProject: domain, environments, optional tests
 ```
 
-- Only the layers that apply; curated `#` facades; one callable/Query/Mutation per file. No empty
-  layers, no universal repository.
-- Runtime imports the aggregate Schema as a type; runtime-safe errors, values and StateMachines may
-  be value imports; aggregate DSL declarations stay build-side.
+- Only the layers that apply: no empty layers, no universal repository.
+
+### A first layout
+
+Start in the shape the linter expects, here a Domain with Devices assigned to People and one View:
+
+```text
+schema/
+  schema.ts                      defineSchema: imports the module facades, lists classes and views
+  index.ts                       export { schema } from './schema.js'
+  modules/asset/
+    index.ts                     export { assigned_to, Device, Person } from './classes/index.js'
+    classes/device.ts            one nodeClass; methods: { register: registerDeviceMethod, ... }
+    classes/person.ts
+    classes/assigned-to.ts       one edgeClass.directed
+    classes/index.ts             named re-exports
+    functions/register-device.ts one method({ ... }) declaration, referenced by the Class
+    functions/assign-device.ts
+    functions/index.ts
+    __tests__/asset.test.ts
+queries/device/device-list.ts    one defineQuery
+queries/device/index.ts          export { deviceList } from './device-list.js'
+queries/device/__tests__/device-list.test.ts
+queries/index.ts                 export { deviceList } from './device/index.js'
+mutations/device/...             same shape: one defineMutation per file, index.ts, __tests__/
+functions/device/...             one defineAction per file ('Device.register'), index.ts, __tests__/
+functions/index.ts               named re-exports; runtime.ts imports each from '#functions/<module>'
+views/devices/device-list-page.tsx
+views/devices/index.ts, views/devices/__tests__/, views/index.ts
+frontend/src/routes/devices.tsx  imports '#views/devices'
+```
+
+- A Method is declared in `schema/modules/<module>/functions/<name>.ts` and referenced from the
+  Class's `methods`; its Action is `functions/<module>/<name>.ts`, addressed `'<Class>.<method>'`.
 
 ```ts
 // runtime.ts
@@ -110,10 +143,13 @@ export default defineProject({
 })
 ```
 
-- An Environment = how to deploy + its secrets file and plain `vars`; it names no instance. A
-  deploy never installs; `astrale domain install -i <instance>` chooses (`deployment.md`).
-  `astrale()` refuses `instance`, `signingIdentity`, `organization`; an Environment declaring
-  `installation` is refused.
+- An Environment = how to deploy + its secrets file and plain `vars`. A deploy never installs;
+  `astrale domain install -i <instance>` chooses (`deployment.md`). `astrale({ instance:
+  '<instance domain>' })` deploys on that instance's own Services instead of Admin's (a Dev
+  instance; the origin must then sit under the instance's domain, such as `crm.lea.eu.astrale.ai`).
+  `astrale({ organization: '<id>' })` names the Organization that owns and pays for the Service
+  on Admin's Services (never with `instance`); an unknown parameter is refused, and an Environment
+  declaring `installation` is refused.
 - It sets what the Runtime's `environment` declares: each required secret in its secrets file, each
   required variable without a default in `vars`. `deploy` and `publish` refuse it otherwise, before
   any effect (`deployment.md`, Secrets of a deployment).
@@ -138,7 +174,8 @@ astrale domain install <url> --allow-issuer-change -i <dev-instance>
 ```
 
 - Adapter `astrale` (default): deploys on the Admin instance's Services through the CLI session
-  (`astrale call --admin`); no Cloudflare account. Another adapter only when the user needs that
+  (`astrale call --admin`), or on the instance's own Services with `instance`; no Cloudflare
+  account. Another adapter only when the user needs that
   provider directly.
 - No watch loop. Each changed build is a new preview at its own URL; installing it over the previous
   one is a same-line issuer change (`--allow-issuer-change`, or typing the origin at a terminal).
@@ -149,7 +186,7 @@ astrale domain install <url> --allow-issuer-change -i <dev-instance>
 ## Verification and handoff
 
 ```sh
-pnpm install && pnpm typecheck && pnpm test && pnpm lint && pnpm build
+pnpm install && pnpm typecheck && pnpm test && pnpm lint:code && pnpm build
 astrale get /:issues.example -i development --as operator --schema --json
 astrale introspect /:issues.example -i development --as operator
 ```

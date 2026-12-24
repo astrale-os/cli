@@ -1,5 +1,6 @@
 import type { ResolvedView } from '@astrale-os/shell'
 
+import { NodeUnavailableError } from '@astrale-os/sdk/client'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
@@ -7,13 +8,36 @@ import * as connection from '../../connection'
 import { adminSessionOptions } from '../../connection/target'
 import { asBinary, captureProcess, ExitError } from './fixtures/process'
 
+/** What the Session reads from the graph: a Domain's View Nodes, and its entrypoint View. */
+type ViewsAnswer = { views: readonly ResolvedView['route'][]; entrypoint?: ResolvedView['route'] }
+const viewsAnswer = { current: { views: [] } as ViewsAnswer }
+const viewMock = mock(async (input: unknown): Promise<unknown> => {
+  const { views, entrypoint } = viewsAnswer.current
+  if (typeof input === 'object' && input !== null && 'domain' in input) return views.map(viewNode)
+  if (entrypoint === undefined) throw new NodeUnavailableError(input as never)
+  return viewNode(entrypoint)
+})
 const viewsForMock = mock(async (_target: unknown): Promise<unknown> => ({ views: [] }))
+/** Answer the next reads of the Session with these Views. */
+function answerViews(answer: ViewsAnswer): void {
+  viewsAnswer.current = answer
+}
+/** The View a Session reads from its Node, for one route. */
+function viewNode(route: ResolvedView['route']) {
+  return {
+    path: `/:${route.key}`,
+    domain: String(route.key).slice(0, String(route.key).lastIndexOf(':view.')),
+    placement: { href: route.href, handshake: route.handshake },
+    issuer: route.issuer,
+  }
+}
 const bundleMock = mock(async (_origin: unknown): Promise<unknown> => installedDomain)
 const abMock = mock(async (_args: string[]) => ({
   ok: true,
   data: { snapshot: '- button "Ready" [ref=e1]' },
   error: null,
 }))
+const chromeBlockedMock = mock(async () => false)
 const findAgentBrowserMock = mock(async () => '/usr/bin/agent-browser' as string | null)
 
 const io = captureProcess()
@@ -37,12 +61,16 @@ mock.module('../../connection', () => ({
   withClientSession: async (
     _opts: unknown,
     run: (ctx: {
-      session: { viewsFor: typeof viewsForMock; schema: { bundle: typeof bundleMock } }
+      session: {
+        view: typeof viewMock
+        viewsFor: typeof viewsForMock
+        schema: { bundle: typeof bundleMock }
+      }
       target: { url: string; kernelIssuer: string }
     }) => Promise<unknown>,
   ) =>
     run({
-      session: { viewsFor: viewsForMock, schema: { bundle: bundleMock } },
+      session: { view: viewMock, viewsFor: viewsForMock, schema: { bundle: bundleMock } },
       target: { url: 'https://kernel.test', kernelIssuer: 'https://kernel.test' },
     }),
 }))
@@ -52,9 +80,12 @@ mock.module('../../lib/browser/agent-browser', () => ({
   AGENT_BROWSER_REPO: 'vercel-labs/agent-browser',
   BROWSER_DIR: '/tmp/astrale-browser',
   findAgentBrowser: findAgentBrowserMock,
+  chromeBlockedBySandbox: chromeBlockedMock,
 }))
 
 beforeEach(() => {
+  viewsAnswer.current = { views: [] }
+  viewMock.mockClear()
   viewsForMock.mockClear()
   bundleMock.mockClear()
   abMock.mockClear()
@@ -62,28 +93,27 @@ beforeEach(() => {
 })
 
 const ORIGIN = 'ai-gateway.astrale.ai'
-const route = (name: string, handshake: 'shell' | 'none', seed: string) =>
+const route = (name: string, handshake: 'shell' | 'none') =>
   ({
     key: `${ORIGIN}:view.${name}`,
     href: `https://${ORIGIN}/ui/${name}`,
     handshake,
     issuer: `https://${ORIGIN}`,
-    release: `sha256:${seed.repeat(64)}`,
-    revision: `sha256:${seed.repeat(64)}`,
-    declaration: { target: { kind: 'domain' as const } },
   }) as unknown as ResolvedView['route']
-const resolved = [route('chat', 'shell', 'a'), route('model', 'none', 'c')] as const
+const resolved = [route('chat', 'shell'), route('model', 'none')] as const
+const RELEASE = `sha256:${'c'.repeat(64)}`
+const REVISION = `sha256:${'d'.repeat(64)}`
 
-/** The installed bundle of the Domain: both Views, bound to the second one's release. */
+/** The installed bundle of the Domain: both Views, bound to one release. */
 const installedDomain = {
   domain: {
     origin: ORIGIN,
-    revision: resolved[1].revision,
+    revision: REVISION,
     release: {
       origin: ORIGIN,
       identity: { issuer: resolved[1].issuer, subject: ORIGIN },
-      revision: resolved[1].revision,
-      digest: resolved[1].release,
+      revision: REVISION,
+      digest: RELEASE,
     },
     bindings: {
       callables: [],
@@ -93,9 +123,9 @@ const installedDomain = {
   bundle: {
     root: {
       views: Object.fromEntries(
-        ['chat', 'model'].map((name, index) => [
+        ['chat', 'model'].map((name) => [
           name,
-          { ref: { origin: ORIGIN, kind: 'view', name }, ...resolved[index]!.declaration },
+          { ref: { origin: ORIGIN, kind: 'view', name }, target: { kind: 'domain' } },
         ]),
       ),
     },
@@ -119,12 +149,14 @@ describe('view session resolution', () => {
   /** @evidence TEST-CLI-VIEW-PRESERVES-HOST-PROVENANCE */
   test('returns one exact Domain-bound placement without split mount coordinates', async () => {
     const { resolveSession } = await import('../view')
-    viewsForMock.mockImplementationOnce(async () => ({ views: resolved }))
+    answerViews({ views: resolved })
 
     const result = await resolveSession('ai-gateway.astrale.ai', { view: 'chat' })
 
-    expect(viewsForMock).toHaveBeenCalledTimes(1)
-    expect(String(viewsForMock.mock.calls[0]?.[0])).toBe('/:ai-gateway.astrale.ai')
+    // The Views are read from their Nodes, never through the deprecated View.resolve.
+    // A named View needs no entrypoint.
+    expect(viewMock.mock.calls).toEqual([[{ domain: ORIGIN }]])
+    expect(viewsForMock).not.toHaveBeenCalled()
     expect(result.view).toEqual({
       target: Path.domain('ai-gateway.astrale.ai').raw,
       route: resolved[0],
@@ -133,11 +165,15 @@ describe('view session resolution', () => {
 
   test('opens the Domain entrypoint when no View is named, and never guesses without one', async () => {
     const { resolveSession } = await import('../view')
-    viewsForMock.mockImplementationOnce(async () => ({ entrypoint: resolved[1], views: resolved }))
+    answerViews({ entrypoint: resolved[1], views: resolved })
     const result = await resolveSession('/:ai-gateway.astrale.ai', { json: true })
     expect(result.view).toEqual({ target: Path.domain(ORIGIN).raw, route: resolved[1] })
+    // The entrypoint is the View the Domain's `entrypoint` Edge names.
+    expect(viewMock.mock.calls.map(([input]) => String(input))).toContain(
+      Path.domain(ORIGIN).in('kernel.astrale.ai:class.entrypoint' as never).raw,
+    )
 
-    viewsForMock.mockImplementationOnce(async () => ({ views: resolved }))
+    answerViews({ views: resolved })
     await expect(resolveSession('ai-gateway.astrale.ai', { json: true })).rejects.toMatchObject({
       code: 'AMBIGUOUS_VIEW',
     })
@@ -145,9 +181,10 @@ describe('view session resolution', () => {
 
   test('lists every View of the Domain with its placement, without agent-browser', async () => {
     const view = await import('../view')
-    viewsForMock.mockImplementationOnce(async () => ({ views: resolved }))
+    answerViews({ views: resolved })
     const result = await view.resolveSession('ai-gateway.astrale.ai', { list: true })
     expect(result.view).toBeUndefined()
+    expect(viewMock.mock.calls).toEqual([[{ domain: ORIGIN }]])
     expect(result.candidates).toEqual([
       expect.objectContaining({
         target: '/:ai-gateway.astrale.ai',
@@ -160,7 +197,6 @@ describe('view session resolution', () => {
       expect.objectContaining({ route: resolved[1], handshake: 'none' }),
     ])
 
-    viewsForMock.mockImplementationOnce(async () => ({ views: resolved }))
     await (view.default.action as (spec: string, opts: { list: boolean }) => Promise<void>)(
       'ai-gateway.astrale.ai',
       { list: true },
@@ -184,6 +220,7 @@ describe('view session resolution', () => {
 
     expect(bundleMock).toHaveBeenCalledWith('ai-gateway.astrale.ai')
     expect(viewsForMock).not.toHaveBeenCalled()
+    expect(viewMock).not.toHaveBeenCalled()
     expect(result.view).toEqual({
       target: Path.domain(ORIGIN).raw,
       route: { ...resolved[1], host },
@@ -228,7 +265,7 @@ describe('view session resolution', () => {
       })
     }
     expect(bundleMock).toHaveBeenCalledTimes(2)
-    expect(viewsForMock).not.toHaveBeenCalled()
+    expect(viewMock).not.toHaveBeenCalled()
   })
 
   test('refuses a node path: Views belong to their Domain', async () => {
@@ -237,8 +274,25 @@ describe('view session resolution', () => {
     for (const spec of ['@model-id', '/models/gpt']) {
       await expect(resolveSession(spec, {})).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' })
     }
-    expect(viewsForMock).not.toHaveBeenCalled()
+    expect(viewMock).not.toHaveBeenCalled()
     expect(bundleMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('view in the sandbox of an agent', () => {
+  test('says what to do before it starts anything', async () => {
+    chromeBlockedMock.mockResolvedValueOnce(true)
+    const command = (await import('../view')).default
+    const opts = { snapshot: true, json: true }
+    await expect(
+      asBinary(() => command.action(`/:${ORIGIN}:view.chat`, opts), opts),
+    ).rejects.toEqual(new ExitError(1))
+    expect(io.failure()).toMatchObject({
+      error: 'VIEW_START_FAILED',
+      hint: expect.stringContaining('outside the sandbox'),
+    })
+    expect(abMock).not.toHaveBeenCalled()
+    expect(viewMock).not.toHaveBeenCalled()
   })
 })
 

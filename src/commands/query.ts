@@ -1,13 +1,13 @@
-import type { QueryDirection } from '@astrale-os/sdk/query'
-
-import type { KernelCommandOpts, SelfExpansionMeta } from '../connection'
+import type { KernelCommandOpts } from '../connection'
 import type { CommandDefinition } from '../program/index'
 
-import { expandSelfInPath, runKernelCommand, withSelfHint } from '../connection'
+import { expandSelfInDocument, runKernelCommand } from '../connection'
 import {
   prepareQuery,
   prepareQueryDocument,
-  readQueryDocument,
+  QUERY_V6_DEPRECATED,
+  QUERY_V7_EXAMPLES,
+  QUERY_V7_GRAMMAR,
   type QueryCommandInput,
 } from '../graph/index'
 import { readInputFile } from '../lib/input-file'
@@ -15,91 +15,94 @@ import { failInput } from '../lib/terminal/log'
 import { isMachine, output } from '../lib/terminal/output'
 
 type QueryOpts = KernelCommandOpts & {
-  search?: string
   ast?: string
   file?: string
-  class?: string
-  edge?: string
-  direction?: QueryDirection
   limit?: string
   cursor?: string
+  uncertified?: boolean
 }
 
-export async function queryCommand(sources: string[], opts: QueryOpts): Promise<void> {
-  let input: QueryCommandInput
-  try {
-    const ast = await readAst(opts)
-    input = {
-      sources,
-      ...(ast === undefined ? {} : { ast }),
-      class: opts.class,
-      search: opts.search,
-      edge: opts.edge,
-      direction: opts.direction,
-      limit: opts.limit,
-      cursor: opts.cursor,
-    }
-  } catch (error) {
-    failInput(error, opts)
-  }
+/** The Client sends it from SDK 0.6.0-beta.119 on; the types of an earlier one do not name it. */
+const ACCEPT_UNCERTIFIED = { uncertified: 'accept' } as const
 
+/** Said on stderr when the Kernel marks its answer `certification: "uncertified"`. */
+const NOT_CERTIFIED =
+  'this answer is not certified: no validation covers the data of this Instance, which may break its active schema.'
+
+export async function queryCommand(opts: QueryOpts): Promise<void> {
+  let input: QueryCommandInput
+  let request
   let prepared
   try {
-    const request = prepareQueryDocument(input)
-    if (request !== undefined) {
-      return runKernelCommand({
-        opts,
-        label: 'Query',
-        credential: { principal: 'caller' },
-        fn: (context) =>
-          readQueryDocument(request.document, input, (document) =>
-            context.graph.query(document, { paging: request.paging }),
-          ),
-        format: (result, format) => output(result, format),
-      })
+    input = {
+      document: await readDocument(opts),
+      limit: opts.limit,
+      cursor: opts.cursor,
+      uncertified: opts.uncertified,
     }
-    prepared = prepareQuery(input)
+    request = prepareQueryDocument(input)
+    if (request === undefined) prepared = prepareQuery(input)
   } catch (error) {
     failInput(error, opts)
   }
 
+  if (request !== undefined) {
+    const { document, paging } = request
+    return runKernelCommand({
+      opts,
+      label: 'Query',
+      // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
+      credential: { principal: 'caller' },
+      fn: async (context) =>
+        context.graph.query(await expandSelfInDocument(document, context), {
+          paging,
+          ...(opts.uncertified ? ACCEPT_UNCERTIFIED : {}),
+        }),
+      format: (answer, format) => {
+        output(answer, format)
+        if ('certification' in answer) process.stderr.write(`Warning: ${NOT_CERTIFIED}\n`)
+        const next = 'list' in answer && !answer.list.complete ? answer.list.cursor : undefined
+        showCursor(next, format)
+      },
+    })
+  }
+
+  process.stderr.write(`Warning: ${QUERY_V6_DEPRECATED}\n`)
+  const legacy = prepared!
   await runKernelCommand({
     opts,
     label: 'Query',
-    // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
     credential: { principal: 'caller' },
-    fn: async (context) => {
-      const expanded = await Promise.all(sources.map((source) => expandSelfInPath(source, context)))
-      const meta: SelfExpansionMeta | undefined = expanded.find(
-        (entry) => entry.meta !== undefined,
-      )?.meta
-      const resolved =
-        meta === undefined
-          ? prepared
-          : prepareQuery({ ...input, sources: expanded.map(({ path }) => path) })
-      return withSelfHint(() => context.graph.query(resolved.ast, { page: resolved.page }), meta)
-    },
+    fn: (context) => context.graph.query(legacy.ast, { page: legacy.page }),
     format: (response, format) => {
+      const { next } = response.page
       output(
-        response.page.next === undefined
-          ? response.result
-          : { ...response.result, page: { next: response.page.next } },
+        {
+          ...response.result,
+          ...(next === undefined ? {} : { page: { next } }),
+          deprecated: QUERY_V6_DEPRECATED,
+        },
         format,
       )
-      if (response.page.next && !isMachine(format)) {
-        process.stderr.write(`  cursor: ${response.page.next}\n`)
-      }
+      showCursor(next, format)
     },
   })
 }
 
-async function readAst(opts: QueryOpts): Promise<unknown | undefined> {
+function showCursor(next: string | undefined, format: Parameters<typeof isMachine>[0]): void {
+  if (next && !isMachine(format)) process.stderr.write(`  cursor: ${next}\n`)
+}
+
+async function readDocument(opts: QueryOpts): Promise<unknown> {
   if (opts.ast !== undefined && opts.file !== undefined) {
     throw new TypeError('--ast and --file are mutually exclusive')
   }
   if (opts.ast !== undefined) return parseJson(opts.ast, '--ast')
-  if (opts.file === undefined) return undefined
-  return parseJson(await readInputFile(opts.file, `--file ${opts.file}`), opts.file)
+  if (opts.file !== undefined)
+    return parseJson(await readInputFile(opts.file, `--file ${opts.file}`), opts.file)
+  throw new TypeError(
+    'query takes one Query v7 document, in --ast or --file: astrale query --help shows its grammar',
+  )
 }
 
 function parseJson(raw: string, source: string): unknown {
@@ -110,61 +113,64 @@ function parseJson(raw: string, source: string): unknown {
   }
 }
 
+const indented = (text: string) => text.replaceAll(/^/gm, '  ')
+
 export default {
   name: 'query',
-  description: 'Read the graph or search Node names and descriptions',
+  description: 'Read the graph with one Query v7 document: list, filter, search, follow, count',
   afterHelpText: `
 Behavior:
-  Positional Paths and --class author a finite Query V6 read. --edge adds
-  one exact Edge-Class expansion; --direction defaults to outgoing. --ast and
-  --file accept a complete canonical astrale.graph.query/v6 document, including
-  Property ordering and Node or Edge reference/value projections, or a v7
-  document ("query": "astrale.query/7"). --cursor resumes one caller-bound
-  query scope. V6 machine output adds page.next only when another page exists;
-  pass that opaque value back through --cursor.
+  A query is one JSON document ("query": "astrale.query/7"), in --ast or
+  --file. Ask the whole question in one document (conditions on linked Nodes,
+  several Branches, a count per Node) instead of reading pages and filtering
+  them yourself. astrale introspect gives the names of Classes and Properties.
 
-  --search lists the Nodes whose standard name and description together hold,
-  for each word of the text, a word starting with it, ignoring case and
-  accents. Names starting with the text rank first, then names holding every
-  word, then every other match. --class restricts the search to one Class.
-  A v7 list with complete=false carries list.cursor, even when it is empty:
-  pass it back through --cursor, or refine the search.
+  The Kernel's answer comes as is. A list answers { list, facts }: list.items
+  holds each Node in order, with its branches: "fact" is its id, @<fact> for get
+  and call. facts holds the values of each Node read with "select": "value".
+  list.complete=false comes with
+  list.cursor, even when the page is empty: pass it through --cursor with the
+  same document. A count answers { count, more }, an exists { exists }.
 
-  Legacy depth/children selector JSON and raw Cypher are not portable Kernel
-  V2 query contracts and are not accepted.
+  In a maintenance session (INSTANCE_MAINTENANCE, where only root reads) and
+  after a break-glass release (INSTANCE_UNCERTIFIED), no validation covers the
+  data, so the Kernel refuses a query. --uncertified accepts such an answer: it
+  carries "certification": "uncertified", a warning goes to stderr, and its
+  values may break the active schema. Pass it again with --cursor. It changes
+  nothing on a validated Instance and gives no right. A Host before
+  1.0.0-beta.78 cannot read it.
+
+  A canonical astrale.graph.query/v6 document is still read, but Query v6 is
+  deprecated: a warning goes to stderr and machine output carries "deprecated".
+
+Grammar:
+${indented(QUERY_V7_GRAMMAR)}
 
 Examples:
-  $ astrale query --search "elo mar" --limit 20
-  $ astrale query /:notes.example.dev:class.Note --limit 50
-  $ astrale query --class /:notes.example.dev:class.Note --limit 50
-  $ astrale query @note --edge /:notes.example.dev:class.references --direction outgoing --limit 25
-  $ astrale query --file query.v6.json --cursor "$CURSOR"
+${Object.entries(QUERY_V7_EXAMPLES)
+  .map(
+    ([question, document]) =>
+      `  # ${question}\n  $ astrale query --ast '${JSON.stringify(document)}'`,
+  )
+  .join('\n')}
+  # the next page of a document kept in a file
+  $ astrale query --file query.v7.json --cursor "$CURSOR"
 `,
-  arguments: [{ name: 'sources...', description: 'Canonical source Paths', required: false }],
   options: [
+    { flags: '--ast <json>', description: 'The Query v7 document' },
+    { flags: '-f, --file <path>', description: 'Read the Query v7 document from a file' },
     {
-      flags: '--search <text>',
-      description: 'Search names and descriptions by word prefix, with name matches first',
+      flags: '--limit <n>',
+      description: 'Page size of each list of the document that writes no limit (default: 100)',
     },
-    { flags: '--ast <json>', description: 'Canonical Query v7 or V6 JSON document' },
+    { flags: '--cursor <token>', description: 'The list.cursor of the previous page' },
     {
-      flags: '-f, --file <path>',
-      description: 'Read a canonical Query v7 or V6 document from a file',
+      flags: '--uncertified',
+      description:
+        'Accept an answer no validation covers (maintenance session, break-glass release)',
     },
-    {
-      flags: '--class <path>',
-      description: 'Select Nodes satisfying one exact Class',
-    },
-    { flags: '--edge <class>', description: 'Expand one exact Edge Class' },
-    {
-      flags: '--direction <direction>',
-      description: 'Edge direction (requires --edge)',
-      choices: ['outgoing', 'incoming', 'incident'],
-    },
-    { flags: '--limit <n>', description: 'Finite selected binding limit (default: 100)' },
-    { flags: '--cursor <token>', description: 'Resume one live query scope' },
   ],
-  action: async (sources, opts) => {
-    await queryCommand((sources as string[] | undefined) ?? [], opts as QueryOpts)
+  action: async (opts) => {
+    await queryCommand(opts as QueryOpts)
   },
 } satisfies CommandDefinition

@@ -245,27 +245,32 @@ export type IdpConfig = {
 
 export const BUILTIN_WORKOS_IDP_NAME = 'workos'
 const DEFAULT_WORKOS_API_HOST = 'https://api.workos.com'
-const DEFAULT_WORKOS_CLIENT_ID = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
-const WORKOS_CLIENT_ID_ENV_NAMES = ['WORKOS_CLIENT_ID', 'VITE_WORKOS_CLIENT_ID'] as const
+/**
+ * The WorkOS application of the CLI. Its AuthKit sessions are its own: signing out of the console
+ * or an instance never ends a CLI login, and a session list can tell a CLI login from a browser.
+ */
+const DEFAULT_WORKOS_CLIENT_ID = 'client_01M9T693EA51X8V0WJA855VWWY'
+/**
+ * The default application of the environment (console, instances), which the CLI used before it had
+ * its own. A session signed in with it keeps refreshing with it; a new login moves to the CLI's.
+ */
+export const LEGACY_WORKOS_CLIENT_ID = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
+/** Only a name of the CLI's own: `WORKOS_CLIENT_ID` is the console's and the Admin's setting. */
+const WORKOS_CLIENT_ID_ENV_NAME = 'ASTRALE_WORKOS_CLIENT_ID'
 
 declare const __ASTRALE_BUNDLED__: true | undefined
 
 /**
- * The WorkOS host and client id the environment sets for the built-in IdP. Only a run from source
- * reads them: a published binary always uses the public WorkOS host and CLI client, so an
- * environment it runs in cannot point the built-in IdP, which login persists, at another server.
+ * The WorkOS host of the built-in IdP. Only a run from source reads `WORKOS_API_HOSTNAME`: a
+ * published binary always uses the public WorkOS host, so an environment it runs in cannot point
+ * the built-in IdP, which login persists, at another server. The client id stays the CLI's own
+ * setting (`ASTRALE_WORKOS_CLIENT_ID`): it names an application of that host, never another host.
  */
-export function workosEnvironmentOverride(
+export function workosApiHost(
   env: NodeJS.ProcessEnv = process.env,
   bundled = typeof __ASTRALE_BUNDLED__ !== 'undefined',
-): { apiHost?: string; clientId?: string } {
-  if (bundled) return {}
-  return {
-    apiHost: env.WORKOS_API_HOSTNAME,
-    clientId: WORKOS_CLIENT_ID_ENV_NAMES.map((name) => env[name]?.trim()).find(
-      (value): value is string => typeof value === 'string' && value.length > 0,
-    ),
-  }
+): string {
+  return bundled ? DEFAULT_WORKOS_API_HOST : (env.WORKOS_API_HOSTNAME ?? DEFAULT_WORKOS_API_HOST)
 }
 
 function idpMetadataPath(name: string): string {
@@ -317,12 +322,13 @@ async function readIdpConfig(name: string): Promise<IdpConfig> {
         throw e
       }),
     ])
-    return {
+    const config: IdpConfig = {
       name,
       entry,
       metadata: OidcMetadataSchema.parse(JSON.parse(metadataRaw)),
       client: IdpClientConfigSchema.parse(JSON.parse(clientRaw)),
     }
+    return withCurrentBuiltinClient(config)
   } catch (cause) {
     throw new AstraleError(
       'IDP_STATE_INVALID',
@@ -448,11 +454,11 @@ export function workosAuthKitMetadata(
   })
 }
 
-/** The built-in WorkOS IdP, its client id from the override, the environment (source runs only) or the public CLI client. */
+/** The built-in WorkOS IdP, its client id from the override, the environment or the public CLI client. */
 function builtinWorkosConfig(clientIdOverride?: string): IdpConfig {
-  const environment = workosEnvironmentOverride()
-  const clientId = clientIdOverride ?? environment.clientId ?? DEFAULT_WORKOS_CLIENT_ID
-  const apiHost = environment.apiHost ?? DEFAULT_WORKOS_API_HOST
+  const clientId =
+    clientIdOverride || process.env[WORKOS_CLIENT_ID_ENV_NAME]?.trim() || DEFAULT_WORKOS_CLIENT_ID
+  const apiHost = workosApiHost()
   const now = new Date().toISOString()
   return {
     name: BUILTIN_WORKOS_IDP_NAME,
@@ -465,6 +471,37 @@ function builtinWorkosConfig(clientIdOverride?: string): IdpConfig {
       token_request_format: 'json',
     },
   }
+}
+
+/**
+ * The built-in IdP as an earlier CLI saved it names the environment's default application: it now
+ * names the CLI's own (or the override), so a new login moves to it. A client chosen with
+ * `astrale idp add` is kept as chosen. Sessions are not affected: each refreshes with its own client.
+ */
+function withCurrentBuiltinClient(config: IdpConfig): IdpConfig {
+  if (
+    config.name !== BUILTIN_WORKOS_IDP_NAME ||
+    config.entry.builtIn !== true ||
+    config.client.client_id !== LEGACY_WORKOS_CLIENT_ID
+  ) {
+    return config
+  }
+  const builtin = builtinWorkosConfig()
+  if (normalizeIssuer(config.metadata.issuer) !== builtin.metadata.issuer) return config
+  return { ...config, metadata: builtin.metadata, client: { ...config.client, ...builtin.client } }
+}
+
+/**
+ * The client a session refreshes with: the one that signed it in. A session saved before sessions
+ * named their client was signed in with the built-in IdP's client of that time, the environment's
+ * default application.
+ */
+export function sessionClientId(idp: IdpConfig, session: Pick<IdpSession, 'clientId'>): string {
+  if (session.clientId) return session.clientId
+  if (idp.name === BUILTIN_WORKOS_IDP_NAME && idp.entry.builtIn === true) {
+    return LEGACY_WORKOS_CLIENT_ID
+  }
+  return requireClientId(idp)
 }
 
 async function fetchOAuthAuthorizationServerMetadata(
@@ -748,7 +785,7 @@ export async function refreshSession(
 ): Promise<RefreshedSession> {
   if (!session.refresh_token) throw new IdpSessionNoRefreshTokenError(identityName)
   const idp = await readIdpConfig(session.idp)
-  const clientId = requireClientId(idp, session.clientId)
+  const clientId = sessionClientId(idp, session)
   const params = new URLSearchParams({
     grant_type: 'refresh_token',
     refresh_token: session.refresh_token,

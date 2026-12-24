@@ -27,4 +27,5 @@ export {
   createPaths,
   paths,
 } from './paths'
+export { savedRequests, type SavedRequests } from './saved-requests'
 export { SESSION_ROUTE_STORE } from './session-routes'

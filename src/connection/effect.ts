@@ -1,0 +1,117 @@
+import type { NodeId } from '@astrale-os/sdk/graph/node'
+
+import { Path } from '@astrale-os/sdk/graph/path'
+import { install, uninstall } from '@astrale-os/sdk/schema/references'
+
+import type { ExecutionReceipt } from './execution'
+
+import { AstraleError } from '../errors'
+import { executionResultCommand } from './execution'
+import { MAY_HAVE_RUN_HINT, requestState } from './reasons'
+
+/** What a command knows of a call it sent that can change something. */
+export interface SentCall {
+  /** The Path of the callable it called. */
+  readonly callable?: string
+  /** The observation receipt of the Execution the Kernel answered, once it answered one. */
+  readonly receipt?: ExecutionReceipt
+  /** The flags that select the same Instance and identity, for the command that follows it. */
+  readonly target?: readonly string[]
+  /** The command that shows whether the call ran. */
+  readonly check?: string
+}
+
+/** The Paths of the Kernel's install and uninstall operations. */
+const INSTALLATION_CALLABLES: ReadonlySet<string> = new Set(
+  [install, uninstall].map((ref) => Path.project(ref).raw),
+)
+
+/** Whether a call is the Kernel's install or uninstall operation, whichever command sent it. */
+export function installationCall({ callable }: SentCall): boolean {
+  return callable !== undefined && INSTALLATION_CALLABLES.has(callable)
+}
+
+/**
+ * The failure of a call that can change something and that no operation id identifies to the Kernel,
+ * so the CLI can neither ask what became of it nor send it again.
+ */
+export class EffectFailure extends Error {
+  constructor(
+    readonly failure: unknown,
+    readonly sent: SentCall,
+  ) {
+    super(failure instanceof Error ? failure.message : String(failure), { cause: failure })
+  }
+}
+
+/** Send such a call, or read what it started: its failure says what became of it. */
+export async function reportingEffect<Value>(
+  sent: SentCall,
+  send: () => Promise<Value>,
+): Promise<Value> {
+  try {
+    return await send()
+  } catch (error) {
+    throw new EffectFailure(error, sent)
+  }
+}
+
+/** The failure the Execution of a call recorded, read by the command that sent the call. */
+export class RecordedFailure extends AstraleError {
+  constructor(
+    code: string,
+    message: string,
+    hint: string,
+    readonly sent: SentCall,
+  ) {
+    super(code, message, hint)
+  }
+}
+
+/** The failure that ended a command, without what its command knew of the call. */
+export function failureOf(error: unknown): unknown {
+  return error instanceof EffectFailure ? error.failure : error
+}
+
+/** What a failure adds for the command that sent the request: `--json` members and human lines. */
+export interface FailureNotes {
+  readonly fields: Readonly<Record<string, unknown>>
+  readonly lines: readonly string[]
+  /** A next step, shown after the failure's own and joined to it in `--json`. */
+  readonly hint?: string
+}
+
+/** What to say of such a call once it failed: nothing when it certainly did not run. */
+export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
+  const { receipt, check } = sent
+  const state = requestState(failure, receipt === undefined ? {} : { execution: receipt.id })
+  switch (state.kind) {
+    case 'unsent':
+    case 'refused':
+      return { fields: {}, lines: [] }
+    case 'unknown':
+      return {
+        fields: check === undefined ? {} : { observe: check },
+        hint: check === undefined ? MAY_HAVE_RUN_HINT : `${MAY_HAVE_RUN_HINT} ${check}`,
+        lines: [],
+      }
+    case 'started':
+      return startedCall(state.execution, receipt!, sent.target)
+  }
+}
+
+/** A call that started an Execution this command could not follow to its end. */
+function startedCall(
+  execution: NodeId,
+  receipt: ExecutionReceipt,
+  target: readonly string[] = [],
+): FailureNotes {
+  return {
+    fields: { execution, receipt },
+    lines: [
+      `The call started as ${execution} and continues on the Kernel; this command could not read how it ends.`,
+      `Its receipt: ${JSON.stringify(receipt)}`,
+      `Save it as receipt.json, then wait for it: ${executionResultCommand('receipt.json', target)}`,
+    ],
+  }
+}

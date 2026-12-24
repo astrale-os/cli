@@ -47,8 +47,14 @@ unauthorized and disabled states are modeled.
   reconcile with the committed Kernel state.
 - Dropdowns close on outside click and Escape, support keyboard navigation, expose the selected
   item and return focus to the trigger.
+- Compose `@astrale-os/ui` menus as their parts expect: a `DropdownMenuLabel` sits inside a
+  `DropdownMenuGroup`, with the items it names. Outside one, Base UI throws ("Base UI error #31")
+  and the whole View fails to render.
 - A styled native `<select>` keeps its arrow flush against the right border; `padding-right` does
   not move it.
+- A list is read first: at rest, each row shows only what identifies it and its state; its actions
+  appear on row hover and focus, or behind an Edit mode or an opened row, not as a control repeated
+  on every row.
 - Secondary actions (download, replace, delete) are icon buttons with an `aria-label` and a tooltip;
   a text label only for a form's or dialog's primary action. Several row action icons appear on row
   hover and `:focus-within`, and stay visible on touch devices.
@@ -57,6 +63,18 @@ unauthorized and disabled states are modeled.
 - Long labels and values are layout cases: wrap when read, truncate only in fixed space with access
   to the full value, never over adjacent actions.
 - Hover, disabled, pending, success and error states are distinct, never by color alone.
+
+## Time values
+
+- An instant (`2026-12-14T09:00:00.000Z`) is shown with `Intl.DateTimeFormat` in the user's locale
+  and time zone.
+- A date (`2026-12-14`) is a day, not a moment: never `new Date('2026-12-14')`, which is UTC
+  midnight and shows the day before west of UTC. Format it with `timeZone: 'UTC'`, or from its
+  year, month and day parts.
+- A duration (integer milliseconds) is shown in readable units (`1 h 30 min`), never raw
+  milliseconds.
+- A date picker sends exactly `YYYY-MM-DD`; a date-time field sends a UTC instant in the exact form
+  (`toISOString()`).
 
 ## Latency (`@astrale-os/shell-react`)
 
@@ -67,18 +85,17 @@ Kernel calls can take seconds. Use the Store before writing any cache or loader.
 | Skeleton only while `data === undefined` | Keep content while `state` is `stale` or `refreshing` |
 | Changing input keeps the old result | `useQuery(definition, input, { keepPrevious: true })`; render `previous?.data` dimmed; defer typed input |
 | Independent sections load in parallel | One named Query per section |
-| Dependent reads in one round trip | `defineCompositeQuery`, never a parent-then-child waterfall |
+| Dependent reads in one round trip | One Query with facets or `steps(…)`, never a parent-then-child waterfall |
 | Identical reads are shared | Never cache by hand |
 | Inactive tabs | Unmount: the Store keeps the result and refreshes it in the background on return |
 | Prefetch the likely next step only | `Link` warms its target (`prefetch: 'intent'` by default); otherwise one `useQuery(next ? definition : null, input)` slot, never every row or tab |
 | Reuse window | A read is reused for 30 s and never refreshes by itself: `refreshInterval` or `refresh()` for changes made elsewhere |
 
-- `useMutation` is optimistic by default, only for `node.update` / `node.delete` of loaded nodes;
-  `useAction` is not. For a predictable action: `useOptimistic` in `startTransition`,
-  `await run()`, then `await query.refresh()`, and catch the error. Never optimistic for payments
-  or access.
-- `useAction` refreshes every Query (`refresh: 'all'`) by default; narrow it only when every
-  affected Query is listed.
+- A defined Mutation (`useMutation(definedMutation)`) is optimistic by default, only for
+  `node.update` / `node.delete` of loaded nodes; a callable (`useMutation(classes.X.methods.y)`)
+  is not. For a predictable action: `useOptimistic` in `startTransition`, `await run()`, and show
+  a `rejected` Outcome's message in place. Never optimistic for payments or access.
+- A callable that is done re-reads every Query; `useAction` is deprecated.
 - A durable callable answers with its Execution at once: release the form and show progress in
   place.
 
@@ -97,6 +114,9 @@ heading or control. After implementation, a dedicated pass reads every visible s
 and removes each one whose absence does not hurt understanding or action.
 
 ## Verification
+
+A View that throws shows its error message in place of the page (the scaffold's router error
+view); read it with `astrale view --snapshot` and fix the cause before anything else.
 
 Run the real flows with representative, empty, long, loading and failing data: creation, deletion,
 rollback, outside click and Escape, keyboard order, narrow layouts, visible feedback. On a

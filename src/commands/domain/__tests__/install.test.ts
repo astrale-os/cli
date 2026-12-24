@@ -10,6 +10,9 @@ import { createSchema } from '@astrale-os/sdk/client/schema'
 import { defineSchema, schema } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 import { Command } from 'commander'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import type { ServedDeployment } from '../../../lib/deployment/release'
 import type { ReferenceInstallDependencies } from '../release-install'
@@ -29,6 +32,8 @@ import { registerCommand } from '../../../program/registry'
 import { asBinary, captureProcess, ExitError, human } from '../../__tests__/fixtures/process'
 import { admitIssuerChanges, issuerChangeConsent, issuerChangeLine } from '../issuer-consent'
 import { installByReference } from '../release-install'
+import { savedOperations } from '../saved-operation'
+import { heldOperations, IDENTITY, TARGET } from './operations.fixture'
 
 const GENERATED = '4a4c9a18-50f6-4d84-a7b7-2d83e3e45dc8'
 const RETRY = '139137b5-af47-47ce-92b2-b64a2b0c63d7'
@@ -124,6 +129,10 @@ const backendUnavailable = () =>
     details: {},
   })
 
+/** What the Kernel answers of a Domain that is not installed. */
+const notInstalled = () =>
+  new ResponseError(1003, 'Not installed.', INVOCATION, { code: 'SCHEMA_NOT_FOUND', details: {} })
+
 const releases = {
   v150: release('agencies-v150'),
   v151: release('agencies-v151'),
@@ -168,6 +177,7 @@ function harness(
     /** What `installation.status` answers for each Execution id; a list answers in turn. */
     readonly executions?: Readonly<Record<string, unknown>>
     readonly install?: (request: InstallRequest) => Promise<InstallResult>
+    /** What the Kernel answers for an origin the listing omits; absent: it is not installed. */
     readonly inspect?: (origin: string) => Promise<unknown>
     readonly now?: () => number
     readonly caller?: string
@@ -188,6 +198,7 @@ function harness(
     sleeps: [] as number[],
     registries: 0,
     queries: () => admin.queries.length,
+    operations: heldOperations(),
     deps: {} as Partial<ReferenceInstallDependencies>,
   }
   let listings = 0
@@ -201,8 +212,10 @@ function harness(
         const result = await (options.install ?? (async () => committed([AGENCIES])))(request)
         return completedInstallation(result)
       },
-      inspect: async (origin: string) =>
-        options.inspect?.(origin) ?? { origin, revision: REVISION, generation: digest('e') },
+      inspect: async (origin: string) => {
+        if (options.inspect === undefined) throw notInstalled()
+        return options.inspect(origin)
+      },
       installation: {
         status: async (execution: string) => {
           run.reads.push(`status ${execution}`)
@@ -230,7 +243,7 @@ function harness(
       credential: unknown,
     ) => {
       run.credentials.push(credential)
-      return action({ session } as never)
+      return action({ session, target: TARGET, identity: IDENTITY } as never)
     }) as unknown as ReferenceInstallDependencies['withClientSession'],
     // The fake Kernel answers the whole install at once: the Execution it names was started.
     lifecycle: ((
@@ -263,6 +276,7 @@ function harness(
     readBundle: async (_release, url) => {
       throw new DeploymentReadError(`GET ${url} bundle failed.`)
     },
+    operations: run.operations,
     now: options.now ?? (() => 0),
     sleep: async (ms: number) => void run.sleeps.push(ms),
   }
@@ -332,8 +346,9 @@ describe('install by URL', () => {
         operation: GENERATED,
         waitMs: 110_000,
         domains: [
-          { release: { url: B, digest: digest('2') } },
-          { release: { url: A, digest: digest('1') } },
+          // The revision the plan read for each root: installed, then not installed.
+          { release: { url: B, digest: digest('2') }, currentRevision: REVISION },
+          { release: { url: A, digest: digest('1') }, currentRevision: null },
         ],
       } as never,
     ])
@@ -450,7 +465,7 @@ describe('install by URL', () => {
       {
         operation: GENERATED,
         waitMs: 110_000,
-        domains: [{ release: { url: A, digest: digest('1') } }],
+        domains: [{ release: { url: A, digest: digest('1') }, currentRevision: null }],
       } as never,
     ])
   })
@@ -529,7 +544,10 @@ describe('install by version', () => {
     expect(run.queries()).toBe(1)
     expect(run.reads).toEqual([releases.v151.url])
     expect(run.requests[0]!.domains).toEqual([
-      { release: { url: releases.v151.url, digest: releases.v151.releaseDigest } },
+      {
+        release: { url: releases.v151.url, digest: releases.v151.releaseDigest },
+        currentRevision: null,
+      },
     ] as never)
     expect(JSON.parse(io.stdout).references).toEqual([
       {
@@ -592,8 +610,14 @@ describe('install by version', () => {
     await installByReference([employees.url, `${AGENCIES}@1.5`], JSON_OUTPUT, run.deps)
 
     expect(run.requests[0]!.domains).toEqual([
-      { release: { url: employees.url, digest: employees.releaseDigest } },
-      { release: { url: releases.v151.url, digest: releases.v151.releaseDigest } },
+      {
+        release: { url: employees.url, digest: employees.releaseDigest },
+        currentRevision: null,
+      },
+      {
+        release: { url: releases.v151.url, digest: releases.v151.releaseDigest },
+        currentRevision: null,
+      },
     ] as never)
     const references = JSON.parse(io.stdout).references as Record<string, unknown>[]
     expect(references.map(({ reference }) => reference)).toEqual([employees.url, `${AGENCIES}@1.5`])
@@ -658,7 +682,7 @@ describe('install by version', () => {
     expect(run.requests).toEqual([])
   })
 
-  test('an unknown outcome names the operation, and a fresh run of the exact version, consents and targets', async () => {
+  test('an unknown outcome names the same operation, with the exact version, consents and targets', async () => {
     const run = harness({
       served: everyRelease,
       listing: async () => [installedFrom(servedRelease(releases.v150))],
@@ -685,11 +709,12 @@ describe('install by version', () => {
     expect(String(run.requests[0]!.operation)).toBe(RETRY)
     expect(failure).toMatchObject({
       operation: RETRY,
-      fresh:
+      resend:
         `astrale domain install ${AGENCIES}@1.5.1 ` +
-        `--allow-issuer-change=${AGENCIES} --revoke-previous -i acme-prod --admin-url https://admin.test/api`,
+        `--allow-issuer-change=${AGENCIES} --revoke-previous -i acme-prod --admin-url https://admin.test/api ` +
+        `--operation ${RETRY}`,
     })
-    expect(failure).not.toHaveProperty('replay')
+    expect(failure).not.toHaveProperty('fresh')
   })
 })
 
@@ -730,7 +755,11 @@ describe('issuer changes need consent, planned from readable installations', () 
     const run = moving(A1, A2)
     await installByReference([A2], { ...JSON_OUTPUT, allowIssuerChange: [''] }, run.deps)
     expect(run.requests[0]!.domains).toEqual([
-      { release: { url: A2, digest: digest('2') }, consent: { issuer: { from: A1, to: A2 } } },
+      {
+        release: { url: A2, digest: digest('2') },
+        currentRevision: REVISION,
+        consent: { issuer: { from: A1, to: A2 } },
+      },
     ] as never)
     expect(JSON.parse(io.stdout).references[0]).toMatchObject({
       previous: { issuer: A1 },
@@ -763,25 +792,23 @@ describe('issuer changes need consent, planned from readable installations', () 
   test('an installation the listing omits is read by its origin before consent is planned', async () => {
     const run = harness({
       served: { [A1]: served(AGENCIES, A1, '2') },
-      inspect: async (origin) => ({ origin, release: { identity: { issuer: A_UNLINED } } }),
+      inspect: async (origin) => ({
+        origin,
+        revision: REVISION,
+        release: { identity: { issuer: A_UNLINED } },
+      }),
     })
     await installByReference([A1], { ...JSON_OUTPUT, allowIssuerChange: [AGENCIES] }, run.deps)
     expect(run.requests[0]!.domains[0]).toEqual({
       release: { url: A1, digest: digest('2') },
+      currentRevision: REVISION,
       consent: { issuer: { from: A_UNLINED, to: A1 } },
     })
   })
 
   test.each([
     ['not found', new ResponseError(3002, 'Not found.', INVOCATION), 'first install'],
-    [
-      'SCHEMA_NOT_FOUND',
-      new ResponseError(1003, 'Not installed.', INVOCATION, {
-        code: 'SCHEMA_NOT_FOUND',
-        details: {},
-      }),
-      'first install',
-    ],
+    ['SCHEMA_NOT_FOUND', notInstalled(), 'first install'],
     [
       'SCHEMA_NOT_READY',
       new ResponseError(1003, 'Not ready.', INVOCATION, { code: 'SCHEMA_NOT_READY', details: {} }),
@@ -1307,7 +1334,7 @@ describe('an interrupted wait leaves the durable Execution running', () => {
     expect(process.listenerCount('SIGINT')).toBe(listeners)
   })
 
-  test('interrupted before the Kernel answered, it names the operation and a fresh run', async () => {
+  test('interrupted before the Kernel answered, it names the operation and how to send it again', async () => {
     const run = harness({ served: { [A]: served(AGENCIES, A, '1') } })
     const kernel = waiting(false)
     void installByReference([A], JSON_OUTPUT, { ...run.deps, lifecycle: kernel.lifecycle })
@@ -1318,9 +1345,12 @@ describe('an interrupted wait leaves the durable Execution running', () => {
       error: 'INTERRUPTED',
       message: 'Interrupted before the Kernel answered the install.',
       operation: GENERATED,
-      fresh: `astrale domain install ${A}`,
+      resend: `astrale domain install ${A} --operation ${GENERATED}`,
     })
     expect(failure).not.toHaveProperty('execution')
+    expect(failure).not.toHaveProperty('fresh')
+    // The request stays saved: what the operation names is sent again as it was.
+    expect([...run.operations.held.keys()]).toEqual([GENERATED])
   })
 
   test('a wait that ends stops listening for Ctrl-C', async () => {
@@ -1458,8 +1488,8 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
       executions: { [EXECUTION]: online },
     })
   const message =
-    `Operation ${RETRY} already names another request: ${EXECUTION} (online install, completed). ` +
-    'Nothing ran for this command.'
+    `Operation ${RETRY} is already recorded with another request, online install ${EXECUTION}: ` +
+    'it completed. Nothing was started now.'
 
   test('a maintenance install under the operation of a completed online install', async () => {
     const run = usedBy('online')
@@ -1472,7 +1502,13 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
       reason: { code: 'SCHEMA_OPERATION_CONFLICT' },
       hint: message,
       operation: RETRY,
-      conflict: { execution: EXECUTION, lifecycle: 'install', mode: 'online', state: 'completed' },
+      conflict: {
+        execution: EXECUTION,
+        lifecycle: 'install',
+        mode: 'online',
+        state: 'completed',
+        outcome: { kind: 'completed' },
+      },
       observe: `astrale execution status ${EXECUTION} -i staging`,
       fresh: `astrale domain install ${A2} --mode maintenance -i staging`,
     })
@@ -1484,8 +1520,11 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
       `Read that request's run: astrale execution status ${EXECUTION} -i staging`,
     )
     expect(shown.all).toContain(
-      `Run this install with a fresh operation: astrale domain install ${A2} --mode maintenance -i staging`,
+      'If it is not what you asked for, run this install with a fresh operation: ' +
+        `astrale domain install ${A2} --mode maintenance -i staging`,
     )
+    // The operation's outcome is known: nothing of this request is left to send again.
+    expect(run.operations.held.size).toBe(0)
     // Never that request's outcome as this command's answer.
     for (const claim of ['Domain installed', 'Maintenance session', 'already ran']) {
       expect(shown.all).not.toContain(claim)
@@ -1505,7 +1544,7 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
     expect(run.requests).toHaveLength(1)
   })
 
-  test('a conflict naming no Execution: nothing ran, and the fresh command', async () => {
+  test('a conflict naming no Execution: nothing ran, and no other operation is advised', async () => {
     const run = harness({
       served: { [A]: served(AGENCIES, A, '1') },
       install: async () => {
@@ -1517,9 +1556,9 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
     ).rejects.toEqual(new ExitError(5))
     const failure = io.failure()
     expect(failure).toMatchObject({
-      hint: `Operation ${RETRY} already names another request. Nothing ran for this command.`,
-      fresh: `astrale domain install ${A}`,
+      hint: `Operation ${RETRY} is already recorded with another request. Nothing was started now.`,
     })
+    expect(failure).not.toHaveProperty('fresh')
     expect(failure).not.toHaveProperty('conflict')
     expect(io.stdout).toBe('')
   })
@@ -1550,5 +1589,621 @@ describe('the Kernel says whether its answer replays the operation', () => {
       const shown = await human(() => installByReference([A], { operation: RETRY }, run.deps))
       expect(shown.lines).not.toContain('already ran')
     }
+  })
+})
+
+describe('the revision each install was planned from', () => {
+  const revisionOf = (run: ReturnType<typeof harness>) =>
+    (run.requests[0]!.domains[0] as { readonly currentRevision?: unknown }).currentRevision
+
+  test.each([
+    ['a URL', A, { [A]: served(AGENCIES, A, '1') }],
+    ['a version', `${AGENCIES}@1.5`, everyRelease],
+    ['a version whose deployment the CLI cannot read', `${AGENCIES}@1.5`, {}],
+  ] as const)('%s carries what the plan found installed, null when nothing is', async (...row) => {
+    const [, reference, serving] = row
+    const opts = { ...JSON_OUTPUT, allowIssuerChange: [AGENCIES] }
+    const first = harness({ served: serving })
+    await installByReference([reference], opts, first.deps)
+    expect(revisionOf(first)).toBeNull()
+
+    // Listed, then registered without the deployment pin the listing needs.
+    const listed = harness({
+      served: serving,
+      listing: async () => [installedFrom(served(AGENCIES, A2, '4'))],
+    })
+    await installByReference([reference], opts, listed.deps).catch(() => undefined)
+    expect(revisionOf(listed)).toBe(REVISION)
+    const unlisted = harness({
+      served: serving,
+      inspect: async (origin) => ({ origin, revision: REVISION }),
+    })
+    await installByReference([reference], opts, unlisted.deps)
+    expect(revisionOf(unlisted)).toBe(REVISION)
+  })
+
+  test('a URL that names no origin carries no revision: the plan could not look one up', async () => {
+    const run = harness()
+    await installByReference([A], JSON_OUTPUT, run.deps)
+    expect(run.requests[0]!.domains[0]).not.toHaveProperty('currentRevision')
+  })
+
+  test('a maintenance install carries it too', async () => {
+    const run = harness({ served: { [A]: served(AGENCIES, A, '1') } })
+    await installByReference([A], { ...JSON_OUTPUT, mode: 'maintenance' }, run.deps)
+    expect(revisionOf(run)).toBeNull()
+  })
+
+  test('an Instance that changed since: nothing installed, plan again, and no unknown outcome', async () => {
+    const details = { phase: 'guard', origin: AGENCIES, expected: null, actual: REVISION }
+    const error = {
+      code: 'SCHEMA_REVISION_CONFLICT',
+      message: 'Domain revision conflicts with current state.',
+      details,
+    }
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: unsettled('failed', { kind: 'failed', error }),
+    })
+    const sentence =
+      `${AGENCIES} changed on this Instance since this install was planned ` +
+      `(expected not installed, found revision ${REVISION}): nothing was installed. ` +
+      'Run the install again to plan it from what is installed now.'
+    await expect(installByReference([A], JSON_OUTPUT, run.deps)).rejects.toEqual(new ExitError(2))
+    const failure = io.failure()
+    expect(failure).toMatchObject({
+      error: 'SCHEMA_REVISION_CONFLICT',
+      hint: expect.stringContaining(sentence),
+      execution: EXECUTION,
+      fresh: `astrale domain install ${A}`,
+    })
+    expect(failure).not.toHaveProperty('resend')
+    const shown = await human(async () => {
+      await expect(installByReference([A], {}, run.deps)).rejects.toEqual(new ExitError(2))
+    })
+    expect(shown.all).toContain(sentence)
+    expect(shown.all).toContain(`Try again with a fresh operation: astrale domain install ${A}`)
+    expect(shown.all).not.toContain('--operation')
+    expect(run.operations.held.size).toBe(0)
+  })
+})
+
+describe('an operation names one saved request until its outcome is known', () => {
+  const lost = () => {
+    throw transportFailure('The connection closed.', 'receive', {
+      kind: 'invocation',
+      delivery: 'unknown',
+    })
+  }
+  /** An install whose first answer is lost; `answers` then answers each send in turn. */
+  function interrupted(answers: readonly (() => Promise<Installation>)[], replayed?: boolean) {
+    let sends = 0
+    let installed: readonly InstalledRelease[] = [installedFrom(served(AGENCIES, A1, '1'))]
+    const run = harness({
+      served: { [A2]: served(AGENCIES, A2, '2'), [B]: served('employees.test', B, '3') },
+      listing: async () => installed,
+      lifecycle: async () => (sends++ === 0 ? lost() : answers[sends - 2]!()),
+      ...(replayed === undefined ? {} : { replayed }),
+    })
+    const opts = { ...JSON_OUTPUT, allowIssuerChange: [AGENCIES], instance: 'staging' }
+    return {
+      run,
+      opts,
+      send: async () => {
+        await expect(installByReference([A2], opts, run.deps)).rejects.toEqual(new ExitError(1))
+        // Whatever installs afterwards, the saved request is not planned again.
+        installed = [
+          { ...installedFrom(served(AGENCIES, A2, '2')), revision: digest('9') as never },
+        ]
+        const { operation, resend } = io.failure()
+        expect(resend).toBe(
+          `astrale domain install ${A2} --allow-issuer-change=${AGENCIES} -i staging --operation ${GENERATED}`,
+        )
+        expect(operation).toBe(GENERATED)
+        expect([...run.operations.held.keys()]).toEqual([GENERATED])
+        run.reads.length = 0
+      },
+    }
+  }
+  const completed = async () =>
+    completedInstallation(committed([AGENCIES], [AGENCIES])) as Installation
+
+  test('sent again after the first completed: the same request, its recorded outcome, exit 0', async () => {
+    const { run, opts, send } = interrupted([completed], true)
+    await send()
+    await installByReference([A2], { ...opts, operation: GENERATED }, run.deps)
+
+    expect(run.requests).toHaveLength(2)
+    expect(run.requests[1]).toEqual(run.requests[0]!)
+    // Nothing was read or planned again: neither the deployment, nor its Bundle.
+    expect(run.reads).toEqual([])
+    const report = JSON.parse(io.stdout)
+    expect(report).toMatchObject({
+      changed: true,
+      execution: 'install-execution',
+      replayed: true,
+      savedRequest: true,
+      references: [
+        { reference: A2, origin: AGENCIES, consent: { from: A1, to: A2, previous: 'drain' } },
+      ],
+    })
+    expect(report).not.toHaveProperty('precheck')
+    expect(run.operations.held.size).toBe(0)
+  })
+
+  test('a person reads that the saved request is sent, and that nothing is planned again', async () => {
+    const { run, send } = interrupted([completed], true)
+    await send()
+    const opts = { instance: 'staging', operation: GENERATED, allowIssuerChange: [AGENCIES] }
+    const shown = await human(() => installByReference([A2], opts, run.deps))
+    expect(shown.all).toContain(
+      `Operation ${GENERATED} has a saved request: sending it again as it was. Nothing is read or planned again.`,
+    )
+    expect(shown.all).toContain(
+      `Operation ${GENERATED} already ran as install-execution: this is its recorded outcome; nothing ran again.`,
+    )
+    expect(shown.all).not.toContain('Pre-check')
+  })
+
+  test('a recorded outcome is not this run: a release installed since is said, never a failure', async () => {
+    const { run, send } = interrupted([completed], true)
+    await send()
+    const moved = { ...installedFrom(served(AGENCIES, A2, '7')) }
+    const session = { schema: { installed: async () => [moved] } }
+    const withClientSession = (async (
+      _opts: unknown,
+      action: (context: never) => Promise<unknown>,
+    ) => action({ session, target: TARGET, identity: IDENTITY } as never)) as never
+    const lifecycle = ((_session: unknown, started: (id: string, replayed: boolean) => void) => ({
+      install: async () => (started('install-execution', true), completed()),
+    })) as never
+    const opts = { instance: 'staging', operation: GENERATED }
+    const shown = await human(() =>
+      installByReference([A2], opts, { ...run.deps, withClientSession, lifecycle }),
+    )
+    expect(shown.all).toContain(
+      `${AGENCIES} is now installed from another release (release ${digest('7').slice(0, 19)}): it changed since this operation ran.`,
+    )
+  })
+
+  test('sent again after the first ended failed: its recorded failure, exit 2, and a new plan', async () => {
+    const error = { code: 'DATA_MIGRATION_REQUIRED', message: 'Repair stored data.' }
+    const failed = async () => unsettled('failed', { kind: 'failed', error })
+    const { run, opts, send } = interrupted([failed], true)
+    await send()
+    await expect(
+      installByReference([A2], { ...opts, operation: GENERATED }, run.deps),
+    ).rejects.toEqual(new ExitError(2))
+    const failure = io.failure()
+    expect(failure).toMatchObject({
+      error: error.code,
+      replayed: true,
+      savedRequest: true,
+      fresh: `astrale domain install ${A2} --allow-issuer-change=${AGENCIES} -i staging`,
+    })
+    expect(failure).not.toHaveProperty('resend')
+    expect(run.operations.held.size).toBe(0)
+  })
+
+  test('sent again while the first is recorded and has not started: it stays saved', async () => {
+    const pending = async () => unsettled('pending')
+    const refusal = async () => {
+      throw new ResponseError(4001 as never, 'A session is changing the schema.', INVOCATION, {
+        code: 'SCHEMA_CHANGE_ACTIVE',
+        details: {},
+      })
+    }
+    const { run, opts, send } = interrupted([refusal, pending, completed])
+    await send()
+    const again = { ...opts, operation: GENERATED }
+    // Refused before the Kernel looked the operation up: that says nothing of the first one.
+    await expect(installByReference([A2], again, run.deps)).rejects.toEqual(new ExitError(5))
+    expect(io.failure()).toMatchObject({
+      reason: { code: 'SCHEMA_CHANGE_ACTIVE' },
+      savedRequest: true,
+      resend: expect.stringContaining(`--operation ${GENERATED}`),
+    })
+    expect(io.failure()).not.toHaveProperty('execution')
+    expect(run.operations.held.size).toBe(1)
+
+    await installByReference([A2], again, run.deps)
+    expect(JSON.parse(io.stdout)).toMatchObject({
+      status: { state: 'pending' },
+      savedRequest: true,
+    })
+    expect(run.operations.held.size).toBe(1)
+
+    await installByReference([A2], again, run.deps)
+    expect(run.operations.held.size).toBe(0)
+    for (const request of run.requests) expect(request).toEqual(run.requests[0]!)
+  })
+
+  test.each([
+    ['another root', [B], {}],
+    ['one more root', [A2, B], {}],
+    ['another mode', [A2], { mode: 'maintenance' }],
+    ['another consent', [A2], { revokePrevious: true }],
+  ] as const)('asked for %s, it is refused here: nothing is sent', async (_name, roots, asked) => {
+    const { run, opts, send } = interrupted([])
+    await send()
+    await expect(
+      installByReference(roots, { ...opts, ...asked, operation: GENERATED }, run.deps),
+    ).rejects.toEqual(new ExitError(5))
+    expect(io.failure()).toEqual({
+      error: 'OPERATION_MISMATCH',
+      message:
+        `Operation ${GENERATED} is the install of ${A2} on ${TARGET.kernelIssuer} as ${IDENTITY}, ` +
+        'whose outcome is not known yet, and this command asks for something else. Nothing was sent.',
+      hint:
+        'Run that install with this --operation first: it returns the recorded outcome, or starts ' +
+        'it once if it never did.',
+    })
+    expect(run.requests).toHaveLength(1)
+    expect(run.operations.held.size).toBe(1)
+  })
+
+  test('on another Instance or as another identity, it is refused here too', async () => {
+    for (const other of [
+      { target: { ...TARGET, kernelIssuer: 'https://other.test' }, identity: IDENTITY },
+      { target: TARGET, identity: 'someone-else' },
+    ]) {
+      const { run, opts, send } = interrupted([])
+      await send()
+      const withClientSession = (async (
+        _opts: unknown,
+        action: (context: never) => Promise<unknown>,
+      ) => action({ session: {}, ...other } as never)) as never
+      await expect(
+        installByReference(
+          [A2],
+          { ...opts, operation: GENERATED },
+          { ...run.deps, withClientSession },
+        ),
+      ).rejects.toEqual(new ExitError(5))
+      expect(io.failure()).toMatchObject({ error: 'OPERATION_MISMATCH' })
+      expect(run.requests).toHaveLength(1)
+    }
+  })
+
+  test('with no saved request it is planned as any install, with its revision', async () => {
+    const run = harness({ served: { [A]: served(AGENCIES, A, '1') } })
+    await installByReference([A], { ...JSON_OUTPUT, operation: RETRY }, run.deps)
+    expect(run.requests[0]).toMatchObject({
+      operation: RETRY,
+      domains: [{ currentRevision: null }],
+    } as never)
+    const report = JSON.parse(io.stdout)
+    expect(report).toHaveProperty('precheck')
+    expect(report).not.toHaveProperty('savedRequest')
+    expect(run.operations.log).toEqual([`save ${RETRY}`, `forget ${RETRY}`])
+  })
+
+  test('a refusal before any Execution drops it, and so does an install that never left', async () => {
+    const refusal = new ResponseError(4001 as never, 'Busy.', INVOCATION, {
+      code: 'SCHEMA_CHANGE_ACTIVE',
+      details: {},
+    })
+    const unsent = transportFailure('Send failed.', 'send', {
+      kind: 'invocation',
+      delivery: 'not-sent',
+    })
+    for (const error of [refusal, unsent]) {
+      const run = harness({
+        served: { [A]: served(AGENCIES, A, '1') },
+        install: async () => {
+          throw error
+        },
+      })
+      await refused([A], JSON_OUTPUT, run)
+      expect(run.operations.log).toEqual([`save ${GENERATED}`, `forget ${GENERATED}`])
+    }
+  })
+
+  test('the delivery token is sent each time and never saved', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'astrale-operations-'))
+    try {
+      let sends = 0
+      const run = harness({
+        lifecycle: async () => (sends++ === 0 ? lost() : completed()),
+      })
+      const deps = { ...run.deps, operations: savedOperations(directory) }
+      const opts = { ...JSON_OUTPUT, token: 'delivery-secret', creds: 'credential-secret' }
+      await expect(installByReference([A], opts, deps)).rejects.toEqual(new ExitError(1))
+      expect(io.failure().resend).toBe(
+        `astrale domain install ${A} --token '<token>' --creds '<credential>' --operation ${GENERATED}`,
+      )
+      const [file] = await readdir(directory)
+      const written = await readFile(join(directory, file!), 'utf8')
+      expect(JSON.parse(written)).toMatchObject({ request: { domains: [{ release: { url: A } }] } })
+      expect(written).not.toContain('secret')
+      expect(written).not.toContain('token')
+
+      await installByReference([A], { ...opts, operation: GENERATED }, deps)
+      expect(run.requests.map(({ domains }) => domains[0])).toEqual([
+        { release: { url: A, token: 'delivery-secret' } },
+        { release: { url: A, token: 'delivery-secret' } },
+      ] as never)
+      expect(await readdir(directory)).toEqual([])
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('a refusal the Kernel states a cause of is worded by that cause', () => {
+  /** An install whose Execution the Kernel ended failed with `error`: what a human and a machine read. */
+  async function ended(error: { code: string; message: string; details?: unknown }) {
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: unsettled('failed', { kind: 'failed', error }),
+    })
+    const shown = await human(async () => {
+      await expect(installByReference([A], {}, run.deps)).rejects.toEqual(new ExitError(2))
+    })
+    await expect(installByReference([A], JSON_OUTPUT, run.deps)).rejects.toEqual(new ExitError(2))
+    return { text: shown.all, json: io.failure() }
+  }
+
+  test('a dependency cycle is a cycle, never a missing dependency', async () => {
+    const details = {
+      phase: 'dependency',
+      origin: 'crm.test',
+      dependency: AGENCIES,
+      cause: 'DEPENDENCY_CYCLE',
+    }
+    const error = {
+      code: 'SCHEMA_DEPENDENCY_MISSING',
+      message: 'Domain schema is invalid.',
+      details,
+    }
+    const { text, json } = await ended(error)
+    const hint =
+      'These Domains depend on each other in a cycle: remove one of these dependencies, then install again.'
+    expect(text).toContain(
+      `crm.test requires ${AGENCIES}, which requires crm.test, directly or through other Domains\n  ${hint}`,
+    )
+    expect(text).not.toContain('installed and ready')
+    expect(text).toContain('✖ SCHEMA_DEPENDENCY_MISSING: Domain schema is invalid.')
+    expect(text).toContain(`Try again with a fresh operation: astrale domain install ${A}`)
+    // What the Kernel stated passes through as it is; the CLI adds its hint alone.
+    expect(json).toMatchObject({
+      error: 'SCHEMA_DEPENDENCY_MISSING',
+      message: 'Domain schema is invalid.',
+      status: { outcome: { kind: 'failed', error } },
+      hint,
+    })
+  })
+
+  test('a change the Instance superseded: its message, the operation used, a fresh one', async () => {
+    const message =
+      'This Instance was changed, or validated again, after this change was requested, so this one was not applied. Check what is installed. If you still want this change, send it again as a new operation.'
+    const said = (text: string) => text.slice(text.indexOf('✖'))
+    const before = await ended({ code: 'SCHEMA_CHANGE_SUPERSEDED', message, details: {} })
+    const after = await ended({
+      code: 'SCHEMA_CHANGE_SUPERSEDED',
+      message,
+      details: { cause: 'CHANGE_SUPERSEDED' },
+    })
+    expect(after.text).toBe(before.text)
+    expect(said(after.text)).toBe(`✖ SCHEMA_CHANGE_SUPERSEDED: ${message}`)
+    expect(after.text).toContain(
+      [
+        '  The install ran and was refused: nothing was installed.',
+        `  execution: ${EXECUTION} (failed)`,
+        `  operation: ${GENERATED} is used: this failure is its final outcome.`,
+        `  Read this run: astrale execution status ${EXECUTION}`,
+        `  Try again with a fresh operation: astrale domain install ${A}`,
+      ].join('\n'),
+    )
+    expect(after.json).not.toHaveProperty('hint')
+    expect(after.json).toMatchObject({ fresh: `astrale domain install ${A}`, operation: GENERATED })
+  })
+
+  test('an Instance too large: the size the change could reach beside its limits', async () => {
+    const error = {
+      code: 'SCHEMA_ACTIVATION_FAILED',
+      message:
+        'With this change, the Domains of this Instance would be too large for it to open again. Nothing was changed. Uninstall a Domain that is no longer needed, then request the change again.',
+      family: 'LIMIT_EXCEEDED',
+      details: {
+        cause: 'INSTANCE_TOO_LARGE',
+        proposedOpeningDocument: {
+          entries: 28593,
+          bytes: 571200,
+          entryLimit: 28592,
+          byteLimit: 67108864,
+        },
+      },
+    }
+    const { text, json } = await ended(error)
+    expect(text).toContain(
+      [
+        '  entries: up to 28593 with this change; the limit is 28592',
+        '  size: up to 557.8 KiB (571200 bytes) with this change; the limit is 64 MiB (67108864 bytes)',
+        '  The install ran and was refused: nothing was installed.',
+      ].join('\n'),
+    )
+    expect(text).toContain(`✖ SCHEMA_ACTIVATION_FAILED: ${error.message}`)
+    // `--json` keeps the figures as the Kernel sent them, and adds nothing.
+    expect(json).toMatchObject({ error: error.code, status: { state: 'failed' } })
+    expect(json.status).toEqual({
+      id: EXECUTION,
+      state: 'failed',
+      outcome: { kind: 'failed', error },
+    })
+    expect(json).not.toHaveProperty('hint')
+  })
+
+  /** What `--json` keeps of an install, with `opts`, the Kernel answered at once with `error`. */
+  const answered = (error: Error, opts: { readonly operation?: string } = {}) =>
+    refused(
+      [A],
+      { ...JSON_OUTPUT, ...opts },
+      harness({
+        served: { [A]: served(AGENCIES, A, '1') },
+        install: async () => {
+          throw error
+        },
+      }),
+    )
+  const backend = (status: number, details?: object) =>
+    new ResponseError(
+      status as never,
+      'Schema backend is unavailable.',
+      INVOCATION,
+      details === undefined ? undefined : ({ code: 'SCHEMA_BACKEND_FAILED', details } as never),
+    )
+
+  test('refused at once with a cause, the install did not start; any other answer may have', async () => {
+    for (const cause of [
+      'RECORD_UNAVAILABLE',
+      'DEPLOYMENT_UNREACHABLE',
+      'CAUSE_OF_A_LATER_KERNEL',
+    ]) {
+      expect(await answered(backend(5001, { cause }))).toMatchObject({
+        execution: null,
+        operation: GENERATED,
+        fresh: `astrale domain install ${A}`,
+      })
+    }
+    for (const error of [
+      backend(5001, {}),
+      backend(5000),
+      backend(5002, { cause: 'RECORD_UNAVAILABLE' }),
+      transportFailure('The connection closed.', 'receive', {
+        kind: 'invocation',
+        delivery: 'unknown',
+      }),
+    ]) {
+      const failure = await answered(error)
+      expect(failure).toMatchObject({
+        operation: GENERATED,
+        resend: `astrale domain install ${A} --operation ${GENERATED}`,
+      })
+      expect(failure).not.toHaveProperty('fresh')
+    }
+  })
+
+  test('under an operation the person named, a cause stated at once leaves the outcome unknown', async () => {
+    const named = { operation: RETRY }
+    const resend = `astrale domain install ${A} --operation ${RETRY}`
+    // This send started nothing, but a request sent before under the same operation may have.
+    for (const cause of ['RECORD_UNAVAILABLE', 'DEPLOYMENT_UNREACHABLE']) {
+      const failure = await answered(backend(5001, { cause }), named)
+      expect(failure).toMatchObject({ operation: RETRY, resend })
+      expect(failure).not.toHaveProperty('execution')
+    }
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      install: async () => {
+        throw backend(5001, { cause: 'RECORD_UNAVAILABLE' })
+      },
+    })
+    const { all } = await human(async () => {
+      await expect(asBinary(() => installByReference([A], named, run.deps))).rejects.toBeInstanceOf(
+        ExitError,
+      )
+    })
+    expect(all).toContain(`Outcome unknown: the install may have started under operation ${RETRY}.`)
+    expect(all).not.toContain('Not started')
+    // A refusal its code alone shows did not start, as before.
+    const busy = new ResponseError(4001 as never, 'Busy.', INVOCATION, {
+      code: 'SCHEMA_CHANGE_ACTIVE',
+      details: {},
+    })
+    expect(await answered(busy, named)).toMatchObject({ execution: null, operation: RETRY, resend })
+  })
+
+  test('an issuer change refused under the consent this install sent: none covers the issuer of this Kernel', async () => {
+    const refusal = new ResponseError(
+      1003 as never,
+      'Domain upgrade is incompatible.',
+      INVOCATION,
+      {
+        code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+        details: {
+          phase: 'upgrade',
+          origin: AGENCIES,
+          issue: 'issuer-changed',
+          installedIssuer: A1,
+          replacementIssuer: A2,
+          cause: 'ISSUER_CHANGED',
+        } as never,
+      },
+    )
+    /** An install of A2 planned from a listing that shows `listed` installed. */
+    const run = (listed: string) =>
+      harness({
+        served: { [A2]: served(AGENCIES, A2, '2') },
+        listing: async () => [installedFrom(served(AGENCIES, listed, '1'))],
+        install: async () => {
+          throw refusal
+        },
+      })
+    const consented = run(A1)
+    const sent = await refused([A2], { ...JSON_OUTPUT, allowIssuerChange: [AGENCIES] }, consented)
+    expect(consented.requests[0]!.domains[0]).toHaveProperty('consent')
+    expect(sent.hint).toBe(
+      `Installing it changes the issuer of ${AGENCIES}, and no consent covers a change to or from the issuer of this Kernel: install ${AGENCIES} from a deployment of its installed issuer.`,
+    )
+    // Planned from a listing that already shows the served issuer, the install sent no consent.
+    const unconsented = run(A2)
+    const asked = await refused([A2], JSON_OUTPUT, unconsented)
+    expect(unconsented.requests[0]!.domains[0]).not.toHaveProperty('consent')
+    expect(asked.hint).toBe(
+      `Installing it changes the issuer of ${AGENCIES}. Consent by installing its deployment URL with ` +
+        `--allow-issuer-change=${AGENCIES} (--allow-issuer-change covers a new deployment of the same ` +
+        'line), or confirm it at a terminal.',
+    )
+  })
+
+  test('refused at once: by its cause, and an unknown one by what it states', async () => {
+    /** What a human reads, and what `--json` keeps, of an install the Kernel refused at once. */
+    async function atOnce(details: Readonly<Record<string, unknown>>) {
+      const refusal = () =>
+        new ResponseError(5001 as never, 'Schema backend is unavailable.', INVOCATION, {
+          code: 'SCHEMA_BACKEND_FAILED',
+          details: details as never,
+        })
+      const run = (error: ResponseError) =>
+        harness({
+          served: { [A]: served(AGENCIES, A, '1') },
+          install: async () => {
+            throw error
+          },
+        })
+      const shown = await human(async () => {
+        await expect(
+          asBinary(() => installByReference([A], {}, run(refusal()).deps), {}),
+        ).rejects.toBeInstanceOf(ExitError)
+      })
+      return { text: shown.all, json: await refused([A], JSON_OUTPUT, run(refusal())) }
+    }
+
+    const known = await atOnce({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' })
+    expect(known.text).toContain('  Domain: /domains/0 in the request')
+    expect(known.text).toContain(
+      "The deployment or its issuer did not answer, or answered with an error, or this Instance could not check the release's signature: check that the deployment is up and install again; if it persists, report it with its cause, DEPLOYMENT_UNREACHABLE.",
+    )
+    expect(known.json).toMatchObject({
+      reason: { code: 'SCHEMA_BACKEND_FAILED', details: { cause: 'DEPLOYMENT_UNREACHABLE' } },
+    })
+
+    const concerns = [{ key: 'crm.test:core.n1', at: 'title', rule: 'SOMETHING_LATER' }]
+    const unknown = await atOnce({ cause: 'SOMETHING_LATER', origin: 'crm.test', concerns })
+    expect(unknown.text).toContain(
+      [
+        '  cause: SOMETHING_LATER',
+        '  Domain: crm.test',
+        '  element: crm.test:core.n1 at title (SOMETHING_LATER)',
+      ].join('\n'),
+    )
+    expect(unknown.text).not.toContain('deployment did not answer')
+    expect(unknown.json).toMatchObject({
+      reason: {
+        code: 'SCHEMA_BACKEND_FAILED',
+        details: { cause: 'SOMETHING_LATER', origin: 'crm.test', concerns },
+      },
+    })
   })
 })

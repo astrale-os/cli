@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ConnectionContext } from '../session'
 
-import { expandSelfInCall, expandSelfInPath } from '../self'
+import { expandSelfInCall, expandSelfInDocument, expandSelfInPath } from '../self'
 
 function caller(id: string) {
   let resolutions = 0
@@ -39,6 +39,30 @@ describe('@self expansion', () => {
     expect(resolutions()).toBe(1)
 
     await expandSelfInCall('@explicit-user::resolveHome', {}, context)
+    expect(resolutions()).toBe(1)
+  })
+
+  test('expands @self where a query document names a Node, not in a compared value', async () => {
+    const { context, resolutions } = caller('caller-id')
+    const document = (id: string, path: string) => ({
+      query: 'astrale.query/7',
+      list: {
+        nodes: [{ path }, { id }, 'p.example:class.P'],
+        where: {
+          op: 'and',
+          operands: [
+            { op: 'eq', property: 'p.example:class.P.property.id', value: '@self' },
+            { op: 'exists', via: ['e'], direction: 'outgoing', node: { op: 'id', ids: [id] } },
+          ],
+        },
+      },
+    })
+    expect(await expandSelfInDocument(document('@self', '@self'), context)).toEqual(
+      document('caller-id', '@caller-id'),
+    )
+    expect(resolutions()).toBe(1)
+    const plain = document('other-id', '/:p.example')
+    expect(await expandSelfInDocument(plain, context)).toBe(plain)
     expect(resolutions()).toBe(1)
   })
 

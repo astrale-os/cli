@@ -45,6 +45,7 @@ interface Fixture {
 function fixture(input: Fixture = {}) {
   const calls: { target: string; input: unknown }[] = []
   const mutations: unknown[] = []
+  const queries: unknown[] = []
   const refuse = (step: 'create' | 'grant' | 'send') => {
     if (input.refuse?.step === step) {
       throw new ResponseError(
@@ -87,12 +88,10 @@ function fixture(input: Fixture = {}) {
         if (input.noProfiles) return null
         return target.name === 'workspace.admin' ? { id: ADMIN } : { id: MEMBER }
       },
-      async neighbors(source: { raw: string }, _via: unknown, options: { direction: string }) {
-        expect(source.raw).toBe(USER)
-        expect(options.direction).toBe('outgoing')
-        return {
-          collect: async () => ({ nodes: (input.held ?? []).map((id) => ({ id })), cursor: null }),
-        }
+      async query(document: { exists: { where: { node: { ids: NodeId[] } } } }) {
+        queries.push(document)
+        const { ids } = document.exists.where.node
+        return { exists: (input.held ?? []).some((id) => ids.includes(id)) }
       },
       async mutate(mutation: unknown) {
         refuse('grant')
@@ -101,7 +100,7 @@ function fixture(input: Fixture = {}) {
       },
     },
   } as unknown as Pick<ConnectionContext, 'graph' | 'session'>
-  return { shell, caller, calls, mutations, bundleReads }
+  return { shell, caller, calls, mutations, queries, bundleReads }
 }
 
 /** A Shell Schema Bundle declaring the invitation callables with the given inputs. */
@@ -198,6 +197,21 @@ describe('instance invite through the Instance Shell', () => {
       inviteThroughShell(held.shell, held.caller, { email: 'a@example.com', profile: 'member' }),
     ).resolves.toMatchObject({ granted: false, created: false })
     expect(held.mutations).toEqual([])
+    // One question about the one Role, however many the account holds.
+    expect(held.queries).toEqual([
+      {
+        query: 'astrale.query/7',
+        exists: {
+          nodes: [{ path: USER }],
+          where: {
+            op: 'exists',
+            via: ['kernel.astrale.ai:class.extends_with'],
+            direction: 'outgoing',
+            node: { op: 'id', ids: [MEMBER] },
+          },
+        },
+      },
+    ])
 
     const admin = fixture({ held: [MEMBER] })
     await inviteThroughShell(admin.shell, admin.caller, {
@@ -234,11 +248,14 @@ describe('instance invite through the Instance Shell', () => {
     },
   )
 
-  test('says when the caller has no account in the Instance', async () => {
+  test('a refused credential: no account in the Instance, or a sign-in to renew', async () => {
     const { shell, caller } = fixture({ refuse: { step: 'create', code: 2002 } })
     await expect(
       inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
-    ).rejects.toMatchObject({ code: 'INSTANCE_ACCOUNT_MISSING' })
+    ).rejects.toMatchObject({
+      code: 'INSTANCE_ACCOUNT_MISSING',
+      hint: expect.stringMatching(/ask an administrator for an invitation.*astrale auth login/u),
+    })
   })
 
   test('passes any other Kernel failure through', async () => {

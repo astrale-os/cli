@@ -38,6 +38,7 @@ import {
 import { captureProcess, human } from '../../__tests__/fixtures/process'
 import { precheckInstall, proposeDependentVersions, unexcused } from '../install-precheck'
 import { installByReference } from '../release-install'
+import { heldOperations, TARGET } from './operations.fixture'
 
 /**
  * The install pre-check (Résolution [.78239], Installation [.69634]): before an install is sent,
@@ -340,7 +341,7 @@ describe('precheckInstall: what the Kernel judges, before the install', () => {
         expected: R.shell1,
         actual: R.shell2,
         changes: [{ key: shellMember.key, kind: 'missing' }],
-        issues: [issue('data', 'AUTHORITY_TARGET_UNPROJECTED', shellMember.key, shellMember.key)],
+        issues: [issue('data', 'SCOPE_TARGET_NOT_FOUND', shellMember.key, shellMember.key)],
       },
     ])
   })
@@ -438,7 +439,7 @@ describe('precheckInstall: what the Kernel judges, before the install', () => {
       invalid: [
         {
           origin: LEDGER,
-          issues: [issue('data', 'AUTHORITY_TARGET_UNPROJECTED', shellBadge.key, shellBadge.key)],
+          issues: [issue('data', 'SCOPE_TARGET_NOT_FOUND', shellBadge.key, shellBadge.key)],
         },
       ],
       dependencies: [],
@@ -650,7 +651,11 @@ function install(options: {
   const deps: Partial<ReferenceInstallDependencies> = {
     createOperationId: () => GENERATED,
     withClientSession: (async (_opts: unknown, action: (context: never) => Promise<unknown>) =>
-      action({ session } as never)) as unknown as ReferenceInstallDependencies['withClientSession'],
+      action({
+        session,
+        target: TARGET,
+      } as never)) as unknown as ReferenceInstallDependencies['withClientSession'],
+    operations: heldOperations(),
     // The fake Kernel answers the whole install at once.
     lifecycle: (() => session.schema) as unknown as ReferenceInstallDependencies['lifecycle'],
     openRegistry: async (_opts, work) => {
@@ -852,7 +857,7 @@ describe('install pre-check in the install command ([.69634])', () => {
     const all = `${output.lines}\n${output.warnings}`
     expect(all).toContain(
       `Pre-check: ${LEDGER} is invalid on the closure it was built against (SCHEMA_ARTIFACT_INVALID): ` +
-        `${shellBadge.key} — AUTHORITY_TARGET_UNPROJECTED at ${shellBadge.key}:`,
+        `${shellBadge.key} — SCOPE_TARGET_NOT_FOUND at ${shellBadge.key}:`,
     )
     expect(all).toContain('the install is sent and the Kernel decides')
     expect(run.requests).toHaveLength(1)

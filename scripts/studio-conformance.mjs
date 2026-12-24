@@ -159,7 +159,10 @@ function launch(command, options) {
   env.DOMAIN_STUDIO_CODEX_BIN ??= 'codex'
   if (generation !== undefined) env[LAUNCH_ENV] = generation
   const [file, ...prefix] = command
-  const child = spawn(file, [...prefix, 'studio', ...args], {
+  // an app launches `astrale studio --embedded`, which still runs the local Studio; the rest of
+  // the local Studio's contract is `astrale studio legacy`
+  const studio = args.includes('--embedded') ? ['studio'] : ['studio', 'legacy']
+  const child = spawn(file, [...prefix, ...studio, ...args], {
     cwd,
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
