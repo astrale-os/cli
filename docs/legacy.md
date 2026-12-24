@@ -63,11 +63,9 @@ anything else has to change, the item was not fully isolated: record that in the
 
 ## In this repository
 
-[`skills/astrale-domain/references/legacy/LEDGER.md`](../skills/astrale-domain/references/legacy/LEDGER.md)
-lists the items. L-CLI-1 keeps the guide of the Shell subclass model (Domains extending Shell `User`
-and `Group`, `member_of_group`, Core groups) until the Shell major release that makes `User` and
-`Group` final. L-CLI-2 keeps the operator upgrade of an instance to a Shell with Roles until that
-Shell major removes its two migration Functions.
+The `astrale-domain` skill keeps no legacy guide: L-CLI-1 (the Shell subclass model) and L-CLI-2
+(the operator upgrade of an instance to a Shell with Roles) were removed once Shell 0.6.0 made
+`User` and `Group` final and dropped its two migration Functions.
 
 [`legacy/LEDGER.md`](../legacy/LEDGER.md) lists the legacy code. L-CLI-3 keeps the local Domain
 Studio's interface as `astrale studio legacy` now that `astrale studio` opens a folder with the

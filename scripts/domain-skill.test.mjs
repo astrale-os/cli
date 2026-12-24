@@ -95,12 +95,13 @@ test('the Domain skill router reaches existing reference files without orphaned 
   const legacyLinks = [...entrypoint.matchAll(/references\/legacy\/[\w./-]+/g)].map((m) => m[0])
   assert.deepEqual(
     [...new Set(legacyLinks)],
-    ['references/legacy/LEDGER.md'],
+    existsSync(legacyRoot) ? ['references/legacy/LEDGER.md'] : [],
     'the router links the legacy ledger, no legacy guide',
   )
 })
 
-test("legacy guides are deprecated, ledgered and reached only from their target's migration section", () => {
+test("legacy guides are deprecated, ledgered and reached only from their target's migration section", (t) => {
+  if (!existsSync(legacyRoot)) return t.skip('no legacy guide is left')
   const ledger = readFileSync(join(legacyRoot, 'LEDGER.md'), 'utf8')
   const rows = [...ledger.matchAll(/^\| (L-CLI-\d+) \|(.*)$/gm)]
   const guides = readdirSync(legacyRoot).filter((name) => name !== 'LEDGER.md')

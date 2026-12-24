@@ -334,17 +334,8 @@ user's access.
 ## Migrating from the subclass model
 
 Domains on the subclass model extend `Shell.User` and `Shell.Group`, maintain `member_of_group`
-and write memberships from bootstrap functions. Their guide, deprecated:
-[legacy/users.md](legacy/users.md); never start new work from it.
-
-An instance moves in two independent steps:
-
-1. **The instance's Shell.** An operator installs a Shell with Roles and runs its two account
-   migrations, which Shell 0.6.0 and later no longer carry:
-   [legacy/shell-roles-upgrade.md](legacy/shell-roles-upgrade.md). Domains built against
-   the subclass model stay installed, unrebuilt; the few behaviours that change for them are listed
-   there.
-2. **Each Domain.** Its authors move it to the model above, in a release of their own.
+and write memberships from bootstrap functions. Shell 0.6.0 makes `User` and `Group` final and no
+longer carries that model nor its account migrations. Each Domain moves to the model above in a release of its own, by the table below.
 
 | Subclass model | Roles model |
 | --- | --- |
