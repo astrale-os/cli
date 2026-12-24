@@ -11,6 +11,7 @@ import {
   currentHome,
   decodeTokenClaims,
   classifyRefreshFailure,
+  IdpAudienceMismatchError,
   idpSessionPath,
   idpSessionPathIn,
   IdpSessionMissingError,
@@ -132,6 +133,18 @@ export async function ensureFreshSession(
             organizationId: routerOrg,
           })
         }
+      }
+      // A host that did not answer the lookup left the session's previous organization in the
+      // request, so the IdP minted that organization's audience. Ask the host once more, and
+      // continue from the rotated session: the refresh above consumed `current`'s token.
+      if (organizationId === undefined && opts.audience && e instanceof IdpAudienceMismatchError) {
+        const hostOrg = await (opts.resolveOrganizationId ?? fetchOrgHint)(opts.audience)
+        const rotated = hostOrg === undefined ? null : await readIdpSession(identityName)
+        if (rotated)
+          return await refreshSession(identityName, rotated, {
+            audience: opts.audience,
+            organizationId: hostOrg,
+          })
       }
       const rescued = await rescueAfterInvalidGrant(
         identityName,

@@ -5,7 +5,7 @@
  * fresh process whose ASTRALE_HOME the test controls.
  *
  * Usage: bun idp-session.driver.ts ensure
- * Env: ASTRALE_HOME (required), DRIVER_AUDIENCE, DRIVER_ORG_ID
+ * Env: ASTRALE_HOME (required), DRIVER_AUDIENCE, DRIVER_ORG_ID, DRIVER_SILENT_ORG_HINTS
  * Stdout: one JSON line describing the outcome.
  */
 import { accessTokenForAudience, classifyRefreshFailure } from '../idp/provider'
@@ -19,6 +19,7 @@ const minimumRemainingSeconds = process.env.DRIVER_MINIMUM_SECONDS
 let orgHintCalls = 0
 const resolveOrganizationId = async (): Promise<string | undefined> => {
   orgHintCalls += 1
+  if (orgHintCalls <= Number(process.env.DRIVER_SILENT_ORG_HINTS ?? 0)) return undefined
   return process.env.DRIVER_ORG_ID || undefined
 }
 
