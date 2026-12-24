@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.237](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.236...cli/v1.0.0-beta.237) (2026-12-24)
+
+
+### Bug Fixes
+
+* **lib:** ask the instance again when its organization lookup was missed ([#1260](https://github.com/astrale-os/cli/issues/1260)) ([4d1f88b](https://github.com/astrale-os/cli/commit/4d1f88b91223ee9816b991c95d1ece8499e35802))
+* **lib:** find an instance by its permanent address and in the account of --as ([#1263](https://github.com/astrale-os/cli/issues/1263)) ([92d1670](https://github.com/astrale-os/cli/commit/92d16704faf5be5424fb6f4e24e64d7dc456b6c4))
+* **lib:** name a deployment addressed by version ([#1264](https://github.com/astrale-os/cli/issues/1264)) ([8d589ae](https://github.com/astrale-os/cli/commit/8d589aeabd68f591b0aee8e33eec57ee2408bd6f))
+
 ## [1.0.0-beta.236](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.235...cli/v1.0.0-beta.236) (2026-12-24)
 
 
