@@ -111,6 +111,36 @@ describe('ensureFreshSession', () => {
     expect((await readSession()).refresh_token).toBe('rt-1')
   })
 
+  test('asks the host again when a missed organization lookup minted the previous organization', async () => {
+    const audiences: Record<string, string> = {
+      org_previous: 'https://previous.example.com',
+      org_1: AUD,
+    }
+    await server.stop()
+    server = tokenEndpoint({
+      mint: (form) =>
+        unsignedJwt({
+          aud: audiences[form.get('organization_id') ?? ''],
+          exp: futureEpoch(),
+        }),
+    })
+    await writeIdp(tmp, server.url)
+    await writeSession({ expires_at: past(), organizationId: 'org_previous' })
+
+    const result = await runDriver('ensure', {
+      DRIVER_AUDIENCE: AUD,
+      DRIVER_ORG_ID: 'org_1',
+      DRIVER_SILENT_ORG_HINTS: '1',
+    })
+
+    expect(result).toMatchObject({ ok: true, orgHintCalls: 2 })
+    expect(server.forms.map((form) => form.get('organization_id'))).toEqual([
+      'org_previous',
+      'org_1',
+    ])
+    expect(await readSession()).toMatchObject({ organizationId: 'org_1', refresh_token: 'rt-2' })
+  })
+
   test('refreshes at the conservative whole-second lifetime boundary', async () => {
     const shortToken = unsignedJwt({ aud: AUD, exp: Math.ceil(Date.now() / 1_000) + 200 })
     await writeSession({
