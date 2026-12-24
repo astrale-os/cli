@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.235](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.234...cli/v1.0.0-beta.235) (2026-12-24)
+
+
+### Bug Fixes
+
+* point to the Console at console.astrale.ai ([#1253](https://github.com/astrale-os/cli/issues/1253)) ([67081aa](https://github.com/astrale-os/cli/commit/67081aa19e363647b933fcd4d70776a13fbb147b))
+
 ## [1.0.0-beta.234](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.233...cli/v1.0.0-beta.234) (2026-12-24)
 
 
