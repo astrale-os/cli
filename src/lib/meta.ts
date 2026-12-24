@@ -70,14 +70,39 @@ async function fetchIssuerJson<T>(
  * Discover the WorkOS organization an instance host pins
  */
 export async function fetchOrgHint(url: string, timeoutMs = 5_000): Promise<string | undefined> {
+  const { organizationId } = await fetchInstanceHint(url, timeoutMs)
+  return typeof organizationId === 'string' ? organizationId : undefined
+}
+
+/**
+ * The Kernel behind an address that is not its own: a name chosen for the instance, or one of a
+ * customer's domain. Undefined when the address is the Kernel's, or names none.
+ */
+export async function fetchKernelBehind(
+  address: string,
+  fetchImpl?: FetchLike,
+): Promise<string | undefined> {
+  const { issuer } = await fetchInstanceHint(address, 5_000, fetchImpl)
+  if (typeof issuer !== 'string' || !URL.canParse(issuer)) return undefined
+  const kernel = new URL(issuer)
+  return kernel.protocol === 'https:' && kernel.origin !== new URL(address).origin
+    ? issuer
+    : undefined
+}
+
+/** What an instance host says of itself, unverified; empty when it says nothing. */
+async function fetchInstanceHint(
+  url: string,
+  timeoutMs: number,
+  fetchImpl: FetchLike = globalThis.fetch,
+): Promise<Readonly<{ organizationId?: unknown; issuer?: unknown }>> {
   try {
     const origin = new URL(url).origin
-    const r = await fetch(`${origin}/auth/org`, { signal: AbortSignal.timeout(timeoutMs) })
-    if (!r.ok) return undefined
-    const body = (await r.json()) as { organizationId?: unknown }
-    return typeof body.organizationId === 'string' ? body.organizationId : undefined
+    const r = await fetchImpl(`${origin}/auth/org`, { signal: AbortSignal.timeout(timeoutMs) })
+    if (!r.ok) return {}
+    return ((await r.json()) as { organizationId?: unknown; issuer?: unknown } | null) ?? {}
   } catch {
-    return undefined
+    return {}
   }
 }
 

@@ -28,6 +28,7 @@ import { resolveInstanceOwnership, retrieveInstanceRootToken } from '../admin/in
 import { kernelKey } from '../admin/ownership'
 import { fetchWithCaFile } from '../ca-fetch'
 import { readConfig } from '../config'
+import { fetchKernelBehind } from '../meta'
 import { exchangedIssuer, mintedExpiry, type TokenGrant } from './grant'
 import { reresolveView } from './refresh'
 
@@ -309,6 +310,7 @@ function className(key: string): string {
 export async function resolveViewTarget(options: ConnectionOptions): Promise<ConnectionTarget> {
   return resolveConnectionTarget(options, await readConfig(), {
     managed: (slug) => lookupManagedInstance(slug, options),
+    kernelBehind: fetchKernelBehind,
   })
 }
 

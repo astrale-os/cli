@@ -41,6 +41,8 @@ type ResolveInstanceTargetOpts = {
   instances?: InstanceStore
   admin?: AdminTargetCommandOpts
   managed?: (slug: string) => Promise<ManagedInstance>
+  /** The Kernel behind an address that is not its own, as `fetchKernelBehind` finds it. */
+  kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
 /** What a managed lookup needs to reach an instance: its slug and its public URL. */
@@ -65,7 +67,12 @@ export async function resolveInstanceTarget(
       )
     case 'url': {
       // The address the browser shows (https://<slug>.<region>.astrale.ai, https://<name>.astrale.cloud) serves its Kernel at /api.
-      const url = normalizeInstanceKernelUrl(request.url)
+      const asked = normalizeInstanceKernelUrl(request.url)
+      // Calls go to the Kernel itself, never to the address that named it: no address receives a
+      // token made for another Kernel.
+      const behind =
+        request.kernelIssuer === undefined ? await opts.kernelBehind?.(asked) : undefined
+      const url = behind ?? asked
       return {
         name: request.name,
         source: 'url',

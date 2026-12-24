@@ -22,6 +22,7 @@ import {
 import { fetchWithCaFile } from '../lib/ca-fetch'
 import { readConfig } from '../lib/config'
 import { type ManagedInstance } from '../lib/instance/target'
+import { fetchKernelBehind } from '../lib/meta'
 import { log } from '../lib/terminal/log'
 import { isMachine } from '../lib/terminal/output'
 import {
@@ -93,6 +94,7 @@ export async function withClientSession<Value>(
   const config = await readConfig()
   const target = await resolveConnectionTarget(options, config, {
     managed: (slug) => lookupManagedInstance(slug, options),
+    kernelBehind: fetchKernelBehind,
   })
   const caller = await callerChoice(options, target)
   options = await bindCredentialIdentity(options, target)
