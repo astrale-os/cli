@@ -118,6 +118,7 @@ jobs:
           # memory. No cross-compilation: each runner builds its own platform. ESM, because the
           # entry awaits at the top level.
           bun compile --format=esm --target=${{ matrix.bun_target }} \
+            --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
             --define '__ASTRALE_BUNDLED__=true' \
             --define '__ASTRALE_SOURCE_REVISION__="${{ steps.source.outputs.sha }}"' \
             bin/astrale.ts --outfile dist/astrale
