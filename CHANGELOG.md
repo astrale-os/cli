@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.233](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.232...cli/v1.0.0-beta.233) (2026-12-24)
+
+
+### Bug Fixes
+
+* **skills:** align the astrale-domain references with the SDK and Kernel ([#1248](https://github.com/astrale-os/cli/issues/1248)) ([33d7d89](https://github.com/astrale-os/cli/commit/33d7d89a76c638c175f1c66e81fc876259d37097))
+* **skills:** match the Shell package to the instance and deploy with --as ([#1252](https://github.com/astrale-os/cli/issues/1252)) ([caed961](https://github.com/astrale-os/cli/commit/caed961d6a6b2aea8e749ea1f5760e61a8ed4ece))
+* **skills:** remove the guides for Shells before Roles ([#1250](https://github.com/astrale-os/cli/issues/1250)) ([8ffac59](https://github.com/astrale-os/cli/commit/8ffac59d1bf991946dfc91fec9b20fce8a518973))
+
 ## [1.0.0-beta.232](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.231...cli/v1.0.0-beta.232) (2026-12-23)
 
 
