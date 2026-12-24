@@ -2,7 +2,8 @@
 /**
  * The standalone executable must not load `.env` or `bunfig.toml` from the directory it runs in:
  * a cloned project would otherwise set the CLI's environment (update source, state directory,
- * proxy, TLS) or preload its own code into every `astrale` command. cli-release.yml builds with
+ * proxy, TLS) or preload its own code into every `astrale` command. An ahead-of-time build
+ * (`bun compile`) loads neither by default; cli-release.yml also builds with
  * `--no-compile-autoload-dotenv --no-compile-autoload-bunfig`; this runs the built executable in a
  * directory holding both files and fails if either took effect.
  *

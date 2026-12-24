@@ -1,5 +1,391 @@
 # Changelog
 
+## [1.0.0-beta.234](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.233...cli/v1.0.0-beta.234) (2026-12-24)
+
+
+### Bug Fixes
+
+* **connection:** reach an instance by a chosen name or a customer's domain ([#1254](https://github.com/astrale-os/cli/issues/1254)) ([67f5c64](https://github.com/astrale-os/cli/commit/67f5c64e43ce4eb199580675acb554eadad47667))
+
+## [1.0.0-beta.233](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.232...cli/v1.0.0-beta.233) (2026-12-24)
+
+
+### Bug Fixes
+
+* **skills:** align the astrale-domain references with the SDK and Kernel ([#1248](https://github.com/astrale-os/cli/issues/1248)) ([33d7d89](https://github.com/astrale-os/cli/commit/33d7d89a76c638c175f1c66e81fc876259d37097))
+* **skills:** match the Shell package to the instance and deploy with --as ([#1252](https://github.com/astrale-os/cli/issues/1252)) ([caed961](https://github.com/astrale-os/cli/commit/caed961d6a6b2aea8e749ea1f5760e61a8ed4ece))
+* **skills:** remove the guides for Shells before Roles ([#1250](https://github.com/astrale-os/cli/issues/1250)) ([8ffac59](https://github.com/astrale-os/cli/commit/8ffac59d1bf991946dfc91fec9b20fce8a518973))
+
+## [1.0.0-beta.232](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.231...cli/v1.0.0-beta.232) (2026-12-23)
+
+
+### Features
+
+* **instance:** name the Organization of a new instance ([#1246](https://github.com/astrale-os/cli/issues/1246)) ([18eeb38](https://github.com/astrale-os/cli/commit/18eeb3801d7c12ae0decdc58674978c120bced68))
+
+
+### Bug Fixes
+
+* **instance:** reach an instance addressed under astrale.cloud ([#1243](https://github.com/astrale-os/cli/issues/1243)) ([a8c0d0f](https://github.com/astrale-os/cli/commit/a8c0d0fa30cff340c4d4ac1e433ca0eafc0b2084))
+* **skills:** align the CLI docs, specs and skills with the current code ([#1242](https://github.com/astrale-os/cli/issues/1242)) ([6056f6f](https://github.com/astrale-os/cli/commit/6056f6f8fdae33e261d4d59d456ded94c47c624c))
+
+## [1.0.0-beta.231](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.230...cli/v1.0.0-beta.231) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **commands:** remove astrale ui request ([#1238](https://github.com/astrale-os/cli/issues/1238))
+
+* **commands:** remove astrale ui request ([#1238](https://github.com/astrale-os/cli/issues/1238)) ([616108d](https://github.com/astrale-os/cli/commit/616108d20031b496863e33aa32ecf30813d17c70))
+
+
+### Features
+
+* read only Query v7, in the CLI and both Studios, and in fewer calls ([#1241](https://github.com/astrale-os/cli/issues/1241)) ([5c7e76e](https://github.com/astrale-os/cli/commit/5c7e76e8c2d55ea3ae15e3cbf928bf87ef03c75c))
+* **skills:** say how to write a fast Query ([#1236](https://github.com/astrale-os/cli/issues/1236)) ([a5c0930](https://github.com/astrale-os/cli/commit/a5c0930c6f834d5d927c8a7714ca7c30d6e5143d))
+
+
+### Bug Fixes
+
+* **commands:** stay silent on the Admin when a machine names its account ([#1239](https://github.com/astrale-os/cli/issues/1239)) ([9cad5e0](https://github.com/astrale-os/cli/commit/9cad5e0ca3fbebe725d8a7fd37178929fbe497a2))
+* **skills:** key a domain's own source of truth on the kernel issuer ([#1240](https://github.com/astrale-os/cli/issues/1240)) ([5a673af](https://github.com/astrale-os/cli/commit/5a673afd7cf49b315a7d901e8d5fe03b325844ca))
+
+
+### Performance Improvements
+
+* **domain:** read every Publication of a listing in one Query ([#1235](https://github.com/astrale-os/cli/issues/1235)) ([bd3c038](https://github.com/astrale-os/cli/commit/bd3c03896cce1e045692d464b22ba2d9bfb0ebc0))
+
+## [1.0.0-beta.230](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.229...cli/v1.0.0-beta.230) (2026-12-23)
+
+
+### Features
+
+* **studio:** astrale studio opens the folder in the cloud Studio's interface, keep the local one as studio legacy ([#1230](https://github.com/astrale-os/cli/issues/1230)) ([c4911e4](https://github.com/astrale-os/cli/commit/c4911e40ddbdc92f706cac4a4bdc00f785dd780e))
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.14 ([#1233](https://github.com/astrale-os/cli/issues/1233)) ([7723a96](https://github.com/astrale-os/cli/commit/7723a967d92b70a11e9dfba86ed965982d2894cc))
+
+## [1.0.0-beta.229](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.228...cli/v1.0.0-beta.229) (2026-12-23)
+
+
+### Bug Fixes
+
+* **skills:** a refusal during maintenance exits 1, not 75 ([#1226](https://github.com/astrale-os/cli/issues/1226)) ([07b5ad0](https://github.com/astrale-os/cli/commit/07b5ad09c8fa379f5a9546c91269ec17c9c5df2f))
+
+## [1.0.0-beta.228](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.227...cli/v1.0.0-beta.228) (2026-12-22)
+
+
+### Bug Fixes
+
+* **view:** do not say a Domain has no View when the account may not see it ([#1227](https://github.com/astrale-os/cli/issues/1227)) ([e587258](https://github.com/astrale-os/cli/commit/e587258c0b7789f161ee271b060d577d83b080a9))
+
+## [1.0.0-beta.227](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.226...cli/v1.0.0-beta.227) (2026-12-22)
+
+
+### Bug Fixes
+
+* **view:** tell an agent why Chrome cannot start in its sandbox ([#1224](https://github.com/astrale-os/cli/issues/1224)) ([055dd80](https://github.com/astrale-os/cli/commit/055dd802c80f2da2c946effe58e6445b0d1ef192))
+
+## [1.0.0-beta.226](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.225...cli/v1.0.0-beta.226) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **commands:** read the graph with a Query v7 document only ([#1222](https://github.com/astrale-os/cli/issues/1222))
+
+### Features
+
+* **commands:** read the graph with a Query v7 document only ([#1222](https://github.com/astrale-os/cli/issues/1222)) ([478231c](https://github.com/astrale-os/cli/commit/478231c7209405afbfe3e0b03fdfdca978865826))
+
+## [1.0.0-beta.225](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.224...cli/v1.0.0-beta.225) (2026-12-22)
+
+
+### Features
+
+* **commands:** refuse a sign-in from another account, and name the account git uses ([#1219](https://github.com/astrale-os/cli/issues/1219)) ([a2a1c15](https://github.com/astrale-os/cli/commit/a2a1c159b00a379fc3287a54df16577379dfc3d7))
+
+## [1.0.0-beta.224](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.223...cli/v1.0.0-beta.224) (2026-12-22)
+
+
+### Features
+
+* **cli:** suggest [@id](https://github.com/id) when a Path misses its prefix ([#1212](https://github.com/astrale-os/cli/issues/1212)) ([e12929a](https://github.com/astrale-os/cli/commit/e12929a46a0573046a30f225a6ee690f859a5978))
+
+
+### Bug Fixes
+
+* **deps:** run on SDK 0.6.0-beta.117 and embed Studio 0.1.0-beta.13 ([#1218](https://github.com/astrale-os/cli/issues/1218)) ([0da7c82](https://github.com/astrale-os/cli/commit/0da7c8249086a1d0c4a8e3f48e8e58f426ea9363))
+* **skills:** the scaffold carries zod and an example Class ([#1215](https://github.com/astrale-os/cli/issues/1215)) ([27c11b0](https://github.com/astrale-os/cli/commit/27c11b094b830bdef76629a3c6fd899f533272c6))
+* **ui:** let ui init and add install with CI set ([#1214](https://github.com/astrale-os/cli/issues/1214)) ([1266913](https://github.com/astrale-os/cli/commit/12669137a58cca010f286c6b28d65c0d13e696ef))
+
+## [1.0.0-beta.223](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.222...cli/v1.0.0-beta.223) (2026-12-22)
+
+
+### Features
+
+* **query:** read with Query v7 by default, with --where, --count and linked Edges ([#1206](https://github.com/astrale-os/cli/issues/1206)) ([2b3d762](https://github.com/astrale-os/cli/commit/2b3d7625f862888b069d706d8cb7cd0642f324ad))
+
+
+### Bug Fixes
+
+* **deps:** run on SDK 0.6.0-beta.116 and embed Studio 0.1.0-beta.12 ([#1208](https://github.com/astrale-os/cli/issues/1208)) ([5dd35d6](https://github.com/astrale-os/cli/commit/5dd35d60b2ca28110e8ad2864a84989168a198fe))
+
+## [1.0.0-beta.222](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.221...cli/v1.0.0-beta.222) (2026-12-22)
+
+
+### Features
+
+* **skills:** check the signed-in account before starting an app ([#1204](https://github.com/astrale-os/cli/issues/1204)) ([ae1df38](https://github.com/astrale-os/cli/commit/ae1df3828b01e3bf7d2e438833f959a5c6e9ec69))
+
+
+### Bug Fixes
+
+* **deps:** move to TypeScript 7.1 and the latest mature dependencies ([#1201](https://github.com/astrale-os/cli/issues/1201)) ([af9579b](https://github.com/astrale-os/cli/commit/af9579b51474d7f0cd320b387262b0e14060660e))
+
+## [1.0.0-beta.221](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.220...cli/v1.0.0-beta.221) (2026-12-21)
+
+
+### Bug Fixes
+
+* **skills:** scaffold with @astrale-os/create-astrale-domain ([#1198](https://github.com/astrale-os/cli/issues/1198)) ([f47ea88](https://github.com/astrale-os/cli/commit/f47ea8830f48e5208d852fe0b281fbad4eadca0f))
+
+## [1.0.0-beta.220](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.219...cli/v1.0.0-beta.220) (2026-12-20)
+
+
+### Bug Fixes
+
+* **skills:** warm the pnpm store during setup and retire in the background ([#1196](https://github.com/astrale-os/cli/issues/1196)) ([976f645](https://github.com/astrale-os/cli/commit/976f645a1f59d99aff5ee1df5cc2c5835c22f800))
+
+## [1.0.0-beta.219](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.218...cli/v1.0.0-beta.219) (2026-12-20)
+
+
+### Bug Fixes
+
+* **commands:** show the sizes of a change refused as an Instance too large ([#1191](https://github.com/astrale-os/cli/issues/1191)) ([af426bc](https://github.com/astrale-os/cli/commit/af426bc17d290ea93562aff75cf403c53feafbcb))
+* **skills:** fifth first-app test, Studio cloud (D1-D14) ([#1195](https://github.com/astrale-os/cli/issues/1195)) ([15829dc](https://github.com/astrale-os/cli/commit/15829dc6406b566e16763e600ec34e7236cbfcc4))
+
+## [1.0.0-beta.218](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.217...cli/v1.0.0-beta.218) (2026-12-20)
+
+
+### Bug Fixes
+
+* **skills:** Codex test fixes (C1-C9) ([#1192](https://github.com/astrale-os/cli/issues/1192)) ([84a08d3](https://github.com/astrale-os/cli/commit/84a08d3e969233a33165f8c3bd0d244b9765f7f5))
+
+## [1.0.0-beta.217](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.216...cli/v1.0.0-beta.217) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** Shell Schema package and schema/constants/ (I1, I2) ([#1189](https://github.com/astrale-os/cli/issues/1189)) ([6683c24](https://github.com/astrale-os/cli/commit/6683c24942c183b14f8977cca5a166dca3272431))
+
+## [1.0.0-beta.216](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.215...cli/v1.0.0-beta.216) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** second first-app test (H2-H8) ([#1187](https://github.com/astrale-os/cli/issues/1187)) ([05f6769](https://github.com/astrale-os/cli/commit/05f6769ffda3e395e7bc62afc107f8209deae6bb))
+
+## [1.0.0-beta.215](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.214...cli/v1.0.0-beta.215) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** l'agent soigne l'icône du Domain ([#1185](https://github.com/astrale-os/cli/issues/1185)) ([c13610e](https://github.com/astrale-os/cli/commit/c13610ed2b4237c3d971412d1024250fa868ea74))
+
+## [1.0.0-beta.214](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.213...cli/v1.0.0-beta.214) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** read the Domains the current scaffold builds ([#1184](https://github.com/astrale-os/cli/issues/1184)) ([540d3e9](https://github.com/astrale-os/cli/commit/540d3e9f7445d3d7954de7352213f243b025ee24))
+* **skills:** close the frictions of a fresh agent's first app ([#1180](https://github.com/astrale-os/cli/issues/1180)) ([9e60361](https://github.com/astrale-os/cli/commit/9e6036104880bfe8fefd60e5f90ace6de55d0d74))
+* **skills:** make a fresh agent's first app a delight, with a real icon ([#1183](https://github.com/astrale-os/cli/issues/1183)) ([8b2a8d1](https://github.com/astrale-os/cli/commit/8b2a8d15b43e69476b44e6a0dba8c408dbb26db8))
+
+## [1.0.0-beta.213](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.212...cli/v1.0.0-beta.213) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** guide agents through the frictions of a first app ([#1177](https://github.com/astrale-os/cli/issues/1177)) ([cdbcd0d](https://github.com/astrale-os/cli/commit/cdbcd0d92b477e28e357e196d9e4507de6624b6d))
+
+## [1.0.0-beta.212](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.211...cli/v1.0.0-beta.212) (2026-12-19)
+
+
+### Bug Fixes
+
+* **connection:** --url accepts the address the browser shows ([#1176](https://github.com/astrale-os/cli/issues/1176)) ([225722a](https://github.com/astrale-os/cli/commit/225722a4417497966c87902b0b38d748061c2f26))
+* **git-remote:** clone from the Repositories app at repositories.astrale.ai ([#1174](https://github.com/astrale-os/cli/issues/1174)) ([a3ab67b](https://github.com/astrale-os/cli/commit/a3ab67b951bd7948f689cfc86b87541933bc674b))
+
+## [1.0.0-beta.211](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.210...cli/v1.0.0-beta.211) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** lint and format with Bun 1.5 ([#1172](https://github.com/astrale-os/cli/issues/1172)) ([bcfaa7f](https://github.com/astrale-os/cli/commit/bcfaa7fbd6d887dad55faba7d9546d790c055108))
+
+## [1.0.0-beta.210](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.209...cli/v1.0.0-beta.210) (2026-12-19)
+
+
+### Bug Fixes
+
+* **commands:** correct refusal cause sentences, and read a cause for installs alone ([#1169](https://github.com/astrale-os/cli/issues/1169)) ([ffac2d3](https://github.com/astrale-os/cli/commit/ffac2d37166dae0dced9492b757cea325652489e))
+
+## [1.0.0-beta.209](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.208...cli/v1.0.0-beta.209) (2026-12-19)
+
+
+### Bug Fixes
+
+* **git-remote:** answer git when a streamed exchange arrives ([#1167](https://github.com/astrale-os/cli/issues/1167)) ([a348366](https://github.com/astrale-os/cli/commit/a3483668024070d3a184d4863e78e00fe8809dc6))
+
+## [1.0.0-beta.208](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.207...cli/v1.0.0-beta.208) (2026-12-19)
+
+
+### Performance Improvements
+
+* **ci:** build the CLI ahead of time with Bun 1.5 ([#1165](https://github.com/astrale-os/cli/issues/1165)) ([64307b1](https://github.com/astrale-os/cli/commit/64307b1ef8bce732415c15003412b9d8fb9ea81d))
+
+## [1.0.0-beta.207](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.206...cli/v1.0.0-beta.207) (2026-12-19)
+
+
+### Features
+
+* **lib:** send the CLI version on every request ([#1163](https://github.com/astrale-os/cli/issues/1163)) ([cb61c21](https://github.com/astrale-os/cli/commit/cb61c2125e7bb1fae44e08498a349fd0d5c0e9d3))
+
+## [1.0.0-beta.206](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.205...cli/v1.0.0-beta.206) (2026-12-18)
+
+
+### Bug Fixes
+
+* **git-remote:** say when an instance has no Repositories app ([#1161](https://github.com/astrale-os/cli/issues/1161)) ([42eb5a1](https://github.com/astrale-os/cli/commit/42eb5a1cfba8bab6ec9f13074795cf7d9e9469ba))
+* make the quickstart work for an agent on a fresh machine ([#1159](https://github.com/astrale-os/cli/issues/1159)) ([e0f36ac](https://github.com/astrale-os/cli/commit/e0f36ac792a999aa37cfa5ceb9228039862a0955))
+* **startup:** ask about skill maintenance at most once a day ([#1162](https://github.com/astrale-os/cli/issues/1162)) ([281d53b](https://github.com/astrale-os/cli/commit/281d53b26a361cb38addf047e702d956426d7e6c))
+
+## [1.0.0-beta.205](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.204...cli/v1.0.0-beta.205) (2026-12-18)
+
+
+### Features
+
+* git-remote-astrale, astrale repo clone and the astrale-quickstart skill ([#1155](https://github.com/astrale-os/cli/issues/1155)) ([c9b3561](https://github.com/astrale-os/cli/commit/c9b356124ad3767d0e33c206fc955054f4393c63))
+
+
+### Bug Fixes
+
+* **lib:** let Ctrl-C cancel the sign-in wait ([#1158](https://github.com/astrale-os/cli/issues/1158)) ([09e0147](https://github.com/astrale-os/cli/commit/09e0147774ac0430c63499128e5066451de0af54))
+
+## [1.0.0-beta.204](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.203...cli/v1.0.0-beta.204) (2026-12-18)
+
+
+### Bug Fixes
+
+* **commands:** word a refused install by the cause the Kernel states ([#1154](https://github.com/astrale-os/cli/issues/1154)) ([d846f85](https://github.com/astrale-os/cli/commit/d846f85b9681e24510153e5e439c12cab613fb86))
+* **skills:** map a refused guard by its name, not by the code alone ([#1152](https://github.com/astrale-os/cli/issues/1152)) ([ecb46cb](https://github.com/astrale-os/cli/commit/ecb46cb5941845170ae04db4fe04f3b6563027fa))
+
+
+### Performance Improvements
+
+* **commands:** start a command without loading the others or the Kernel Schema ([#1156](https://github.com/astrale-os/cli/issues/1156)) ([ab850ee](https://github.com/astrale-os/cli/commit/ab850ee6ac73bb9b1fefeb4eb15bfa871db5af9e))
+
+## [1.0.0-beta.203](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.202...cli/v1.0.0-beta.203) (2026-12-17)
+
+
+### Bug Fixes
+
+* **skills:** correct the runs of a removed callable and the refusal of a rebuilt Mutation ([#1150](https://github.com/astrale-os/cli/issues/1150)) ([1520541](https://github.com/astrale-os/cli/commit/1520541833deb9ce816783539d5229da349a0eed))
+
+## [1.0.0-beta.202](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.201...cli/v1.0.0-beta.202) (2026-12-17)
+
+
+### Bug Fixes
+
+* **skills:** say that a durable Step can act for the run's caller ([#1148](https://github.com/astrale-os/cli/issues/1148)) ([e512181](https://github.com/astrale-os/cli/commit/e5121810edaf8b4ae433b9e1d56cdea638254a9a))
+
+## [1.0.0-beta.201](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.200...cli/v1.0.0-beta.201) (2026-12-17)
+
+
+### Bug Fixes
+
+* **skills:** name every error of a Mutation that may have committed ([#1147](https://github.com/astrale-os/cli/issues/1147)) ([c55ccdf](https://github.com/astrale-os/cli/commit/c55ccdf9a7fcdc4e66bf7a76d0d8aeab880c4a2f))
+* **skills:** say that a write of unknown outcome is thrown past reject ([#1145](https://github.com/astrale-os/cli/issues/1145)) ([15bbdfb](https://github.com/astrale-os/cli/commit/15bbdfb80bbf392aab099b1646c26386df79270d))
+
+## [1.0.0-beta.200](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.199...cli/v1.0.0-beta.200) (2026-12-17)
+
+
+### Bug Fixes
+
+* **commands:** say what to do when the Kernel refuses Schedule.create ([#1143](https://github.com/astrale-os/cli/issues/1143)) ([839f72a](https://github.com/astrale-os/cli/commit/839f72ab256a325879eeef0f771f13623b4a15fa))
+* **commands:** send an install or uninstall of unknown outcome again under its own operation ([#1142](https://github.com/astrale-os/cli/issues/1142)) ([ae63e45](https://github.com/astrale-os/cli/commit/ae63e452351f5f8274c3b3f90d42dc53d5af888e))
+* **skills:** give a Domain the Role, not a scope, to call Schedule.create ([#1144](https://github.com/astrale-os/cli/issues/1144)) ([a34e006](https://github.com/astrale-os/cli/commit/a34e006fe8105d5600959c6129e6339ced094bdd))
+* **skills:** state the Policy depth budgets the Kernel applies ([#1140](https://github.com/astrale-os/cli/issues/1140)) ([5b1bd9f](https://github.com/astrale-os/cli/commit/5b1bd9fa8e400adc10519416350abf40a9ec1eb8))
+
+## [1.0.0-beta.199](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.198...cli/v1.0.0-beta.199) (2026-12-16)
+
+
+### Bug Fixes
+
+* **commands:** say why a schema change was refused, and advise only from its stated cause ([#1139](https://github.com/astrale-os/cli/issues/1139)) ([1886b27](https://github.com/astrale-os/cli/commit/1886b274e7044bf991e0e1b116a829143efbd2aa))
+* **skills:** a list row shows what it is; its actions come on hover or in an Edit mode ([#1137](https://github.com/astrale-os/cli/issues/1137)) ([62a145e](https://github.com/astrale-os/cli/commit/62a145e80c524f8b60ae22b5b3a51e21c3f02710))
+* **skills:** declare moments, days and durations with the Kernel time kinds ([#1135](https://github.com/astrale-os/cli/issues/1135)) ([c949362](https://github.com/astrale-os/cli/commit/c9493621eb0dd78642df5328dcb2e66d03197a17))
+* **skills:** declare time in a Zod object with instant(), date() and duration() ([#1138](https://github.com/astrale-os/cli/issues/1138)) ([21bcc42](https://github.com/astrale-os/cli/commit/21bcc4258c2a6c12d5f3a0927ac10f2b2704fc1a))
+
+## [1.0.0-beta.198](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.197...cli/v1.0.0-beta.198) (2026-12-14)
+
+
+### Features
+
+* **lib:** sign in with the CLI's own WorkOS application ([#1131](https://github.com/astrale-os/cli/issues/1131)) ([0d4bd3f](https://github.com/astrale-os/cli/commit/0d4bd3f9cecce34476890dd1fa429468520339e0))
+
+## [1.0.0-beta.197](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.196...cli/v1.0.0-beta.197) (2026-12-14)
+
+
+### Features
+
+* **commands:** show which SDK version built each Domain deployment ([#1127](https://github.com/astrale-os/cli/issues/1127)) ([28347e8](https://github.com/astrale-os/cli/commit/28347e8a31d0646d3da8a83e42f505e4bbd25023))
+
+
+### Bug Fixes
+
+* **lib:** read a Domain's Views from their Nodes, not through View.resolve ([#1110](https://github.com/astrale-os/cli/issues/1110)) ([03346ad](https://github.com/astrale-os/cli/commit/03346ad11b13a93310dc9ca288e3cf8432124197))
+
+## [1.0.0-beta.196](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.195...cli/v1.0.0-beta.196) (2026-12-11)
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.9 ([#1125](https://github.com/astrale-os/cli/issues/1125)) ([17aba86](https://github.com/astrale-os/cli/commit/17aba868430c843b345eba93b56e40aed52260c5))
+
+## [1.0.0-beta.195](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.194...cli/v1.0.0-beta.195) (2026-12-11)
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.8 ([#1122](https://github.com/astrale-os/cli/issues/1122)) ([0dc0467](https://github.com/astrale-os/cli/commit/0dc04674409768cc6607bb78337f2c9325123090))
+
+## [1.0.0-beta.194](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.193...cli/v1.0.0-beta.194) (2026-12-11)
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.7 ([#1120](https://github.com/astrale-os/cli/issues/1120)) ([1b4d950](https://github.com/astrale-os/cli/commit/1b4d9508e35d64a6ce9858ddb9d4641ea27c6e0e))
+
+## [1.0.0-beta.193](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.192...cli/v1.0.0-beta.193) (2026-12-11)
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.6 ([#1118](https://github.com/astrale-os/cli/issues/1118)) ([1e88c3a](https://github.com/astrale-os/cli/commit/1e88c3ab6145b78675b34d2d188c753aa995c2ef))
+
+## [1.0.0-beta.192](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.191...cli/v1.0.0-beta.192) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** move to SDK 0.6.0-beta.92 and Studio 0.1.0-beta.3 ([#1114](https://github.com/astrale-os/cli/issues/1114)) ([846bd9c](https://github.com/astrale-os/cli/commit/846bd9c19c0c0bac0a77463609fd957f0f57b362))
+* **studio:** --dev runs a Studio checkout linked in as the package, and survives reloads ([#1107](https://github.com/astrale-os/cli/issues/1107)) ([e27abd8](https://github.com/astrale-os/cli/commit/e27abd8d2f6b6337b09660c8c57947a7c36197e1))
+* **studio:** embed Studio 0.1.0-beta.4 ([#1115](https://github.com/astrale-os/cli/issues/1115)) ([44a8686](https://github.com/astrale-os/cli/commit/44a8686d495f62caf15f4c69716aca63dfeb9946))
+* **studio:** embed Studio 0.1.0-beta.5 ([#1117](https://github.com/astrale-os/cli/issues/1117)) ([b091823](https://github.com/astrale-os/cli/commit/b0918231d46686900e26b3e6f2a9948387412aa2))
+
 ## [1.0.0-beta.191](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.190...cli/v1.0.0-beta.191) (2026-12-09)
 
 

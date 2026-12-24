@@ -39,6 +39,8 @@ type Config = {
   identities?: readonly string[]
   /** Owner mode: the View may run as Root or as any Identity `/identities` lists. */
   owner?: true
+  /** `full`: the View alone, full frame, without the session bar (`astrale studio`). */
+  frame?: 'full'
 }
 
 /** One identity an owner-mode session may run the View as; `id` is `null` for Root. */
@@ -269,6 +271,11 @@ async function main(): Promise<void> {
   const hostCapabilities = viewHostCapabilities(cfg.externalOrigins)
   const route = cfg.view.route
   showPlacement(cfg.view)
+  if (cfg.frame === 'full') {
+    // The bar stays in the document (its status is what tests and agents read), out of sight.
+    document.body.dataset.frame = 'full'
+    document.title = 'Astrale Studio'
+  }
   el('identity-label').textContent = [cfg.identity, cfg.instance].filter(Boolean).join(' @ ')
   if (cfg.owner) {
     // Listing reads the whole instance as root; the View mounts meanwhile.

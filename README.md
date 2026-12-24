@@ -1,3 +1,5 @@
+<img src="icon.png" width="64" height="64" alt="">
+
 # Astrale CLI
 
 `astrale` is the CLI to manage and interact with Astrale instances.
@@ -12,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 
 The installer places one verified standalone executable at `~/.astrale/bin/astrale`
 by default. The executable contains the CLI,
-[Domain Studio](https://www.npmjs.com/package/@astrale-os/studio), its Bun 1.4 runtime, the viewer, and the
+[Domain Studio](https://www.npmjs.com/package/@astrale-os/studio), its Bun 1.5 runtime, the viewer, and the
 Astrale skills. Running the CLI, Studio, viewer, and Astrale skill manager does
 not require Node, npm, npx, or a separate Bun install. It follows the `latest`
 channel by default: the explicitly promoted release, which may still have a
@@ -22,7 +24,7 @@ Optional installer environment:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_INSTALL_DIR=/usr/local/bin sh
-curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=canary sh
+curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=beta sh
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_VERSION=<version> sh
 ```
 
@@ -44,7 +46,7 @@ publish and yank.
 # 1. Log in to your Astrale account.
 astrale auth login
 
-# 2. Create a managed alpha instance.
+# 2. Create a managed instance.
 astrale instance create my-app
 
 # 3. Check local CLI context.
@@ -56,7 +58,8 @@ astrale get @self --json
 
 Creation finalizes and verifies the selected WorkOS owner's access before bookmarking or selecting
 the instance. If interrupted, rerun your original `instance create` command with the same slug,
-Admin target options (`--admin`, `--admin-url`, `--domain-issuer`) and creator identity. Admin checks
+Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--fleet`, `--organization`, `--operation` and
+creator identity. Admin checks
 the original creation receipt and resumes the same Instance and reserved User. Existing bookmarks
 and selection remain untouched until human access succeeds. Creation preserves the active target,
 including a selection made by another CLI process while creation runs. With no active target, it
@@ -125,6 +128,11 @@ npx skills add vercel-labs/agent-browser
 Astrale manages its own skills without npx. The installer opens an agent picker,
 preselects detected or previously configured agents, installs the canonical copy
 globally under `~/.agents/skills`, and creates only the selected global links.
+Each release embeds these skills: `astrale-quickstart` (setup, sign-in, clone and the
+build loop on an instance; the entry point of a coding agent's start prompt), `astrale-cli`,
+`astrale-domain`, `astrale-frontend-design` and `astrale-services`. In an agent shell without a
+terminal, `astrale skills configure --yes` installs them for detected agents, or only the
+canonical copy when none is detected.
 
 ```bash
 astrale skills configure
@@ -208,10 +216,15 @@ Main command groups:
 
 | Group | What it covers |
 |-------|----------------|
+| Start | `setup`, `login` |
+| Code | `repo clone` |
 | Kernel | `get`, `upload`, `download`, `mutate`, `call`, `execution`, `query`, `introspect`, `logs`, `view`, `token` |
 | Context | `status`, `whoami`, `use` |
 | Management | `admin`, `instance`, `domain`, `identity`, `auth`, `idp`, `update` |
+| Application | `ui` |
 | Agent | `browser`, `skills` |
+| Studio | `studio` |
+| Reports | `issue`, `session` |
 
 Files go through the Kernel: `astrale upload <file>` streams one (at most 100 MiB)
 and prints the receipt a blob property or a Domain callable's file field takes;
@@ -340,7 +353,7 @@ Global skills live under `~/.agents/skills`. Their ecosystem-compatible lock is
 ## Development
 
 Contributors use Node.js 26.13.0 by default and pnpm 12.1.0. Release executables
-are compiled and qualified with Bun 1.4.4.
+are compiled ahead of time (`bun compile`) and qualified with Bun 1.5.0.
 
 ```bash
 # From a standalone clone of this repository
@@ -413,7 +426,11 @@ checks the native `UseFleet` policy: it selects the sole usable Fleet. With mult
 it requires `--fleet` and lists the available choices; with none, it asks you to request access.
 No Fleet name or slug has priority, and no access is granted implicitly.
 
-The option accepts a Kernel path, not a slug, and remains limited to `instance create`,
+`instance create --organization '@<id>'` names the Organization the Instance is for, which you must
+administer. Without it, Admin takes the only one you administer, and refuses with
+`INSTANCE_ORGANIZATION_REQUIRED` when there is none or several.
+
+The `--fleet` option accepts a Kernel path, not a slug, and remains limited to `instance create`,
 `instance list`. Creation pins the resolved Fleet before
 its first call and across retries. Keep both the printed `--operation` and `--fleet` when
 resuming from another process. Policies on each callable remain authoritative if access changes.
@@ -427,7 +444,7 @@ resolved target for its inventory, mutation, and retries.
 Read Fleets directly from the graph and use the generic callable command to create one:
 
 ```bash
-astrale query --class '/:admin.astrale.ai:class.Fleet' -i admin
+astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["admin.astrale.ai:class.Fleet"],"select":"value"}}' -i admin
 astrale call '/:admin.astrale.ai:class.Fleet:create' -i admin --data '{"operationId":"create-customer-acme-prod","slug":"customer-acme-prod","name":"Acme Prod","administrator":"@<central-shell-group-id>"}'
 astrale instance create my-instance --fleet '@<fleet-id>' --operation create-my-instance
 astrale instance list --fleet '@<fleet-id>'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -95,12 +95,13 @@ test('the Domain skill router reaches existing reference files without orphaned 
   const legacyLinks = [...entrypoint.matchAll(/references\/legacy\/[\w./-]+/g)].map((m) => m[0])
   assert.deepEqual(
     [...new Set(legacyLinks)],
-    ['references/legacy/LEDGER.md'],
+    existsSync(legacyRoot) ? ['references/legacy/LEDGER.md'] : [],
     'the router links the legacy ledger, no legacy guide',
   )
 })
 
-test("legacy guides are deprecated, ledgered and reached only from their target's migration section", () => {
+test("legacy guides are deprecated, ledgered and reached only from their target's migration section", (t) => {
+  if (!existsSync(legacyRoot)) return t.skip('no legacy guide is left')
   const ledger = readFileSync(join(legacyRoot, 'LEDGER.md'), 'utf8')
   const rows = [...ledger.matchAll(/^\| (L-CLI-\d+) \|(.*)$/gm)]
   const guides = readdirSync(legacyRoot).filter((name) => name !== 'LEDGER.md')
@@ -304,4 +305,33 @@ test('the shipped skills mention legacy capability authority only as deprecated'
     .map((path) => readFileSync(path, 'utf8'))
   for (const source of domain)
     assert.doesNotMatch(source, /requirements\(\{\s*(?:functions|classes|authority|core)\s*:/)
+})
+
+test('the skills declare moments, days and lengths of time with the Kernel time kinds', () => {
+  const entrypoint = readFileSync(join(root, 'SKILL.md'), 'utf8')
+  const schema = readFileSync(join(root, 'references', 'schema.md'), 'utf8')
+  for (const kind of ['instant', 'date', 'duration']) {
+    assert.match(entrypoint, new RegExp(`schema\\.values\\.${kind}\\b`), `SKILL.md: ${kind}`)
+    assert.match(schema, new RegExp(`schema\\.values\\.${kind}\\b`), `schema.md: ${kind}`)
+    assert.ok(schema.includes(`\`${kind}()\``), `schema.md: Zod ${kind}`)
+  }
+  for (const path of markdownFiles(skills)) {
+    if (path.split(sep).includes('legacy')) continue
+    const text = readFileSync(path, 'utf8')
+    // Inside a Zod object a time kind is its helper, never the annotation written by hand.
+    assert.doesNotMatch(
+      text,
+      /x-astrale-value-kind['"]?\s*:\s*['"](?:instant|date|duration)\b/,
+      `${path}: hand-written time kind`,
+    )
+    for (const shape of [
+      'toISOString().slice(0, 10)',
+      'toISOString().slice(0,10)',
+      'z.iso.',
+      'z.string().datetime',
+      'z.string().date(',
+    ]) {
+      assert.ok(!text.includes(shape), `${path}: ${shape}`)
+    }
+  }
 })

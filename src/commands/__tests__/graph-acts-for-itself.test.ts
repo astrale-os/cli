@@ -11,6 +11,10 @@ const ADMIN_ISSUER = 'https://admin-domain.configured.test'
 const TEAM_KERNEL = 'https://team.bookmarked.test/api'
 const TEAM_ISSUER = 'https://team-domain.bookmarked.test'
 const ISSUE = 'issues.astrale.ai:class.Issue'
+const ISSUES = JSON.stringify({
+  query: 'astrale.query/7',
+  list: { nodes: [ISSUE], select: 'value' },
+})
 const MUTATION = JSON.stringify({
   preconditions: [],
   operations: [{ op: 'node.create', as: 'issue', class: ISSUE, props: {} }],
@@ -58,11 +62,11 @@ describe('graph commands on a target that names a Domain issuer', () => {
     ['the configured Admin', 'admin'],
     ['a bookmark with an explicit Domain issuer', 'team'],
   ])('query, get and mutate on %s act as the user, never through its Domain', async (_, name) => {
-    const query = await runGraph(['query', '--class', `/:${ISSUE}`, '-i', name, '--as', 'alice'])
+    const query = await runGraph(['query', '--ast', ISSUES, '-i', name, '--as', 'alice'])
     expect(query.exitCode, query.stderr).toBe(0)
     // Through the Domain the Kernel bounds the read by the Domain's authority, which holds no Issue.
-    expect(JSON.parse(query.stdout).graph.nodes).toEqual([
-      expect.objectContaining({ id: 'issue-1', class: ISSUE }),
+    expect(JSON.parse(query.stdout).list.items).toEqual([
+      expect.objectContaining({ fact: 'issue-1', class: ISSUE }),
     ])
 
     const get = await runGraph(['get', '@issue-1', '-i', name, '--as', 'alice'])

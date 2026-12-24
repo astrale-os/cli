@@ -85,7 +85,7 @@ export function listOwnedInstancesWithIdentity(options: AdminConnectionOptions) 
 
 /** Create or resume one managed Instance from its durable Admin receipt. */
 export function createOwnedInstance(
-  options: AdminConnectionOptions,
+  options: AdminConnectionOptions & { readonly organization?: string },
   slug: string,
   operationId?: string,
   onFleetSelected?: (fleet: string) => void,
@@ -97,7 +97,7 @@ export function createOwnedInstance(
     const plan = planInstanceCreate(await instances.list(), slug, operationId)
     // Inventory is caller-visible, not proof of creation ownership. Even ready
     // Instances must replay their receipt so Admin verifies its actor and input.
-    return instances.create(slug, plan.operationId)
+    return instances.create(slug, plan.operationId, options.organization)
   })
 }
 

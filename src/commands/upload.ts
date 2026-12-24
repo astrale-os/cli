@@ -2,9 +2,10 @@ import type { KernelCommandOpts } from '../connection'
 import type { CommandDefinition } from '../program/index'
 
 import { runKernelCommand } from '../connection'
+import { formatBytes } from '../lib/terminal/format'
 import { failInput, log } from '../lib/terminal/log'
 import { isMachine, output } from '../lib/terminal/output'
-import { formatBytes, localFile, uploadFile, type Uploaded } from '../lib/upload'
+import { localFile, uploadFile, type Uploaded } from '../lib/upload'
 
 type UploadOpts = KernelCommandOpts & { mediaType?: string }
 

@@ -42,7 +42,7 @@ export async function runRegistryCommand<Admitted, Value>(input: {
   /** Admit the arguments and stdin before any connection, so a bad input costs no request. */
   readonly admit: () => Admitted | Promise<Admitted>
   readonly work: (registry: AdminRegistryApi, admitted: Admitted) => Promise<Value>
-  readonly present?: (value: Value) => void
+  readonly present?: (value: Value) => void | Promise<void>
   readonly dependencies?: RegistryCommandDependencies
 }): Promise<number> {
   const open = input.dependencies?.open ?? openRegistry
@@ -59,7 +59,7 @@ export async function runRegistryCommand<Admitted, Value>(input: {
     return 1
   }
   if (input.machine || input.present === undefined) write(registryDocument(value, input.notation))
-  else input.present(value)
+  else await input.present(value)
   return 0
 }
 

@@ -13,9 +13,11 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { skillAgents } from '../skills/agents'
 import {
   astraleSkillAgents,
   checkAstraleSkills,
+  skillFailure,
   computeSkillTreeHash,
   syncAstraleSkills,
   type AstraleSkillSource,
@@ -186,6 +188,17 @@ describe('Astrale skill reconciliation', () => {
     expect(agents.find((agent) => agent.name === 'claude-code')?.configured).toBe(true)
   })
 
+  test('the agent running the command is detected in a fresh home', async () => {
+    const home = await makeHome()
+    const detected = (environment: NodeJS.ProcessEnv) =>
+      skillAgents(home.home, environment)
+        .filter((agent) => agent.detected)
+        .map((agent) => agent.name)
+    expect(detected({})).not.toContain('claude-code')
+    expect(detected({ CLAUDECODE: '1' })).toContain('claude-code')
+    expect(detected({ CODEX_SANDBOX: 'seatbelt' })).toContain('codex')
+  })
+
   test('refuses to overwrite a same-named skill owned by another source', async () => {
     const source = await makeSource()
     const home = await makeHome()
@@ -244,6 +257,16 @@ describe('Astrale skill reconciliation', () => {
         expect(await readFile(join(home.skill(name), 'SKILL.md'), 'utf8')).toContain('latest')
       }
     }
+  })
+
+  test('a home the sandbox refuses points to the project folder', () => {
+    const denied = Object.assign(new Error("EPERM: operation not permitted, mkdir '/h/.agents'"), {
+      code: 'EPERM',
+    })
+    expect(skillFailure(denied).hint).toContain(
+      'ASTRALE_SKILLS_HOME="$PWD" astrale skills configure --yes',
+    )
+    expect(skillFailure(new Error('broken')).hint).toBe('Retry with `astrale skills update`.')
   })
 
   test('a failed update restores the previous healthy cohort exactly', async () => {

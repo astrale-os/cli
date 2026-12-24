@@ -1,14 +1,9 @@
 import type { MutationAST } from '@astrale-os/sdk/mutation'
-import type { QueryAST, QueryDirection, QueryDocument } from '@astrale-os/sdk/query'
+import type { QueryAST, QueryDocument } from '@astrale-os/sdk/query'
 
-/** Untrusted CLI fields used to author or admit one exact Query V6 request. */
+/** The document --ast or --file gives, untrusted, and the caller's page. */
 export interface QueryCommandInput {
-  readonly search?: string
-  readonly sources: readonly string[]
-  readonly class?: string
-  readonly ast?: unknown
-  readonly edge?: string
-  readonly direction?: QueryDirection
+  readonly document: unknown
   readonly limit?: string
   readonly cursor?: string
 }
@@ -19,7 +14,8 @@ export interface PreparedQuery {
   readonly page: Readonly<{ readonly size: number; readonly after?: string }>
 }
 
-/** Admit canonical Query V6 or author its supported Path/Class/one-edge CLI subset. */
+/** Admit one canonical Query V6 document.
+ * @deprecated Query V6 is deprecated: the command uses it only for a V6 document. */
 export function prepareQuery(input: QueryCommandInput): PreparedQuery
 
 /** Admit canonical Mutation V3 or its exact authoring input. */
@@ -33,5 +29,12 @@ export interface PreparedDocument {
   }
 }
 
-/** The v7 list with its caller's delivery size and opaque continuation. */
+/** One Query v7 document, unchanged, with a size for each list; undefined for a V6 document. */
 export function prepareQueryDocument(input: QueryCommandInput): PreparedDocument | undefined
+
+/** The warning a Query V6 read carries. */
+export const QUERY_V6_DEPRECATED: string
+
+/** The v7 grammar and documents to copy from, as `astrale query --help` prints them. */
+export const QUERY_V7_GRAMMAR: string
+export const QUERY_V7_EXAMPLES: Readonly<Record<string, unknown>>

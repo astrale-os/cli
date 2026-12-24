@@ -59,8 +59,9 @@ The callable's `policy` decided the caller before the handler runs.
 - An `executor` read returns what the Domain reads. Returning it to the caller discloses it:
   deliberately only (`actions.md`, Read-only Actions).
 - One handler mixes authorities per call: read as `caller` to answer, write as `executor`.
-- A durable Workflow acts as its executor only: Steps have no `caller` and no `{ as: 'caller' }`
-  (`workflows.md`). The `policy` is checked once, at the call.
+- A durable Workflow acts as its executor; the `policy` is checked once, at the call. A Step has no
+  `caller` and no `.caller` selection: its verbs take `{ as: 'caller' }` for the run's caller, which
+  the Kernel decides at each such call (`workflows.md`, The context).
 - `auth: 'anonymous'` without a credential: no caller (`caller.kind === 'anonymous'`); the handler
   acts as the Domain alone. Every verb takes `{ as: 'executor' }` only (`'caller'` is a type
   error); `kernel`, `graph` and `dependencies.<alias>.executor` work as usual. The `caller`

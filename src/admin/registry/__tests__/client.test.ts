@@ -72,6 +72,57 @@ function failingQuery(cause: unknown) {
   } as never)
 }
 
+describe('the Publications of several origins', () => {
+  const others = Array.from({ length: 17 }, (_, index) =>
+    domain({
+      id: `domain-${index}`,
+      origin: `app-${index}.example.test`,
+      publications: [publication(`p-${index}`, '1.0.0', r140)],
+    }),
+  )
+
+  test('sixteen origins take one Query, each Publication under its own origin', async () => {
+    const admin = fakeAdmin({ caller: 'installer', domains: [domain(), ...others] })
+    const registry = connectAdminRegistry(admin.context)
+    const origins = [ORIGIN, ...others.slice(0, 15).map((entry) => entry.origin)]
+    const read = await registry.publications(origins)
+    expect(admin.queries).toHaveLength(1)
+    expect([...read.keys()]).toEqual(origins)
+    expect(read.get(ORIGIN)).toEqual((await registry.index(ORIGIN)).publications)
+    expect(read.get('app-3.example.test')?.map((entry) => entry.version)).toEqual(['1.0.0'])
+
+    admin.queries.length = 0
+    expect((await registry.publications(others.map((entry) => entry.origin))).size).toBe(17)
+    expect(admin.queries).toHaveLength(2)
+  })
+
+  test('an origin not registered, or without a readable version, has none', async () => {
+    const hidden = domain({ installers: new Set(), catalogReaders: new Set(['installer']) })
+    const admin = fakeAdmin({ caller: 'installer', domains: [hidden] })
+    const read = await connectAdminRegistry(admin.context).publications([ORIGIN, 'gone.example'])
+    expect([...read]).toEqual([
+      [ORIGIN, []],
+      ['gone.example', []],
+    ])
+    expect(admin.queries).toHaveLength(1)
+  })
+
+  test('an answer without the Domain of a Publication is refused', async () => {
+    const admin = fakeAdmin({ caller: 'installer', domains: [domain()] })
+    const query = async (...asked: Parameters<typeof admin.context.graph.query>) => {
+      const answer = (await admin.context.graph.query(...asked)) as never as {
+        readonly list: { readonly items: { branches: object }[] }
+      }
+      for (const item of answer.list.items) item.branches = {}
+      return answer
+    }
+    const registry = connectAdminRegistry({ ...admin.context, graph: { query } } as never)
+    const refusal = await refusalOf(registry.publications([ORIGIN]))
+    expect(refusal.code).toBe('REGISTRY_UNAVAILABLE')
+    expect(refusal.details).toMatchObject({ reason: 'response-invalid' })
+  })
+})
+
 describe('registry index (Résolution [.78020] [.79495])', () => {
   test('an installer reads every version in one Query, highest precedence first', async () => {
     const admin = fakeAdmin({ caller: 'installer', domains: [domain()] })
@@ -107,15 +158,15 @@ describe('registry index (Résolution [.78020] [.79495])', () => {
     expect(index.publications.find((entry) => entry.version === '2.0.0-rc.1')!.dirty).toBe(true)
   })
 
-  test('the Query walks Domain -> publication_of_domain and never reads access edges (AM-53)', async () => {
+  test('the Query reads Publications through publication_of_domain and never reads access edges (AM-53)', async () => {
     const admin = fakeAdmin({ caller: 'installer', domains: [domain()] })
     await connectAdminRegistry(admin.context).index(ORIGIN)
     const text = JSON.stringify(admin.queries)
-    expect(text).toContain('"name":"Domain"')
+    expect(text).toContain('"nodes":["admin.astrale.ai:class.Publication"]')
     expect(text).toContain('"admin.astrale.ai:class.Domain.property.origin"')
     expect(text).not.toContain('RegisteredDomain')
-    expect(text).toContain('"name":"publication_of_domain"')
-    expect(text).toContain('"direction":"incoming"')
+    expect(text).toContain('"via":["admin.astrale.ai:class.publication_of_domain"]')
+    expect(text).toContain('"direction":"outgoing"')
     expect(text).not.toContain('domain_admin')
     expect(text).not.toContain('domain_installer')
   })

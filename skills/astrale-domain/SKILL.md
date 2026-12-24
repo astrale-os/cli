@@ -9,15 +9,31 @@ Load only the references the task needs.
 
 ## Kernel boundary
 
-- Domain source imports Core and DSL authoring values only through the matching
-  `@astrale-os/sdk/*` subpath: never `@astrale-os/kernel-core` or `@astrale-os/kernel-dsl`, never a
-  flat SDK root barrel.
 - Authorization is the Kernel's: Schema Policies, the callable `auth` mode, and the Kernel Roles
   and scopes the release requests. Handlers run only admitted calls and never re-decide them.
 - Writes go through the Domain's callables as `executor`; Class `create`/`update`/`delete` slots
   stay absent (`references/policies.md`).
+- The Instance owner can take Root and rewrite any Node, Edge or Property of their graph, past every
+  Policy. Graph data may decide what happens inside that Instance, not access to a resource the
+  Domain manages outside it (an account shared by every Instance, another Instance's data) nor
+  billing, credits, quotas or usage limits. The Domain's Runtime and Services, which run outside
+  the Instance, decide those from their own storage (such as D1), keyed on the Kernel issuer the call
+  proves (`kernel.issuer`): it identifies the Instance and stays the same when the Instance is
+  renamed, unlike a slug or a name.
+  For example, Integrations records in its own database which external connection belongs to which
+  issuer, so a connection id rewritten in the graph opens nothing.
 - The installed SDK's public exports and the current Domain source are authoritative for API
-  syntax, over memory. The SDK's Domain linter and executable evidence are the guardrails.
+  syntax, over memory.
+
+## Lint
+
+`pnpm lint:code` checks layout, imports, Schema declarations and the Query, Mutation and Workflow
+rules; these references do not repeat what it checks. Run it while you write, not only at the end.
+Each diagnostic ends with a `help:` line, the fix to apply; `pnpm exec astrale-domain lint
+--explain <ID>` prints the whole rule (Do, Do not, Why) and says whether the linter checks it or it
+is guidance only, which you check yourself. A justified exception is a
+`// astrale-disable-next-line <ID> -- <reason>` line, not a weaker type or a hidden file. These
+references keep what no linter decides: modelling, authority, semantics, procedures and design.
 
 ## Intent router
 
@@ -44,7 +60,7 @@ Load only the references the task needs.
 | Demo data: the Datasets under `tests/` | `references/datasets.md` |
 | Tests, fixtures, demo flows, smoke scenarios | `references/testing.md` |
 | A failing live Domain, issuer/discovery confusion, invocation routing, runtime drift | `references/debugging.md` |
-| Code or an instance still on a previous model (a deprecated SDK API, legacy `requirements`, a Shell before Roles); an upgrade across a breaking change | `references/legacy/LEDGER.md`: the row naming that model, then its guide; for a deprecated SDK API, also the installed SDK's `docs/legacy/` (`node_modules/@astrale-os/sdk/docs/legacy/`). Never start new work from a legacy guide |
+| Code or an instance still on a previous model (a deprecated SDK API, legacy `requirements`); an upgrade across a breaking change | The migration section of the target guide (`references/users.md` › Migrating from the subclass model, `references/policies.md` › Migrating from the legacy requirements); for a deprecated SDK API, the installed SDK's `docs/legacy/` (`node_modules/@astrale-os/sdk/docs/legacy/`). Never start new work from a legacy guide |
 
 ## New Domain
 
@@ -55,12 +71,18 @@ Follow the applicable phases in order; load a reference when its phase begins.
    declaring the SDK, deployment adapter, Domain definition and Runtime keeps that plumbing.
 2. **Schema**: `references/schema.md`; for people who sign in, Roles and Teams, `references/users.md`
    before inventing identity or onboarding vocabulary.
+   Give every Property and callable field the most precise type for its value, not text by
+   default: a moment is `schema.values.instant`, a calendar day `schema.values.date`, a length of
+   time `schema.values.duration` (`references/schema.md`, Properties).
 3. **Callables**: `references/actions.md`, `references/authority.md`, `references/policies.md`,
    `references/roles.md`, then `references/queries.md` and `references/mutations.md`;
    `references/workflows.md` for several effects or a wait; `references/integrations.md` for an
    external system.
 4. **Views**: when the Domain owns a browser surface, `references/views.md`. Views are Schema
    declarations owned by their Domain; a Node screen is an internal route of its frontend.
+   Prefer sorting, filtering and searching a list in its Query, on the server, rather than in the
+   browser, and paging long tables with `.page({ max })`; the sort can follow the column the user
+   picks, since the Query is built from its input.
 5. **Demo data**: for a meaningful sample graph, a small Dataset under `tests/`, referenced from
    `astrale.config.ts` (`references/datasets.md`). None for an API-only Domain or a focused edit.
 6. **Completion**: `references/testing.md`. Exercise each delivered public callable with

@@ -12,6 +12,7 @@ import { validateSlug } from '../validation'
 import {
   activeName,
   bookmarkIn,
+  bookmarkKeyAtAddress,
   normalizeInstanceKernelUrl,
   readInstances,
   resolveInstance,
@@ -40,6 +41,8 @@ type ResolveInstanceTargetOpts = {
   instances?: InstanceStore
   admin?: AdminTargetCommandOpts
   managed?: (slug: string) => Promise<ManagedInstance>
+  /** The Kernel behind an address that is not its own, as `fetchKernelBehind` finds it. */
+  kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
 /** What a managed lookup needs to reach an instance: its slug and its public URL. */
@@ -62,17 +65,44 @@ export async function resolveInstanceTarget(
       return adminTargetToInstance(
         await resolveAdminTarget(opts.admin ?? {}, opts.config, opts.instances),
       )
-    case 'url':
+    case 'url': {
+      // The address the browser shows (https://<slug>.<region>.astrale.ai, https://<name>.astrale.cloud) serves its Kernel at /api.
+      const asked = normalizeInstanceKernelUrl(request.url)
+      // Calls go to the Kernel itself, never to the address that named it: no address receives a
+      // token made for another Kernel.
+      const behind =
+        request.kernelIssuer === undefined ? await opts.kernelBehind?.(asked) : undefined
+      const url = behind ?? asked
       return {
         name: request.name,
         source: 'url',
-        url: request.url,
-        kernelIssuer: request.kernelIssuer ?? request.url,
+        url,
+        kernelIssuer: request.kernelIssuer ?? url,
       }
+    }
   }
 }
 
+/**
+ * An instance by its name. A name nothing answers to may be the first label of an address: the
+ * adapter of a Domain project names its instance that way, and an address under astrale.cloud is
+ * not the instance's name.
+ */
 async function resolveNamedInstanceTarget(
+  identifier: string,
+  opts: ResolveInstanceTargetOpts,
+): Promise<ResolvedInstanceTarget> {
+  try {
+    return await resolveInstanceByName(identifier, opts)
+  } catch (e) {
+    if (!(e instanceof AstraleError) || e.code !== 'INSTANCE_NOT_FOUND') throw e
+    const key = bookmarkKeyAtAddress(opts.instances ?? (await readInstances()), identifier)
+    if (key === undefined) throw e
+    return resolveBookmarkedInstanceTarget(key, opts)
+  }
+}
+
+async function resolveInstanceByName(
   identifier: string,
   opts: ResolveInstanceTargetOpts,
 ): Promise<ResolvedInstanceTarget> {

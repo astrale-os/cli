@@ -3,6 +3,96 @@
 A Domain declares one icon set, drawn by hand at three sizes. The Shell draws the size that fits:
 a 16 px rail entry and a 512 px store tile each get their own artwork, never a scaled image.
 
+The icon is the first thing the person sees of their app, in the Dock of their instance. Give every
+new Domain a real tile drawn as below, all three sizes, from its first deploy. A bare glyph
+(`classIcon.lucide(...)` as the Domain icon) or a `small` alone shows a grey symbol on no tile.
+
+## Drawing a first icon (start here)
+
+The native apps of an instance share one look: a deep colored tile lit from above, one white
+symbol with a soft shadow. Copy it.
+
+1. **Pick one symbol** for the app's main object, the one the person would name: a handshake or a
+   funnel for a CRM, a laptop for IT assets, a badge for HR, a calendar for bookings. One idea, one to
+   three simple shapes, rounded ends. No letters, text, emoji, photos or other brands' logos.
+2. **Draw it on a 24 grid** with round strokes of width 2 to 3, Lucide style (you may start from a
+   Lucide icon's paths). That one drawing feeds the three sizes.
+3. **Pick one tile color** and its three stops, top to bottom (light, base, deep). Leave Astrale's
+   orange to Astrale's own apps:
+
+   | Tile     | Stops                         | Tile    | Stops                         |
+   | -------- | ----------------------------- | ------- | ----------------------------- |
+   | Blue     | `#5CC2FF` `#2A8FE0` `#155AA8` | Green   | `#5EE0A4` `#1E9E6A` `#0B6847` |
+   | Navy     | `#2D477A` `#172E60` `#081934` | Violet  | `#B19CFF` `#7A55E0` `#47289E` |
+   | Teal ink | `#2C5A80` `#1A3D5E` `#0C2339` | Graphite| `#5A5F69` `#3A3E46` `#1B1D22` |
+   | Cocoa    | `#8A4A26` `#683319` `#381707` | Rose    | `#FF8FB0` `#E0457A` `#9E1F4E` |
+
+4. **Fill the three templates** below: replace `GLYPH` with the symbol's elements (twice in
+   `medium`: once as the shadow, once in front) and the colors with your stops.
+
+`medium` (64 grid): the symbol scaled 1.5x into the 80 % safe zone, white with a faint cool
+gradient, a blurred shadow beneath, light from above:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="bg" x1="0" x2="0" y1="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5CC2FF"/><stop offset=".5" stop-color="#2A8FE0"/><stop offset="1" stop-color="#155AA8"/></linearGradient><radialGradient id="gl" cx="32" cy="-11.5" r="60.8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".2"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient><linearGradient id="fg" x1="0" x2="0" y1="2" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E9F2"/></linearGradient><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1"/></filter></defs><g data-layer="background"><rect width="64" height="64" fill="url(#bg)"/><rect width="64" height="64" fill="url(#gl)"/><g transform="translate(14 15.2) scale(1.5)" filter="url(#sh)" opacity=".35" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g><g data-layer="foreground"><g transform="translate(14 14) scale(1.5)" fill="none" stroke="url(#fg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
+```
+
+`large` (512 grid): the same drawing scaled 8x. Wrap each layer's content in
+`<g transform="scale(8)">`, keep the `defs` as they are, and set `viewBox="0 0 512 512"`.
+
+`small` (24 grid): flat, for 16 px. The base color, the symbol in plain white, no gradient or
+shadow:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g data-layer="background"><rect width="24" height="24" fill="#2A8FE0"/></g><g data-layer="foreground"><g transform="translate(2.4 2.4) scale(.8)" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
+```
+
+Where it goes: `schema/constants/icon.ts` (see the end of this section), the one place outside
+`schema/modules/` the linter admits for values the whole Schema shares.
+
+**Take your time over it.** The icon is the first thing the person sees of their app, in their
+Dock; a bare outline looks unfinished. Spend real effort on it, as a designer would:
+
+- Sketch three symbol ideas, then keep the one that says the app best. Draw it yourself rather
+  than pasting a raw Lucide glyph: a main shape plus one or two details that make it the app's own
+  (the folded corner of a page, a tag on a box, a check on a calendar, a screen on a laptop).
+- Give it depth: filled shapes in white over a light tint of the tile color for the parts behind,
+  a thin highlight along the top edges, the soft shadow beneath. `medium` and `large` carry these
+  details; `small` keeps only the silhouette.
+- Render and look, then correct. This step is required, before any deploy: render the three sizes
+  side by side in one image, look at it, fix balance, centering, stroke weights and contrast, and
+  render again. Do three rounds, each on all three sizes, not on one; stop only when it would look
+  at home next to the Dock icons already on the instance. One round is one command: write a page
+  outside the Domain that shows the three files at their sizes (`large` at 256, `medium` at 64,
+  `small` at 24) on a light and a dark background, then
+  `agent-browser open file:///tmp/icon-preview.html && agent-browser screenshot /tmp/icon-preview.png`
+  and open the PNG. Without `agent-browser`, install a renderer once
+  (`npm install -g @resvg/resvg-js-cli`) and call `resvg-js --fit-width 256 large.svg large.png`
+  for each size, instead of a slow `npx` per file.
+- After the install, check the real tile: open `https://<instance>/` in the browser session
+  `astrale view` signs in (the `agent-browser --profile ...` command it prints under "Drive it"),
+  take a screenshot, and look at the Dock. Without a signed-in session, ask the person to look at
+  their Dock and tell you how it reads.
+
+A finished `medium`, for a bookings app. What makes it look cared for:
+
+- a soft halo of the tile color behind the symbol, under the light from above;
+- two shadows: a wide soft one, and a tight contact one just under the shape;
+- a two-tone symbol: the calendar header in a light tint of the tile color, the page in white with
+  a faint cool gradient;
+- a thin white line where the header meets the page, and the two binder rings standing above it;
+- one detail that is the app's own, in the tile's deep color: the check of a confirmed booking.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x1="0" x2="0" y1="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b19cff"/><stop offset=".5" stop-color="#7a55e0"/><stop offset="1" stop-color="#47289e"/></linearGradient><linearGradient id="f" x1="0" x2="0" y1="17" y2="49" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e7e2f7"/></linearGradient><linearGradient id="g" x1="0" x2="0" y1="17" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e4daff"/><stop offset="1" stop-color="#c2affa"/></linearGradient><radialGradient id="b" cx="32" cy="-11.5" r="60.8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="c" cx="32" cy="34" r="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d9ccff" stop-opacity=".35"/><stop offset="1" stop-color="#d9ccff" stop-opacity="0"/></radialGradient><filter id="d" width="180%" height="180%" x="-40%" y="-40%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="e" width="180%" height="180%" x="-40%" y="-40%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g data-layer="background"><path fill="url(#a)" d="M0 0h64v64H0z"/><path fill="url(#b)" d="M0 0h64v64H0z"/><path fill="url(#c)" d="M0 0h64v64H0z"/><rect width="36" height="32" x="14" y="19.5" fill="#1a0b4a" filter="url(#d)" opacity=".45" rx="7"/><rect width="36" height="32" x="14" y="18" fill="#1a0b4a" filter="url(#e)" opacity=".3" rx="7"/></g><g data-layer="foreground"><rect width="36" height="32" x="14" y="17" fill="url(#f)" rx="7"/><path fill="url(#g)" d="M21 17h22a7 7 0 0 1 7 7v3H14v-3a7 7 0 0 1 7-7"/><path stroke="#fff" stroke-opacity=".9" stroke-width=".8" d="M14 27.5h36"/><rect width="4" height="9" x="21.5" y="12.5" fill="#fff" rx="2"/><rect width="4" height="9" x="38.5" y="12.5" fill="#fff" rx="2"/><path fill="none" stroke="#6a44d6" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="m24.5 38 5 5L40 32.5"/></g></svg>
+```
+
+A filled symbol works the same way: `fill="url(#fg)"` and no stroke. Keep the drawings as exported
+strings in `schema/constants/icon.ts`, re-exported by `schema/constants/index.ts`, with a small test
+in `schema/constants/__tests__/` (the linter refuses a flat `schema/icon-art.ts`). Before deploying,
+open the three SVGs side by side in a browser at 16, 64 and 256 px: the symbol reads at a glance, stays centered, and nothing is cut.
+After the install, check the tile in the Dock of the instance.
+
 ## Declaring the set
 
 The icon belongs to the Schema, like its `name`: declare it on `defineSchema` with `domainIcon`, and
@@ -12,7 +102,7 @@ it enters the Schema revision. Each size is inline SVG text; there is no file pa
 // schema/schema.ts
 import { defineSchema, domainIcon } from '@astrale-os/sdk/schema'
 
-import { largeSvg, mediumSvg, smallDarkSvg, smallSvg } from './icon-art'
+import { largeSvg, mediumSvg, smallDarkSvg, smallSvg } from '#schema/constants'
 
 export const schema = defineSchema('work.example', {
   name: 'Work',
@@ -28,8 +118,8 @@ export const schema = defineSchema('work.example', {
 - Each size is either an SVG string or `{ svg, dark? }`, where `svg` is the light drawing and `dark`
   an optional drawing for dark themes, under the same limits. Without `dark`, the Shell shows the light
   drawing on both themes.
-- Every size is optional, but at least one is required. Declare `small`: the SDK linter warns
-  (`SCH-ICON-SMALL`) when it is missing, because a large drawing scaled down to 16 px rarely stays legible.
+- Every size is optional, but at least one is required. Declare `small`: the SDK linter refuses a Domain icon without it
+  (`SCH-DOMAIN-ICON`), because a large drawing scaled down to 16 px rarely stays legible.
 - Declare the icon on `defineSchema` only; `defineDomain({ icon })` is deprecated and feeds only
   `manifest.logo`. With both, the kernel refuses a release whose `logo` differs from `small`.
 - The build does not rewrite icons, since they are part of the Schema revision. Optimize each SVG
@@ -146,5 +236,5 @@ A drawing without layers can use the defaults: `npx svgo@4 --precision 2 icon.sv
 2. Add `dark` where contrast needs it.
 3. Look at `small` at 16 px and 24 px at 1x; simplify until the silhouette reads.
 4. Optimize every SVG with SVGO (Optimizing).
-5. Build the Domain; fix the SDK's size and SVG refusals and its `SCH-ICON-SMALL` warning before
+5. Build the Domain; fix the SDK's size and SVG refusals and its `SCH-DOMAIN-ICON` error before
    publishing.

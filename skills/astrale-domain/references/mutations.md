@@ -34,7 +34,7 @@ end        existing Node (NodeId | NodePath) | the ref createNode returned
 output     (result: MutationResult, input) => Output            default: the MutationResult
 reject     (failure, input, { error, is }) => Output | throw error(code, details) | throw failure
 call       mutate(m, input, { as: 'executor' | 'caller' })      Action; `as` required (type and run time)
-           step.mutate(stepId, m, input, { as: 'executor' })    durable Workflow; replay answers the commit
+           step.mutate(stepId, m, input, { as })                durable Workflow; replay answers the commit
            executeMutation(client, domain, m, input)            Client
 types      MutationInputOf<typeof m>, MutationOutputOf<typeof m>
 ```
@@ -57,8 +57,12 @@ Semantics:
 - `{ name }`: non-empty, unique in the Mutation (else `TypeError`); never sent to the Kernel; returned
   as `failure.precondition` when that precondition fails. Absent when unnamed or when the Host does
   not point at the failed precondition.
+- A created Node's `as` alias is a letter then letters, digits or `_` (64 at most): `newIssue`
+  or `new_issue`, never `new-issue`.
 - `MutationResult` is `{ createdNodes, replayed? }`; `MutationResult.createdNode(result, alias)`
-  reads a created Node's id. A replayed commit answers its first result with `replayed: true`.
+  reads a created Node's id as `NodeId | undefined`. An output declared `nodeId()` needs a `NodeId`:
+  check it, never cast it (pattern below). A replayed commit answers its first result with
+  `replayed: true`.
 - A blob Property takes the file object a handler's `upload(source, { as, mediaType? })` answers,
   as it is (`files.md`), or an upload receipt: `kernel.content.upload(file, { mediaType })`
   (`session.content.upload` on a ClientSession) answers `{ receipt, ref, expiresAt }`, then
@@ -67,6 +71,8 @@ Semantics:
 - A Mutation with a guard is wire v4. A Host that does not serve v4 refuses it
   `FUNCTION_INPUT_INVALID`, which the SDK passes through without calling `reject`.
 - `query(m)` of a Mutation is refused.
+- A Mutation never reads the clock: a moment or a day enters through its input, in its exact form
+  (`2026-12-14T09:00:00.000Z`, `2026-12-14`), or through an `auto` Property.
 
 ## Errors
 
@@ -74,14 +80,18 @@ Semantics:
 | --- | --- | --- |
 | `MUTATION_PRECONDITION_FAILED` | A guard, `expect.node`/`edge`, or a `transition`'s `from` does not hold | `precondition` (name) |
 | `MUTATION_POST_STATE_INVALID` | The post-state breaks the Schema | `rule`, e.g. `duplicate-key` |
-| `MUTATION_OUTCOME_UNKNOWN` | The write may have committed | `outcomeKnown: false` |
 | `STATE_TRANSITION_ILLEGAL` | SDK-side, before sending: `event` is not declared from `from` | `from`, `event` |
 
 The Kernel's no-effect refusals (`MUTATION_SNAPSHOT_STALE`, `MUTATION_RESOURCE_EXHAUSTED`,
-`MUTATION_CAPACITY_EXHAUSTED`, `MUTATION_UNAVAILABLE`, `MUTATION_CANCELLED`,
+`MUTATION_CAPACITY_EXHAUSTED`, `MUTATION_BACKEND_UNAVAILABLE`, `MUTATION_CANCELLED`,
 `MUTATION_DEADLINE_EXCEEDED`, `MUTATION_INPUT_INVALID`) committed nothing. `reject` maps only the
 expected business refusals to a declared error or an output; it rethrows everything else. Without
 `reject`, every refusal is thrown.
+
+A write of unknown outcome may have committed. It is thrown past `reject`: a `ResponseError` with
+`code` 5002, a `TransportError` when the connection fails after the Mutation is sent, or a
+`SessionError` when the function's time runs out or the call is cancelled (`failure`: `timeout` or
+`cancelled`).
 
 ## Patterns
 
@@ -101,7 +111,11 @@ export const openIssue = defineMutation<typeof schema>()('issues.issue.open', {
     })
     mutation.createEdge({ class: d.in_project, source: issue, target: input.project })
   },
-  output: (result) => MutationResult.createdNode(result, 'issue'),
+  output: (result) => {
+    const issue = MutationResult.createdNode(result, 'issue')
+    if (issue === undefined) throw new Error('The Kernel answered no id for the created issue.')
+    return issue
+  },
   reject: (failure, input, { error }) => {
     if (failure.code === 'MUTATION_PRECONDITION_FAILED' && failure.precondition === 'project-active')
       throw error('PROJECT_ARCHIVED', { project: input.project })
@@ -111,9 +125,12 @@ export const openIssue = defineMutation<typeof schema>()('issues.issue.open', {
 })
 ```
 
-Transition under an absence guard; an expected stale state as an output:
+Transition under an absence guard:
 
 ```ts
+// `on` comes from Issue.close's input, `date()`, and `closedOn` is `property(schema.values.date)`
+type CloseIssue = { readonly issue: NodeId; readonly on: string } // on: a date, YYYY-MM-DD
+
 export const closeIssue = defineMutation<typeof schema>()('issues.issue.close', {
   build: (input: CloseIssue, d, mutation) => {
     mutation.expect.none(
@@ -132,11 +149,10 @@ export const closeIssue = defineMutation<typeof schema>()('issues.issue.close', 
       update: { set: { closedOn: input.on } },
     })
   },
-  output: () => ({ closed: true }),
   reject: (failure, input, { error }) => {
-    if (failure.code !== 'MUTATION_PRECONDITION_FAILED') throw failure
-    if (failure.precondition === 'open-blockers') throw error('ISSUE_BLOCKED', { issue: input.issue })
-    return { closed: false } // `from` no longer holds
+    if (failure.code === 'MUTATION_PRECONDITION_FAILED' && failure.precondition === 'open-blockers')
+      throw error('ISSUE_BLOCKED', { issue: input.issue })
+    throw failure // unnamed, a refusal does not prove that `from` no longer holds
   },
   errors: { ISSUE_BLOCKED: issueBlocked },
 })
@@ -210,18 +226,20 @@ mutation.deleteNode({ node: input.comment, class: d.Comment })
   hold at commit is a guard (`MUT-PRECONDS`); a Rule decided on a read decides eligibility only.
 - **Guard under `caller`.** A guard sees only what its authority reads: an absence guard run as
   `caller` passes over Nodes the caller cannot see. Guard a global invariant `{ as: 'executor' }`.
-- **State outside `transition`.** Create a stateful Node with the machine's `initial`
-  (`MUT-STATE-INITIAL`), never a copied literal; change state only with `transition`
+- **State outside `transition`.** Create a stateful Node with the machine's `initial`,
+  never a copied literal; change state only with `transition`
   (`MUT-STATE-ATOMIC`), which already asserts `from`.
 - **Upsert.** Creating an existing key is refused (`duplicate-key`); updating or deleting a missing
   Node or Edge, or naming the wrong Class, is refused without disclosing the actual Class.
-- **Retry after an unknown outcome.** On `MUTATION_OUTCOME_UNKNOWN` or a lost response, observe
-  before retrying. `step.mutate` retries safely: the Kernel answers the first commit.
+- **Retry after an unknown outcome.** To act on code 5002 or a `TransportError`, catch it around
+  `mutate` (`reject` never sees it) and read the data before deciding to send again. After a
+  `SessionError`, the function can send nothing more: its caller reads the data. In a durable Step,
+  leave all three uncaught: the Mutation is sent again with the same key, within the Step's budget
+  (`workflows.md`), and the Kernel answers the first commit.
 - **Splitting.** A change refused as too large stays one change: chunking it into several Mutations
   commits partial states. A change needing several Mutations is a Workflow (`MUT-MULTI-WFL`).
-- **Impure `build`.** No session, Integration, clock or retry (`MUT-PURE`): the input carries every
-  value, the current time included. A fragment takes `d` and `mutation` and writes into the same
-  Mutation (`MUT-FRAGMENTS`).
+- **Impure `build`.** The input carries every value, the current time included. A fragment takes
+  `d` and `mutation` and writes into the same Mutation.
 - **An empty range** (`id.in([])`, `in([])`) has no document and is refused: decide that case in
   `build` from the input.
 - **Success before `mutate` resolves.**

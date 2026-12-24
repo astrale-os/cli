@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import {
   lstat,
   mkdir,
@@ -222,6 +223,10 @@ export async function embeddedAssetInputDigest(
   const studioInput = studioInputs(studio)
   for (const input of FILE_INPUTS) files.add(join(root, input))
   for (const input of studioInput.files) files.add(join(studio, input))
+  // the cloud Studio's page for a folder, where the checkout builds one
+  if (studioIsSource(studio))
+    for (const input of ['vite.folder.config.ts', 'vite.cloud.overlay.ts'])
+      if (existsSync(join(studio, input))) files.add(join(studio, input))
   for (const input of DIRECTORY_INPUTS) {
     await collectDirectoryFiles(join(root, input.path), files, input.excludedDirectories)
   }

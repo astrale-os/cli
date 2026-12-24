@@ -46,6 +46,25 @@ describe('connection target', () => {
       kernelIssuer: issuer.accept('https://direct.example/invoke'),
     })
 
+    // The address the browser shows reaches the instance's Kernel at /api, as its audience.
+    for (const url of ['https://dx3-lab.eu.astrale.ai', 'https://dx3-lab.eu.astrale.ai/api']) {
+      expect(await resolveConnectionTarget({ url }, config, { instances })).toEqual({
+        url: 'https://dx3-lab.eu.astrale.ai/api',
+        kernelIssuer: issuer.accept('https://dx3-lab.eu.astrale.ai/api'),
+      })
+    }
+
+    // A name chosen for an instance, or one of a customer's domain, reaches the Kernel behind it.
+    const kernel = 'https://four-words-of-kernel.astrale.cloud/api'
+    for (const url of ['https://acme.astrale.cloud', 'https://erp.acme.example']) {
+      expect(
+        await resolveConnectionTarget({ url }, config, {
+          instances,
+          kernelBehind: async () => kernel,
+        }),
+      ).toEqual({ url: kernel, kernelIssuer: issuer.accept(kernel) })
+    }
+
     expect(await resolveConnectionTarget({}, config, { instances })).toEqual({
       url: 'https://staging.example/api',
       kernelIssuer: issuer.accept('https://identity.staging.example'),

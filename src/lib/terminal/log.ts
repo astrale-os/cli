@@ -1,7 +1,9 @@
+import { PathError } from '@astrale-os/sdk/graph/path'
 import chalk from 'chalk'
 import ora, { type Ora } from 'ora'
 
 import { AstraleError, NotImplementedError } from '../../errors'
+import { pathHint } from '../path-hint'
 import { formatElapsed } from './format'
 import { isMachine, type MachineOpts } from './output'
 
@@ -52,6 +54,7 @@ export function failInput(error: unknown, opts?: MachineOpts): never {
     new AstraleError(
       'INVALID_INPUT',
       error.message.trim() ? error.message : 'CLI input is invalid.',
+      error instanceof PathError ? pathHint(error) : undefined,
     ),
     opts,
   )
@@ -78,8 +81,14 @@ type SpinnerOptions = {
   readonly interruptible?: boolean
 }
 
-type WithSpinnerOptions<T> = SpinnerOptions & {
+type WithSpinnerOptions<T> = Omit<SpinnerOptions, 'interruptible'> & {
   readonly success?: (result: T) => string
+  /**
+   * Make Ctrl-C stop the wait: the spinner leaves the terminal's input alone (`interruptible`), and
+   * a Ctrl-C stops the animation, prints this line and exits 130, the shell's convention for an
+   * interrupt. Only for a wait that nothing is written behind: the process ends where it stands.
+   */
+  readonly interruptedText?: string
 }
 
 /**
@@ -100,10 +109,18 @@ export async function withSpinner<T>(
   opts: WithSpinnerOptions<T> = {},
 ): Promise<T> {
   if (!enabled) return await fn()
+  const { interruptedText } = opts
   const spin = spinner(`${label}...`, {
     longRunningText: opts.longRunningText,
     safetyMs: opts.safetyMs,
+    interruptible: interruptedText !== undefined,
   })
+  const interrupted = () => {
+    spin.stop()
+    log.warn(interruptedText ?? '')
+    process.exit(130)
+  }
+  if (interruptedText !== undefined) process.once('SIGINT', interrupted)
   const start = performance.now()
   try {
     const result = await fn()
@@ -116,6 +133,8 @@ export async function withSpinner<T>(
   } catch (error) {
     spin.fail(`${label} failed`)
     throw error
+  } finally {
+    process.off('SIGINT', interrupted)
   }
 }
 

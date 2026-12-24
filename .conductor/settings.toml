@@ -31,5 +31,5 @@ command = "pnpm typecheck"
 icon = "braces"
 
 [scripts.run.lint]
-command = "pnpm lint"
+command = "pnpm lint:code"
 icon = "check"

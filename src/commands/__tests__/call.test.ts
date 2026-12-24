@@ -1,4 +1,6 @@
+import { issuer } from '@astrale-os/sdk/auth'
 import { ResponseError } from '@astrale-os/sdk/client'
+import { ClientSession } from '@astrale-os/sdk/client/session'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,6 +8,9 @@ import { join } from 'node:path'
 
 import type { ConnectionContext } from '../../connection'
 
+import { transportFailure } from '../../connection/__tests__/failure-fixtures'
+import { formatKernelError } from '../../connection/errors'
+import { INSTALL_CAUSES } from '../../connection/install-causes'
 import { callCommand, materializeCallResult } from '../call'
 import { captureProcess, ExitError, human } from './fixtures/process'
 
@@ -224,7 +229,11 @@ describe('call command durable answer', () => {
   })
 
   /** What `call --wait` hands to presentation, and the waits it asked of the Execution. */
-  async function waited(ended: () => Promise<unknown>, opts: Record<string, unknown> = {}) {
+  async function waited(
+    ended: () => Promise<unknown>,
+    opts: Record<string, unknown> = {},
+    target = '/:jobs.example:function.hold',
+  ) {
     const waits: unknown[][] = []
     const context = {
       target: { kernelIssuer: 'https://kernel.example' },
@@ -241,7 +250,7 @@ describe('call command durable answer', () => {
     } as unknown as ConnectionContext
     let result: unknown
     await callCommand(
-      '/:jobs.example:function.hold',
+      target,
       ['invoice=inv-1'],
       { json: true, wait: true, ...opts },
       {
@@ -271,7 +280,11 @@ describe('call command durable answer', () => {
   })
 
   test('--wait fails like a plain call once the Execution failed or was cancelled', async () => {
-    const error = { code: 'INVOICE_LOCKED', message: 'Invoice inv-1 is locked.' }
+    const error = {
+      code: 'INVOICE_LOCKED',
+      message: 'Invoice inv-1 is locked.',
+      details: { invoice: 'inv-1' },
+    }
     await expect(waited(async () => ({ kind: 'failed', error }))).rejects.toMatchObject(error)
     await expect(waited(async () => ({ kind: 'cancelled' }))).rejects.toMatchObject({
       code: 'EXECUTION_CANCELLED',
@@ -289,6 +302,285 @@ describe('call command durable answer', () => {
       kind: 'execution',
       receipt: { kind: 'astrale.execution', id: 'run-1' },
       running: true,
+    })
+  })
+
+  /** What a person and a machine read of the failure a call ended with. */
+  async function failure(call: () => Promise<unknown>) {
+    const error = await call().then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    )
+    const { all } = await human(() => formatKernelError(error, false))
+    const written: string[] = []
+    const write = process.stderr.write
+    process.stderr.write = ((chunk: string) => written.push(chunk) > 0) as typeof write
+    try {
+      await formatKernelError(error, true)
+    } finally {
+      process.stderr.write = write
+    }
+    return { text: all, json: JSON.parse(written.join('')) as Record<string, unknown> }
+  }
+  const lost = transportFailure('The connection closed.', 'receive', {
+    kind: 'invocation',
+    delivery: 'unknown',
+  })
+  const unknown = new ResponseError(5002 as never, 'Outcome unknown.', 'call-1' as never, {
+    code: 'FUNCTION_OUTCOME_UNKNOWN',
+    details: {},
+  })
+
+  /** @evidence TEST-CLI-CALL-KEEPS-STARTED-EXECUTION */
+  test('--wait keeps the Execution it started when its result cannot be read', async () => {
+    for (const error of [lost, unknown]) {
+      const { text, json } = await failure(() =>
+        waited(
+          async () => {
+            throw error
+          },
+          { instance: 'staging' },
+        ),
+      )
+      expect(text).toContain(
+        'The call started as run-1 and continues on the Kernel; this command could not read how it ends.',
+      )
+      expect(text).toContain(
+        'Save it as receipt.json, then wait for it: astrale execution result receipt.json --wait -i staging',
+      )
+      expect(text).not.toContain('Delivery is unknown')
+      expect(text).not.toContain('It may have run')
+      expect(json).toMatchObject({
+        execution: 'run-1',
+        receipt: { kind: 'astrale.execution', id: 'run-1', kernel: 'https://kernel.example' },
+      })
+    }
+  })
+
+  test('a call whose answer is lost may have run; a refused one adds nothing', async () => {
+    const failed = (error: unknown) =>
+      failure(() =>
+        callCommand(
+          '/:jobs.example:function.hold',
+          ['invoice=inv-1'],
+          { json: true },
+          {
+            runKernelCommand: async (input) => {
+              const session = { dispatch: async () => Promise.reject(error) }
+              await input.fn({ session } as unknown as ConnectionContext)
+            },
+            output: () => {},
+          },
+        ),
+      )
+    for (const error of [lost, unknown]) {
+      const { text, json } = await failed(error)
+      expect(text).toContain('It may have run: check before repeating it.')
+      expect(json.hint).toBe('It may have run: check before repeating it.')
+    }
+    const refused = await failed(
+      new ResponseError(4001 as never, 'Busy.', 'call-1' as never, { code: 'BUSY', details: {} }),
+    )
+    expect(refused.text).not.toContain('It may have run')
+    expect(refused.json).not.toHaveProperty('hint')
+  })
+
+  /** `call` through a real Client session, whose transport alone is replaced by one refusal. */
+  function refusedCall(target: string, error: Readonly<Record<string, unknown>>) {
+    const session = new ClientSession({
+      kernel: issuer.accept('https://kernel.example'),
+      policy: { maximumRouteAgeMs: 60_000 },
+      envelopeTransport: 'http',
+      routeStore: { read: () => undefined, write: () => undefined },
+      fetch: async (url, init) => {
+        const { requestId } = JSON.parse(await new Response(init?.body).text())
+        const response = new Response(JSON.stringify({ requestId, invocation, error }), {
+          headers: {
+            'cache-control': 'no-store',
+            'content-type': 'application/vnd.astrale+json',
+          },
+        })
+        Object.defineProperty(response, 'url', { value: String(url) })
+        return response
+      },
+    })
+    return failure(() =>
+      callCommand(
+        target,
+        [],
+        { json: true, data: '{"function":"job-1","cron":"0 8 * * 1"}' },
+        {
+          runKernelCommand: async (input) =>
+            void (await input.fn({ session } as unknown as ConnectionContext)),
+          output: () => {},
+        },
+      ),
+    )
+  }
+  const denied = { code: 2004, message: 'Access denied.' }
+  const notFound = { code: 3001, message: 'Callable was not found.' }
+  const refusedSchedule = (cause: string, message: string) => ({
+    code: 2004,
+    message,
+    data: { code: 'SCHEDULE_REFUSED', details: { cause } },
+  })
+
+  test('each refusal of Schedule.create says what to do, to a person and in --json', async () => {
+    const refusals = [
+      [
+        refusedSchedule('NOT_DURABLE', 'Only a durable Function has a Schedule.'),
+        'Only a durable Function (`execution: { durable: true }`) can be scheduled.',
+      ],
+      [
+        refusedSchedule('NOT_SCHEDULABLE', 'The Function does not consent to runtime Schedules.'),
+        'The Function does not consent to runtime Schedules: it needs `schedulable: { minInterval }`.',
+      ],
+      [
+        denied,
+        'This needs the Role `schedule.creator` (a grant on `Function.schedule` does not open `Schedule.create`), and the Function itself must admit your call: ask an administrator for what is missing.',
+      ],
+      [
+        notFound,
+        'Check that `function` is the ID of a Function, and that its identity is registered if it was created at runtime. If both hold, this Kernel may not have `Schedule.create`.',
+      ],
+    ] as const
+    for (const [error, hint] of refusals) {
+      const { text, json } = await refusedCall('/:kernel.astrale.ai:class.Schedule:create', error)
+      const lines = text.split('\n').map((line) => line.trim())
+      expect(lines).toContainEqual(
+        expect.stringContaining(`RESPONSE_ERROR(${error.code}): ${error.message}`),
+      )
+      expect(lines.filter((line) => line === hint)).toHaveLength(1)
+      expect(json).toEqual({
+        error: 'RESPONSE_ERROR',
+        code: error.code,
+        message: error.message,
+        ...('data' in error ? { reason: error.data } : {}),
+        hint,
+      })
+    }
+  })
+
+  test('the same codes of another callable advise nothing about Schedule.create', async () => {
+    for (const target of [
+      '/:jobs.example:function.hold',
+      '/:jobs.example:function.hold::kernel.astrale.ai:class.Function.method.schedule',
+    ]) {
+      for (const error of [denied, notFound]) {
+        const { text, json } = await refusedCall(target, error)
+        expect(text).not.toContain('Schedule.create')
+        expect(json).toEqual({ error: 'RESPONSE_ERROR', ...error })
+      }
+    }
+  })
+
+  describe('the cause of a refusal is read for the install and uninstall operations alone', () => {
+    const INSTALL = '/:kernel.astrale.ai:function.install'
+    const UNINSTALL = '/:kernel.astrale.ai:function.uninstall'
+    const OTHER = '/:jobs.example:function.hold'
+    /** Every code a cause is read under, and a Schema code of a later Kernel. */
+    const CODES = [...new Set(Object.values(INSTALL_CAUSES)), 'SCHEMA_OF_A_LATER_KERNEL']
+    const CAUSES = [...Object.keys(INSTALL_CAUSES), 'CAUSE_OF_A_LATER_KERNEL']
+    /** The members the wordings read, but the cause. */
+    const STATED = {
+      phase: 'release',
+      path: '/domains/0',
+      origin: 'crm.test',
+      dependency: 'mail.test',
+      deployment: 'dep-1',
+      issue: 'issuer-changed',
+      installedIssuer: 'https://old.test',
+      replacementIssuer: 'https://new.test',
+    }
+
+    /** A call of `target` the Kernel refused at once with `code` and `details`. */
+    const atOnce = (target: string, code: string, details: object, status = 1003) =>
+      failure(() =>
+        callCommand(
+          target,
+          ['invoice=inv-1'],
+          { json: true },
+          {
+            runKernelCommand: async (input) => {
+              const refusal = new ResponseError(status as never, 'Refused.', 'call-1' as never, {
+                code,
+                details: details as never,
+              })
+              const session = { dispatch: async () => Promise.reject(refusal) }
+              await input.fn({ session } as unknown as ConnectionContext)
+            },
+            output: () => {},
+          },
+        ),
+      )
+    /** A call of `target` whose Execution `call --wait` read failed with `code` and `details`. */
+    const recorded = (target: string, code: string, details: object) =>
+      failure(() =>
+        waited(
+          async () => ({ kind: 'failed', error: { code, message: 'Refused.', details } }),
+          {},
+          target,
+        ),
+      )
+
+    test('another call prints what the same refusal without a cause prints, at once and recorded', async () => {
+      for (const code of CODES) {
+        const plain = await atOnce(OTHER, code, STATED)
+        const ended = await recorded(OTHER, code, STATED)
+        for (const cause of CAUSES) {
+          const stated = { ...STATED, cause }
+          const refused = await atOnce(OTHER, code, stated)
+          expect(refused.text, `${code} ${cause}`).toBe(plain.text)
+          // --json passes through what the Kernel stated, and adds the hint of no cause.
+          expect(refused.json, `${code} ${cause}`).toEqual({
+            ...plain.json,
+            reason: { code, details: stated },
+          })
+          const failed = await recorded(OTHER, code, stated)
+          expect(failed.text, `${code} ${cause}`).toBe(ended.text)
+          expect(failed.json, `${code} ${cause}`).toEqual({ ...ended.json, details: stated })
+        }
+      }
+    })
+
+    test('a call of the install or uninstall operation is worded by its cause', async () => {
+      const token = 'The deployment asks for a delivery token: install again with --token.'
+      const details = { phase: 'release', path: '/domains/0', cause: 'TOKEN_REQUIRED' }
+      for (const target of [INSTALL, UNINSTALL]) {
+        const refused = await atOnce(target, 'SCHEMA_ARTIFACT_INVALID', details)
+        expect(refused.text).toContain(`  Domain: /domains/0 in the request\n  ${token}`)
+        expect(refused.json).toMatchObject({
+          reason: { code: 'SCHEMA_ARTIFACT_INVALID', details },
+          hint: token,
+        })
+        const failed = await recorded(target, 'SCHEMA_ARTIFACT_INVALID', details)
+        expect(failed.text).toContain(`  ${token}\n  Execution run-1 ended failed.`)
+        expect(failed.json).toMatchObject({ details, hint: 'Execution run-1 ended failed.' })
+      }
+    })
+
+    test('an install operation refused at once with a cause may have run: the caller chose its operation', async () => {
+      const details = { cause: 'RECORD_UNAVAILABLE' }
+      const store = 'The system store of this Instance did not answer: try again later.'
+      const unknown = 'It may have run: check before repeating it.'
+      for (const target of [INSTALL, UNINSTALL]) {
+        // A request sent before under the same operation may have started it.
+        for (const [code, stated] of [
+          [5001, details],
+          [5001, {}],
+          [5002, details],
+        ] as const) {
+          const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', stated, code)
+          expect(refused.text, `${target} ${code}`).toContain(unknown)
+        }
+        const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', details, 5001)
+        expect(refused.text).toContain(store)
+        expect(refused.json.hint).toBe(`${store} ${unknown}`)
+      }
+      const other = await atOnce(OTHER, 'SCHEMA_BACKEND_FAILED', details, 5001)
+      expect(other.text).toContain(unknown)
+      expect(other.text).not.toContain(store)
+      expect(other.json.hint).toBe(unknown)
     })
   })
 
@@ -473,3 +765,58 @@ function sextantBundle(input: unknown): unknown {
     },
   }
 }
+
+describe('call command --wait on retryAfterMs', () => {
+  /** Run one call against answers in order; report what it returned, dispatched and slept. */
+  async function run(answers: readonly unknown[], opts: Record<string, unknown>) {
+    const sent: unknown[] = []
+    const slept: number[] = []
+    const context = {
+      target: { kernelIssuer: 'https://kernel.example' },
+      credentialPrincipal: () => 'caller',
+      session: {
+        dispatch: async (request: unknown) => {
+          sent.push(request)
+          return { kind: 'value', value: answers[Math.min(sent.length, answers.length) - 1] }
+        },
+      },
+    } as unknown as ConnectionContext
+    let result: unknown
+    await callCommand('/:services.example:function.retire', [], opts, {
+      async runKernelCommand(input) {
+        result = await input.fn(context)
+      },
+      output: () => {},
+      sleep: async (ms) => void slept.push(ms),
+    })
+    return { result, calls: sent.length, slept }
+  }
+
+  const retiring = (retryAfterMs: number) => ({ kind: 'retiring', retryAfterMs })
+
+  test('calls again after each retryAfterMs until the answer carries none', async () => {
+    const outcome = await run([retiring(65), retiring(8), { kind: 'retired' }], {
+      json: true,
+      wait: true,
+    })
+    expect(outcome).toEqual({
+      result: { kind: 'value', value: { kind: 'retired' } },
+      calls: 3,
+      slept: [65, 8],
+    })
+  })
+
+  test('without --wait, retryAfterMs is printed as answered', async () => {
+    const outcome = await run([retiring(65), { kind: 'retired' }], { json: true })
+    expect(outcome).toMatchObject({ calls: 1, slept: [], result: { value: retiring(65) } })
+  })
+
+  test('a delay past --timeout ends the wait with the last answer', async () => {
+    const outcome = await run([retiring(60_000), { kind: 'retired' }], {
+      json: true,
+      wait: true,
+      timeout: '5000',
+    })
+    expect(outcome).toMatchObject({ calls: 1, slept: [], result: { value: retiring(60_000) } })
+  })
+})

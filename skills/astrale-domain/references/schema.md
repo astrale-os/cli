@@ -14,9 +14,8 @@ storage layout or an anticipated UI.
   `User`, `Group`) must be `'open'`; authoring and install refuse any other. Closing or finalizing an
   `'open'` Class is a major change; any other inheritance change is a patch. Open a Class only as a
   deliberate extension point.
-- A Node Class declares an icon: `classIcon.lucide` with data from `@astrale-os/sdk/schema/icons`,
-  `classIcon.svg` for custom SVG, `classIcon.neutral` for no glyph. No React icons in a Schema.
-  The Domain's own icon is a separate multi-size set declared on `defineSchema` (`icons.md`).
+- A Node Class icon comes from `@astrale-os/sdk/schema/icons`, not a React icon package. The
+  Domain's own icon is a separate multi-size set declared on `defineSchema` (`icons.md`).
 - A fact describing a relationship (role, confidence, applicability, effective date, ordering,
   coverage) is an Edge Property. Reify a relationship as a Node only for its own identity,
   lifecycle, permissions, provenance or relationships. Never a relationship hidden in string ids,
@@ -24,6 +23,28 @@ storage layout or an anticipated UI.
   explicit.
 - An Edge is identified by its source, target and exact Class: a Class holds at most one Edge per
   endpoint pair. Its slug is optional locator metadata, never identity.
+- Each end's `to` names the relation the Node at that end reads in Queries; `as` names the end
+  itself. Name both ends of every Edge a Query follows:
+
+  ```ts
+  // schema/modules/asset/classes/assigned-to.ts
+  import { edgeClass } from '@astrale-os/sdk/schema'
+  import { Device } from './device.js'
+  import { Person } from './person.js'
+
+  export const assigned_to = edgeClass.directed({
+    source: { as: 'device', accepts: [() => Device], outgoing: '0..1', to: 'assignee' },
+    target: { as: 'person', accepts: [() => Person], incoming: '0..*', to: 'devices' },
+    policies: { read: true, traverse: true },
+  })
+
+  // queries: d.Device.with((device) => ({ assignee: device.assignee.find() }))
+  //          d.Person.with((person) => ({ devices: person.devices.all({ max: 50 }) }))
+  ```
+
+  When that person signs in to the instance (an owner, a sales rep, whoever a record is assigned
+  to), the target is the Shell account `S.classes.User`, not a Class of your own: `users.md`, Wire a
+  Domain (P1, P2).
 
 ## Keys
 
@@ -32,7 +53,7 @@ Uniqueness is a key, never a guard or a pre-read:
 - A Node Class lists Property tuples: `unique: [['email'], ['country', 'siret']]`.
 - A directed Edge Class lists tuples over `'source'`, `'target'`, `'slug'` and `{ property }`:
   `unique: [['source', 'slug']]` makes a slug unique under its source.
-- A key Property is a string, number, boolean or instant without `auto`. A tuple binds only while
+- A key Property is a string, number, boolean, instant, date or duration without `auto`. A tuple binds only while
   all its fields are present, and covers descendants.
 - A Node key is global to its Class: uniqueness under a parent keys the parent's Edge.
 - A duplicate write fails `MUTATION_POST_STATE_INVALID`, rule `duplicate-key`. Adding or removing a
@@ -57,8 +78,43 @@ Each Edge endpoint declares or derives what deleting its Node does:
 
 ## Properties
 
-- Inherited native Node Properties are reused, never redeclared; timestamps and identities use the
-  SDK's canonical types.
+- Timestamps and identities use the SDK's canonical types.
+- Time has its own kinds, from `@astrale-os/sdk/schema`, never a string nor an epoch number:
+
+  | Value | Property, Edge Property | Callable input or output field |
+  | --- | --- | --- |
+  | A moment | `schema.values.instant`: UTC `2026-12-14T09:00:00.000Z` | `instant()` |
+  | A calendar day | `schema.values.date`: a real day `2026-12-14` | `date()` |
+  | A length of time | `schema.values.duration`: integer milliseconds | `duration()` |
+
+  An instant and a date compare and order as time (their text order is chronological), a duration
+  as a number; an instant can be set by `auto`. Moving an existing text or number Property to them
+  is breaking (`migration.md`).
+
+  ```ts
+  plan: method({
+    auth: 'authorized',
+    input: z.object({ dueOn: date(), remindAt: instant().optional() }),
+    output: z.object({ dueOn: date() }),
+    policy: ({ check, self }) => check(managesIssue, self),
+  }),
+  ```
+
+- An SDK configuration option keeps its own number and unit (`timeoutMs`, a schedule's `maxDelay` in
+  seconds); a business value that is a length of time (a delay, an estimate, a time worked) is a
+  `duration` Property, in milliseconds.
+- A number with a unit or a scale says it in its `.describe()`, with an example: "Thousandths of the
+  item's unit: 5000 = 5 pieces".
+- Text with a format (an email, a code, a phone number) is `z.string()` with bounds and, when
+  needed, `.check(fullMatch('<I-Regexp>'))` from `@astrale-os/sdk/schema`: an RFC 9485 I-Regexp
+  matched against the whole value, without `^`/`$` anchors or flags. A Schema stores only lossless
+  Zod: normalize a value (trim, lowercase) in the Action or Mutation that writes it, not in the
+  Schema.
+
+  ```ts
+  email: property(z.string().max(254).check(fullMatch('[^@ ]+@[^@ ]+\\.[^@ ]+'))),
+  ```
+
 - A file is a blob Property, `property(schema.values.blob({ maxBytes, mediaTypes }))` with `schema`
   from `@astrale-os/sdk/schema`: it reads as its `Ref` and is written with an upload receipt
   (`files.md`).
@@ -70,8 +126,7 @@ Each Edge endpoint declares or derives what deleting its Node does:
   `auto(...)` or `stateProperty(...)`; a `once` Property is never required. Changing the option on an
   existing Property breaks dependents.
 - One exported `stateMachine` owns a finite lifecycle: persisted with `stateProperty(machine)`,
-  reused through `machine.stateSchema` and `machine.eventSchema` in callable values, never copied
-  into sibling enums or transition Rules.
+  reused through `machine.stateSchema` and `machine.eventSchema` in callable values.
 - Node identity is canonical and opaque: presentation text, serving URLs and caller-assigned Paths
   are not identifiers.
 
@@ -94,10 +149,8 @@ export const Issue = nodeClass({
 
 ## Layout
 
-- `schema/modules/<module>/` with the applicable `classes/` (Node and Edge), `policies/`,
-  `functions/` (Methods and top-level Functions), `errors/`, `types/`, `states/`, `core/`, `views/`;
-  no empty directories. One declaration per file, curated facades; root kinds only for genuinely
-  shared declarations.
+- One business module per concept under `schema/modules/<module>/`; root kinds only for genuinely
+  shared declarations (`development.md`, A first layout).
 - `types/` owns portable values, never Policies. A callable's
   `policy: ({ check, self }) => check(managesProject, self)` stays inline; reusable graph predicates
   live in `policies/`.

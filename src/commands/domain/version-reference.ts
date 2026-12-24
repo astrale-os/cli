@@ -113,7 +113,7 @@ export async function resolveVersionReferences(
  * The exact reference that names `resolved` again: a retry of the same operation pins the version
  * the first run resolved, never the line it was asked for.
  */
-export function exactReference(resolved: ResolvedVersion): string {
+export function exactReference(resolved: Pick<ResolvedVersion, 'origin' | 'version'>): string {
   return `${resolved.origin}@${resolved.version}`
 }
 

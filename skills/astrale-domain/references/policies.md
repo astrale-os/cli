@@ -320,9 +320,9 @@ policy: ({ allOf, check, input, ref }) =>
 
 Counted after named-Policy expansion and branch normalization; named helpers reset nothing.
 
-- A Policy: ≤ 8 normalized branches, expanded pattern depth ≤ 4, ≤ 6 Edge-or-`sameNode` leaves per
-  branch, ≤ 4 variables per `exists`, integral repeat bounds `0 ≤ min ≤ max ≤ 3`, ≤ 4 Domain origins,
-  its own included.
+- A Policy: ≤ 8 normalized branches, expanded pattern depth ≤ 8, ≤ 3 nested `exists`, ≤ 6
+  Edge-or-`sameNode` leaves per branch, ≤ 4 variables per `exists`, integral repeat bounds
+  `0 ≤ min ≤ max ≤ 3`, ≤ 4 Domain origins, its own included.
 - Callable checks and Node Class rules: depth ≤ 4, ≤ 8 leaves, ≤ 8 branches.
 - AND distributes: `(A ∨ B ∨ C) ∧ (D ∨ E ∨ F)` is 9 branches.
 - `PL_BUDGET`: simplify the proof topology. Never move authorization into a handler or drop an

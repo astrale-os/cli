@@ -8,6 +8,8 @@
  */
 import { STUDIO_MODES } from '@astrale-os/studio/modes'
 
+import { GIT_REMOTE_HELPER_MODE } from '../src/git-remote/mode'
+
 /** Studio's host: this CLI, loaded only by the mode that asks for it. */
 const studioHost = async () => (await import('../src/studio-host')).cliStudioHost
 
@@ -16,6 +18,12 @@ const studioHost = async () => (await import('../src/studio-host')).cliStudioHos
  * when it names a command.
  */
 export function internalMode(argv: string[] = process.argv): (() => Promise<void>) | undefined {
+  if (argv[2] === GIT_REMOTE_HELPER_MODE) {
+    return async () => {
+      const { runGitRemoteHelper } = await import('../src/git-remote/helper')
+      process.exit(await runGitRemoteHelper(argv.slice(3)))
+    }
+  }
   const run = STUDIO_MODES.get(argv[2] ?? '')
   if (run === undefined) return undefined
   return () => {

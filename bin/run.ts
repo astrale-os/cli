@@ -14,9 +14,12 @@ import { internalMode } from './internal-modes'
 // callback into subcommands at creation time, so setting it on the root only
 // would let subcommand parse errors (e.g. missing required argument) call
 // process.exit() directly — bypassing the renderCommanderError catch below
-// while writeErr suppression still applies, i.e. a silent exit.
+// while writeErr suppression still applies, i.e. a silent exit. Commander 15 copies the output
+// configuration the same way, so errors are silenced on every subcommand too: the catch below
+// renders them.
 function overrideExits(command: Command): void {
   command.exitOverride()
+  command.configureOutput({ writeErr: () => undefined })
   for (const child of command.commands) overrideExits(child)
 }
 
@@ -35,9 +38,10 @@ async function main(): Promise<void> {
   if (finalize) process.on('exit', (code) => finalize(code ?? 0, errorName))
   sweepExpiredSessions(sessions)
 
-  const program = await buildProgram()
+  // Only the command argv names is loaded: the others' modules (the Kernel Schema among them) cost
+  // every invocation their evaluation otherwise.
+  const program = await buildProgram(argv)
   overrideExits(program)
-  program.configureOutput({ writeErr: () => undefined })
 
   try {
     await program.parseAsync(argv)
@@ -45,7 +49,8 @@ async function main(): Promise<void> {
     if (error instanceof CommanderError) {
       if (error.exitCode === 0) process.exit(0)
       errorName = error.code ?? 'CommanderError'
-      process.stderr.write(renderCommanderError(program, error) + '\n')
+      // The report names the commands nearest a mistake: it reads the complete program.
+      process.stderr.write(renderCommanderError(await buildProgram(), error) + '\n')
       // an app reads an embedded launch's refusal on stdout, as every other one
       if (argv.includes('--embedded')) {
         const launch = await import('../src/commands/studio-launch')

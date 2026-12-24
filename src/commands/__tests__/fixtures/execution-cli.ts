@@ -213,5 +213,7 @@ if (process.argv[2] === 'probe-stale') {
   if (process.argv[2] === 'call')
     await cache.set(kernel, 'jobs.example', { issuer: mode === 'caller' ? null : remote })
   const { buildProgram } = await import('../../../program/index')
-  await (await buildProgram()).parseAsync(['node', 'astrale', ...process.argv.slice(2)])
+  const argv = ['node', 'astrale', ...process.argv.slice(2)]
+  // the program the binary builds: only the command argv names
+  await (await buildProgram(argv)).parseAsync(argv)
 }

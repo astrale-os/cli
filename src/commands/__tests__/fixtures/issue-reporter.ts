@@ -1,10 +1,13 @@
 import type { Call } from '@astrale-os/sdk/client'
 import type { ClientSessionOptions, SessionAuth } from '@astrale-os/sdk/client/session'
+import type { Node } from '@astrale-os/sdk/graph/node'
 
 import { credential as credentials } from '@astrale-os/sdk/auth'
 import * as clientSession from '@astrale-os/sdk/client/session'
 import { mock } from 'bun:test'
 import { appendFile } from 'node:fs/promises'
+
+import { nodeListAnswer } from '../../../admin/__tests__/fixture'
 
 // A fake Admin kernel holding one Issue that alice reported. Like the real Kernel, it bounds what
 // a Domain reads for alice by that Domain's own authority, and the Admin Domain holds none over
@@ -77,15 +80,12 @@ class FakeAdminKernelSession {
     const target = (request.target as { readonly raw?: string }).raw ?? String(request.target)
     const as = await this.present(target, request.input)
     if (target === QUERY) {
-      const { select } = (request.input as { readonly ast: { readonly select: { kind: string } } })
-        .ast
-      await record({ kind: 'query', select: select.kind, as })
-      const issues = as === 'admin-domain' ? [] : [{ kind: 'value', value: REPORTED_ISSUE }]
-      return {
-        result:
-          select.kind === 'nodes' ? { kind: 'nodes', nodes: issues } : { kind: 'edges', edges: [] },
-        page: {},
-      }
+      const { list } = (request.input as { readonly document: { readonly list: object } }).document
+      const select = 'nodes' in list ? 'nodes' : 'edges'
+      await record({ kind: 'query', select, as })
+      return nodeListAnswer(
+        select === 'edges' || as === 'admin-domain' ? [] : [REPORTED_ISSUE as unknown as Node],
+      )
     }
     await record({ kind: 'call', target, input: request.input, as })
     return { id: REPORTED_ISSUE.id, reference: 'ASTRALE-1', ...(request.input as object) }
@@ -131,5 +131,7 @@ mock.module('@astrale-os/sdk/client/session', () => ({
 }))
 
 const { buildProgram } = await import('../../../program/index')
-const program = await buildProgram()
-await program.parseAsync(['node', 'astrale', ...process.argv.slice(2)])
+const argv = ['node', 'astrale', ...process.argv.slice(2)]
+// the program the binary builds: only the command argv names
+const program = await buildProgram(argv)
+await program.parseAsync(argv)

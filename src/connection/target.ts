@@ -7,6 +7,7 @@ import type { AstraleConfig } from '../lib/config'
 import type { InstanceStore } from '../lib/instance/bookmarks'
 import type { ManagedInstance, ResolvedInstanceTarget } from '../lib/instance/target'
 
+import { normalizeInstanceKernelUrl } from '../lib/instance/bookmarks'
 import { resolveInstanceTarget } from '../lib/instance/target'
 
 export interface ConnectionOptions {
@@ -45,6 +46,8 @@ export interface ConnectionTarget {
 interface TargetDependencies {
   readonly instances?: InstanceStore
   readonly managed?: (slug: string) => Promise<ManagedInstance>
+  /** The Kernel behind a --url that is not its own address. */
+  readonly kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
 /**
@@ -85,8 +88,14 @@ export async function resolveConnectionTarget(
     ...(dependencies.instances === undefined ? {} : { instances: dependencies.instances }),
     admin: {},
     ...(dependencies.managed === undefined ? {} : { managed: dependencies.managed }),
+    ...(dependencies.kernelBehind === undefined ? {} : { kernelBehind: dependencies.kernelBehind }),
   })
-  return connectionTarget(resolved, options.url)
+  return connectionTarget(
+    resolved,
+    options.url === undefined || options.instance === undefined
+      ? undefined
+      : normalizeInstanceKernelUrl(options.url),
+  )
 }
 
 /** Resolve the configured Admin Domain target without entering managed-instance discovery. */

@@ -88,6 +88,23 @@ export async function ab(
   return { ok: code === 0, data: null, error: stderr.trim() || null }
 }
 
+/**
+ * Whether this command runs inside a macOS sandbox, as Codex runs an agent's commands. Chrome
+ * cannot start there: macOS refuses a sandbox inside another one. A person who already turned
+ * Chrome's own off (`AGENT_BROWSER_ARGS=--no-sandbox`) is left to try.
+ */
+export async function chromeBlockedBySandbox(): Promise<boolean> {
+  if (process.platform !== 'darwin') return false
+  if (process.env.AGENT_BROWSER_ARGS?.includes('--no-sandbox')) return false
+  try {
+    const probe = ['-p', '(version 1)(allow default)', '/usr/bin/true']
+    const { code, stderr } = await run('/usr/bin/sandbox-exec', probe)
+    return code !== 0 && stderr.includes('sandbox_apply')
+  } catch {
+    return false
+  }
+}
+
 // Reads the GUI session from whatever origin the page currently sits on. During
 // an interactive login the page is on the IdP origin, where `/auth/me` 404s and
 // the fetch rejects → {authed:false}; once the router redirects back to the GUI

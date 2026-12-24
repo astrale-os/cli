@@ -1,5 +1,5 @@
 /**
- * Which create-astrale-domain the CLI scaffolds new Domains with: Studio's "new Domain" and
+ * Which scaffolder (`@astrale-os/create-astrale-domain`, formerly the unscoped `create-astrale-domain`) the CLI scaffolds new Domains with: Studio's "new Domain" and
  * `astrale setup` both resolve this one range, and neither passes `--instance`.
  *
  * A scaffold names no instance. Which instance runs a deployment is the operator's choice, made
@@ -23,4 +23,4 @@
 export const SCAFFOLDER_RANGE = '>=0.3.0-beta.163'
 
 /** The npx package spec for {@link SCAFFOLDER_RANGE}. Quote it in a shell (`>=`). */
-export const SCAFFOLDER = `create-astrale-domain@${SCAFFOLDER_RANGE}`
+export const SCAFFOLDER = `@astrale-os/create-astrale-domain@${SCAFFOLDER_RANGE}`

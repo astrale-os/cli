@@ -2,7 +2,8 @@ import type { SchemaApi } from '@astrale-os/sdk/client/schema'
 import type { Path } from '@astrale-os/sdk/graph/path'
 
 import { issuer } from '@astrale-os/sdk/auth'
-import { ClassKey } from '@astrale-os/sdk/schema'
+// the Class addressing alone: the SDK's whole Schema entry compiles the Kernel Schema when loaded
+import { ClassKey } from '@astrale-os/sdk/graph/class'
 
 import type { ConnectionTarget } from './target'
 

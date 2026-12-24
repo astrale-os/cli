@@ -4,6 +4,7 @@ import type { ConnectionContext, KernelCommandOpts } from '../../connection'
 import type { CommandDefinition } from '../../program'
 
 import { runKernelCommand } from '../../connection'
+import { reportingEffect } from '../../connection/effect'
 import { executionStatusCommand } from '../../connection/execution'
 import { targetFlags } from '../../connection/target'
 import { AstraleError } from '../../errors'
@@ -42,13 +43,11 @@ export function installationCommand(operation: Operation, rawId: string, opts: O
             `Read it with ${observe}: only a maintenance session whose phase is awaiting accepts apply.`,
           )
         }
-        await api.apply(id, {
-          index,
-          validation: {
-            ...(opts.validationScope === undefined ? {} : { scope: opts.validationScope }),
-            ...(opts.validationCounts === undefined ? {} : { counts: opts.validationCounts }),
-          },
-        })
+        const validation = {
+          ...(opts.validationScope === undefined ? {} : { scope: opts.validationScope }),
+          ...(opts.validationCounts === undefined ? {} : { counts: opts.validationCounts }),
+        }
+        await reportingEffect({ check: observe }, () => api.apply(id, { index, validation }))
         return { execution: id, signal: `command:${index}`, accepted: true }
       }
       // Only an attempt toward the target reads its abort signal; a return to the source runs on.
@@ -60,7 +59,7 @@ export function installationCommand(operation: Operation, rawId: string, opts: O
           `Read it with ${observe}: an attempt back to the source cannot be aborted.`,
         )
       }
-      await api.abort(id, attempt)
+      await reportingEffect({ check: observe }, () => api.abort(id, attempt))
       return { execution: id, signal: `abort:${attempt}`, accepted: true }
     },
   }

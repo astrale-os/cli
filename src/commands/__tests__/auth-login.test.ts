@@ -35,6 +35,37 @@ const session = async () =>
   JSON.parse(await readFile(join(tmp, 'idp-sessions', 'alice.json'), 'utf8').catch(() => 'null'))
 
 describe('auth login command', () => {
+  test(
+    'refuses a sign-in another account approved, and saves nothing',
+    async () => {
+      let email: string | undefined = 'Marc@acme.com'
+      const server = tokenEndpoint({ mint: () => token(email === undefined ? {} : { email }) })
+      try {
+        await writeIdp(tmp, server.url, CLIENT)
+        const wrong = await runAuthLogin(...LOGIN, '--email', 'lea@acme.com')
+        expect(wrong.exitCode).not.toBe(0)
+        expect(`${wrong.stdout}${wrong.stderr}`).toContain('IDP_ACCOUNT_MISMATCH')
+        expect(`${wrong.stdout}${wrong.stderr}`).toContain('Marc@acme.com signed in')
+        expect(await session()).toBeNull()
+        expect(await readFile(join(tmp, 'identities.json'), 'utf8').catch(() => '')).not.toContain(
+          'alice',
+        )
+
+        email = undefined
+        const unknown = await runAuthLogin(...LOGIN, '--email', 'lea@acme.com')
+        expect(unknown.exitCode).not.toBe(0)
+        expect(await session()).toBeNull()
+
+        email = 'Lea@acme.com'
+        expect((await runAuthLogin(...LOGIN, '--email', 'lea@ACME.com')).exitCode).toBe(0)
+        expect(await session()).not.toBeNull()
+      } finally {
+        await server.stop()
+      }
+    },
+    cliRuns(4),
+  )
+
   test('upgrades unversioned identity state before login, keeping its bytes and keys', async () => {
     const accessToken = token()
     const server = tokenEndpoint({ mint: () => accessToken })
@@ -164,6 +195,77 @@ describe('auth login command', () => {
         expect((await recorded()).claims).toEqual({ email: 'alice@new.example.com', name: 'Alice' })
       } finally {
         await server.stop()
+      }
+    },
+    cliRuns(2),
+  )
+  test(
+    'prints the sign-in link and code on stderr when stdout is not a terminal, as for an agent',
+    async () => {
+      const accessToken = token({ email: 'lea@acme.com' })
+      let polls = 0
+      const server = Bun.serve({
+        port: 0,
+        fetch: async (request) => {
+          const path = new URL(request.url).pathname
+          if (path === '/device') {
+            return Response.json({
+              device_code: 'device_123',
+              user_code: 'ABCD-EFGH',
+              verification_uri: 'https://idp.example/activate',
+              verification_uri_complete: 'https://idp.example/activate?user_code=ABCD-EFGH',
+              expires_in: 60,
+              interval: 1,
+            })
+          }
+          if (path === '/token') {
+            polls += 1
+            return Response.json({
+              access_token: accessToken,
+              token_type: 'Bearer',
+              expires_in: 3600,
+            })
+          }
+          return new Response('missing', { status: 404 })
+        },
+      })
+      const issuer = `http://${server.hostname}:${server.port}`
+      try {
+        await writeIdp(tmp, issuer, CLIENT)
+        await writeFile(
+          join(tmp, 'idps', 'test', 'metadata.json'),
+          JSON.stringify({
+            issuer,
+            token_endpoint: `${issuer}/token`,
+            device_authorization_endpoint: `${issuer}/device`,
+            jwks_uri: `${issuer}/jwks`,
+          }),
+        )
+
+        // An agent's shell: stdout is a pipe, and --json keeps stdout for the one result.
+        const login = await runAuthLogin(
+          '--idp',
+          'test',
+          '--name',
+          'alice',
+          '--email',
+          'lea@acme.com',
+          '--json',
+        )
+        expect(login.exitCode).toBe(0)
+        expect(polls).toBe(1)
+        expect(login.stderr).toContain(
+          'Open this link to sign in: https://idp.example/activate?user_code=ABCD-EFGH',
+        )
+        expect(login.stderr).toContain('Code: ABCD-EFGH')
+        expect(login.stderr).toContain('Sign in as lea@acme.com.')
+        expect(JSON.parse(login.stdout)).toMatchObject({
+          identity: 'alice',
+          has_access_token: true,
+        })
+        expect((await session()).access_token).toBe(accessToken)
+      } finally {
+        await server.stop(true)
       }
     },
     cliRuns(2),

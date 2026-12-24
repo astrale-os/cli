@@ -19,11 +19,16 @@ composition and Roles; your Domain owns its business record, its Roles and its b
   accounts, groups, Roles and Domains, and grants every Shell Role). There is no guest profile:
   whoever only opens the Views it is given holds Kernel `reader` and a `view_access` to each.
 - **Atomic Shell Roles** a release may ask for: `user.reader`, `user.writer`, `group.reader`,
-  `group.writer`, `directory.provisioner`, `user-profile.reader`, `group-profile.reader` and
-  `os.viewer`. `user-profile.self-writer` lets a person change their own name and picture; an
+  `group.writer`, `directory.provisioner`, `service-account.admin`, `user-profile.reader`,
+  `group-profile.reader` and `os.viewer`. `user-profile.self-writer` lets a person change their own name and picture; an
   administrator grants it to `workspace.member` or leaves it off.
 - **Directory.** An external directory (Entra ID through WorkOS) may provide accounts and groups.
   It writes no Role and no business record, and your Domain code is the same with or without it.
+- **The signed-in person's id.** The account is the Identity the person signs in with, so its
+  NodeId is the one to link (an owner, an assignee): in a View, `useSelf().id` from
+  `@astrale-os/shell-react`; in an Action, `caller.identity` of its context; from the CLI,
+  `astrale get @self -i <slug> --json` (its `id`), and `@self` in a call param
+  (`astrale call <path> owner=@self -i <slug>`).
 
 ## Prerequisites
 
@@ -32,6 +37,20 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 - `requirements` from `@astrale-os/sdk/domain` takes `roles` and `scopes` (the SDK's
   `docs/requirements.md`).
 - Check the installed Shell callables with `astrale introspect` before calling them.
+- The Shell's Schema is the npm package `@astrale-domains/shell`, from its `latest` tag:
+  `pnpm add -w @astrale-domains/shell@latest`. Declare it in `dependencies: { shell: ShellSchema }` and reference
+  `S.classes.User` from an Edge end.
+- That package must describe the Shell the instance runs. Typecheck, lint, tests and build all pass
+  against another version; the Views then fail when they read a User (`has no value for
+  kernel.astrale.ai:class.Named.property.name`). Compare the two revisions before the first deploy:
+
+  ```sh
+  astrale introspect /:shell.astrale.ai -i <slug>   # `revision` is the installed Shell
+  pnpm exec bun -e "import { ShellSchema } from '@astrale-domains/shell'; import { schema } from '@astrale-os/sdk/schema'; console.log(schema.resolve(ShellSchema).revision)"
+  ```
+
+  When they differ, install the package version whose revision matches, or have the instance's Shell
+  updated first.
 
 ## Wire a Domain
 
@@ -62,6 +81,7 @@ import {
   core,
   defineSchema,
   edgeClass,
+  fullMatch,
   method,
   nodeClass,
   policy,
@@ -103,7 +123,11 @@ export const roles = {
 export const Employee = nodeClass({
   icon: classIcon.lucide(IdCard),
   extends: [K.classes.Named, K.classes.Timestamped],
-  properties: { email: z.string().email(), employeeNumber: z.string().min(1) },
+  properties: {
+    // z.string().email() fails the build: a format is a fullMatch I-Regexp (schema.md, Properties)
+    email: z.string().max(254).check(fullMatch('[^@ ]+@[^@ ]+\\.[^@ ]+')),
+    employeeNumber: z.string().min(1),
+  },
   policies: {
     read: ({ anyOf, check, ref, self }) =>
       anyOf(check(hasRole, ref(roles.reader)), check(signsInAsEmployee, { employee: self })),
@@ -111,7 +135,7 @@ export const Employee = nodeClass({
   },
 })
 
-// schema/modules/employee/edges/holds-account.ts: deleting the account keeps the record.
+// schema/modules/employee/classes/holds-account.ts: deleting the account keeps the record.
 export const holds_account = edgeClass.directed({
   inheritance: 'final',
   abstract: false,
@@ -175,16 +199,11 @@ export const schema = defineSchema('employees.example', {
 
 ```ts
 // domain.ts
-import { S } from '@astrale-domains/shell'
 import { defineDomain, requirements } from '@astrale-os/sdk/domain'
 import { K, schema as language } from '@astrale-os/sdk/schema'
 
 import { schema } from '#schema'
 import runtime from './runtime.js'
-
-const own = language.resolve(schema).core.nodes
-const admin = S.core.nodes['workspace.admin']
-const User = S.classes.User
 
 export const domain = defineDomain({
   schema,
@@ -194,29 +213,48 @@ export const domain = defineDomain({
       // The installed Domain: its own Queries and Mutations, and the Shell account methods (P4).
       { role: K.core.nodes['graph.reader'], members: [requirements.domain] },
       { role: K.core.nodes['graph.writer'], members: [requirements.domain] },
-      { role: S.core.nodes['user.writer'], members: [requirements.domain] },
+      { role: language.resolve(schema).dependencies.shell.core.nodes['user.writer'], members: [requirements.domain] },
+      // Any Query of the Domain that reads or lists accounts.
+      { role: language.resolve(schema).dependencies.shell.core.nodes['user.reader'], members: [requirements.domain] },
       // Its Roles: the Team matrix (P6) and Shell admin as granter (P7).
-      { role: own.administrator, members: [own.it], granters: [admin] },
-      { role: own.reader, members: [own.it, own.sales], granters: [admin] },
-      { role: own.worker_operator, members: [own.sales], granters: [admin] },
+      {
+        role: language.resolve(schema).core.nodes.administrator,
+        members: [language.resolve(schema).core.nodes.it],
+        granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
+      },
+      {
+        role: language.resolve(schema).core.nodes.reader,
+        members: [language.resolve(schema).core.nodes.it, language.resolve(schema).core.nodes.sales],
+        granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
+      },
+      {
+        role: language.resolve(schema).core.nodes.worker_operator,
+        members: [language.resolve(schema).core.nodes.sales],
+        granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
+      },
     ],
     scopes: [
-      { on: User.static.methods.create, operations: ['call'] },
-      { on: S.classes.Invitation.static.methods.send, operations: ['call'] },
-      { on: User.methods.deactivate, operations: ['call'] },
-      { on: User.methods.reactivate, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.User.static.methods.create, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.Invitation.static.methods.send, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.User.methods.deactivate, operations: ['call'] },
+      { on: language.resolve(schema).dependencies.shell.classes.User.methods.reactivate, operations: ['call'] },
     ],
   }),
 })
 ```
 
+- `domain.ts` neither imports `@astrale-domains/shell` nor declares constants: the linter refuses both
+  (`ROOT-COMPOSE`). Reach Shell through `language.resolve(schema).dependencies.shell`, inline.
 - `user.writer` is installable because Shell `workspace.admin` is its granter: the installer must
-  be able to grant every Role the release asks for (`roles.md`, Installing). Ask `user.reader` only
-  if the Domain reads accounts.
-- Your Team may hold a dependency's Role (`{ role: agencies.core.nodes.reader, members: [own.it] }`),
+  be able to grant every Role the release asks for (`roles.md`, Installing). Ask `user.reader`
+  as soon as the Domain reads accounts, even to list people in a select: without it the View fails
+  with `shell.astrale.ai:class.User … may not be read`, which names no Role, while typecheck, lint,
+  tests and build pass. `user-profile.reader` does not cover the account.
+- Below, `own` is short for `language.resolve(schema).core.nodes`. Your Team may hold a dependency's
+  Role (`{ role: agencies.core.nodes.reader, members: [own.it] }`),
   and a dependent Domain may name your Team member of its own Roles
   (`{ role: own.reader, members: [employees.core.nodes.it] }`). A holder is the Domain, one of its
-  own Core Identities, or a Core Identity of a Domain in its dependency closure — the last only
+  own Core Identities, or a Core Identity of a Domain in its dependency closure, the last only
   toward your own Roles (`A Core Identity of a dependency holds only the Domain's own Roles.`), so no
   two Domains ever declare the same membership; anything else refuses the release.
 - Release bindings are projected again at each install: a membership removed by hand comes back.
@@ -232,7 +270,12 @@ export const activate = defineWorkflow<typeof schema>()(
   'Employee.activate',
   async ({ domain, self, step }) => {
     const { User, Invitation } = domain.dependencies.shell.classes
-    const employee = await step.query('read-employee', employeeContact, { employee: self })
+    const employee = await step.query(
+      'read-employee',
+      employeeContact,
+      { employee: self },
+      { as: 'executor' },
+    )
     // Idempotent on the email: returns the existing account, invited or directory-provided.
     const { user } = await step.call(
       'create-account',
@@ -240,8 +283,9 @@ export const activate = defineWorkflow<typeof schema>()(
       { email: employee.email, name: employee.name },
       { as: 'executor' },
     )
-    await step.mutate('link-account', linkAccount, { employee: self, account: user })
-    await step.mutate('join-workers', joinWorkersTeam, { account: user }) // extends_with → Team workers
+    await step.mutate('link-account', linkAccount, { employee: self, account: user }, { as: 'executor' })
+    // extends_with → Team workers
+    await step.mutate('join-workers', joinWorkersTeam, { account: user }, { as: 'executor' })
     await step.call('invite', Invitation.static.methods.send, { user }, { as: 'executor' })
     return { user }
   },
@@ -315,16 +359,8 @@ user's access.
 ## Migrating from the subclass model
 
 Domains on the subclass model extend `Shell.User` and `Shell.Group`, maintain `member_of_group`
-and write memberships from bootstrap functions. Their guide, deprecated:
-[legacy/users.md](legacy/users.md); never start new work from it.
-
-An instance moves in two independent steps:
-
-1. **The instance's Shell.** An operator installs a Shell with Roles and runs its two account
-   migrations: [legacy/shell-roles-upgrade.md](legacy/shell-roles-upgrade.md). Domains built against
-   the subclass model stay installed, unrebuilt; the few behaviours that change for them are listed
-   there.
-2. **Each Domain.** Its authors move it to the model above, in a release of their own.
+and write memberships from bootstrap functions. Shell 0.6.0 makes `User` and `Group` final and no
+longer carries that model nor its account migrations. Each Domain moves to the model above in a release of its own, by the table below.
 
 | Subclass model | Roles model |
 | --- | --- |

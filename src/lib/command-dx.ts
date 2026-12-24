@@ -65,7 +65,19 @@ export function renderCommanderError(
         '',
         'Usage:',
         `  astrale ${usage}`,
+        '',
+        `Run astrale ${matched.path.join(' ')} --help for its options.`,
       ].join('\n'),
+      machine,
+    )
+  }
+
+  // The command is known: its help answers, not its neighbours' names.
+  if (error.code === 'commander.unknownOption' && matched.command.commands.length === 0) {
+    return maybeMachine(
+      [error.message, '', `Run astrale ${matched.path.join(' ')} --help for its options.`].join(
+        '\n',
+      ),
       machine,
     )
   }

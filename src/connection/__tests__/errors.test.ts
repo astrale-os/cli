@@ -15,7 +15,11 @@ const INVOCATION = { source: 'https://kernel.test', id: 'errors' } as Constructo
 /** An install whose call failed before the Kernel answered any Execution. */
 const LIFECYCLE = {
   lifecycle: 'install' as const,
-  recovery: { operation: 'operation-1', fresh: 'astrale domain install https://a.test' },
+  recovery: {
+    operation: 'operation-1',
+    resend: 'astrale domain install https://a.test --operation operation-1',
+    fresh: 'astrale domain install https://a.test',
+  },
 }
 
 type ResponseArguments = ConstructorParameters<typeof ResponseError>
@@ -96,10 +100,12 @@ describe('transport failures', () => {
     expect(delivered).toMatchObject({
       error: 'TIMEOUT',
       transport: { kind: 'invocation', delivery: 'unknown' },
-      ...LIFECYCLE.recovery,
+      operation: 'operation-1',
+      resend: LIFECYCLE.recovery.resend,
     })
-    // Never the same operation again: a rerun is planned anew and may conflict.
-    expect(delivered).not.toHaveProperty('replay')
+    // Both could run under two operations, in any order: never a fresh one.
+    expect(delivered).not.toHaveProperty('fresh')
+    expect(delivered).not.toHaveProperty('execution')
     const notSent = transportFailure('Send failed.', 'send', {
       kind: 'invocation',
       delivery: 'not-sent',
@@ -202,6 +208,14 @@ describe('Kernel refusals', () => {
       }),
     )
     expect(query).toContain('/steps/0/via/0  QUERY_DEFINITION_NOT_EDGE')
+    expect(query).not.toContain('astrale query --help')
+    const unread = await human(
+      refusal(1003, {
+        code: 'QUERY_INPUT_INVALID',
+        details: { phase: 'decode', refusals: [{ code: 'QUERY_SHAPE', path: '/document/list' }] },
+      }),
+    )
+    expect(unread).toContain('Run `astrale query --help` for the Query v7 grammar')
 
     const issuer = await human(
       refusal(5001, {
@@ -217,6 +231,52 @@ describe('Kernel refusals', () => {
     expect(issuer).toContain('installed issuer: https://old.example')
     expect(issuer).toContain('replacement issuer: https://new.example')
     expect(issuer).toContain('--allow-issuer-change=grc.example')
+    expect(issuer).not.toContain('uninstall')
+  })
+
+  test('print what a refused schema change states, refused at once or by its Execution', async () => {
+    const code = 'SCHEMA_REVISION_CONFLICT'
+    const details = { phase: 'guard', origin: 'crm.test', expected: 'sha256:1', actual: 'sha256:2' }
+    const waited = new AstraleError(code, 'Domain revision conflicts with current state.')
+    waited.details = details
+    for (const error of [waited, refusal(4001, { code, details })]) {
+      const printed = await human(error)
+      expect(printed).toContain('crm.test: expected sha256:1, found sha256:2')
+    }
+    expect((await machine(waited)).json).toMatchObject({ error: code, details })
+  })
+
+  test('a refusal whose cause its reason does not state advises nothing', async () => {
+    const unstated = [
+      // A Core element changed on both sides: the Kernel names no cause, older ones no Domain.
+      [5001, { code: 'SCHEMA_UPGRADE_INCOMPATIBLE', details: { phase: 'upgrade' } }],
+      [
+        5001,
+        {
+          code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+          details: { phase: 'upgrade', origin: 'crm.test', issue: 'of-a-later-kernel' },
+        },
+      ],
+      // The limit may be the owning Domain's, or allow no Schedule: the caller may hold none.
+      [4003, { code: 'SCHEDULE_REFUSED', details: { cause: 'LIMIT' } }],
+      [4003, { code: 'SCHEDULE_REFUSED', details: { cause: 'REQUIRED_CLAIM', claim: 'team' } }],
+      [4003, { code: 'SCHEDULE_REFUSED', details: {} }],
+    ] as const
+    for (const [code, reason] of unstated) {
+      for (const message of [
+        'Scalar merge reached an impossible recursive branch.',
+        'Schema operation is not supported.',
+      ]) {
+        const error = new ResponseError(code, message, INVOCATION, reason)
+        expect((await machine(error)).json).toEqual({
+          error: 'RESPONSE_ERROR',
+          code,
+          message,
+          reason,
+        })
+        expect(await human(error)).not.toMatch(/uninstall|--destructive|delete|check/iu)
+      }
+    }
   })
 
   /** @evidence TEST-CLI-CONNECTION-ADMITS-BOUNDED-REASONS */
@@ -257,7 +317,10 @@ describe('client and unknown failures', () => {
         return error
       }
     })()
-    expect((await machine(pathError)).json).toMatchObject({ error: 'PATH_INVALID' })
+    expect((await machine(pathError)).json).toMatchObject({
+      error: 'PATH_INVALID',
+      hint: 'Did you mean @not-a-path?',
+    })
     expect(
       (await machine(new SessionError('Session timed out.', { failure: 'timeout' }))).json,
     ).toEqual({ error: 'TIMEOUT', message: 'Session timed out.' })
@@ -291,7 +354,7 @@ describe('client and unknown failures', () => {
     expect(json).toMatchObject({
       error: 'CLI_OUTDATED',
       message: expect.stringContaining(`a Domain Bundle: ${NEWER_DOMAIN.pointer}: `),
-      hint: expect.stringMatching(/astrale update$/u),
+      hint: expect.stringMatching(/astrale update; .*: astrale update --channel beta$/u),
       details: { refusals: [{ code: 'STRUCTURE_UNKNOWN_FIELD', pointer: NEWER_DOMAIN.pointer }] },
     })
   })

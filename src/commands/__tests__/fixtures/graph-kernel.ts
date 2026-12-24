@@ -65,6 +65,17 @@ class FakeKernelSession {
     const target = (request.target as { readonly raw?: string }).raw ?? String(request.target)
     const as = await this.present(target, request.input)
     await record({ kind: 'call', target, as })
+    if (target === QUERY && JSON.stringify(request.input).includes('astrale.query/7')) {
+      const nodes = as === 'self' ? [ISSUE] : []
+      return {
+        facts: nodes.map(({ id, props }) => ({ fact: id, values: props, withheld: [] })),
+        list: {
+          complete: true,
+          items: nodes.map(({ id, class: c }) => ({ fact: id, class: c, branches: {} })),
+        },
+        schema: 'fake-schema',
+      }
+    }
     if (target === QUERY) {
       const nodes = as === 'self' ? [ISSUE] : []
       return {
@@ -120,5 +131,7 @@ mock.module('@astrale-os/sdk/client/session', () => ({
 }))
 
 const { buildProgram } = await import('../../../program/index')
-const program = await buildProgram()
-await program.parseAsync(['node', 'astrale', ...process.argv.slice(2)])
+const argv = ['node', 'astrale', ...process.argv.slice(2)]
+// the program the binary builds: only the command argv names
+const program = await buildProgram(argv)
+await program.parseAsync(argv)

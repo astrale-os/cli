@@ -238,6 +238,24 @@ export function resolveInstanceKey(store: InstanceStore, identifier: string): st
 }
 
 /**
+ * The key of the one bookmark whose Astrale address starts with the label `label`
+ * (`https://<label>.astrale.cloud`). Several refuse: the label alone does not say which is meant.
+ */
+export function bookmarkKeyAtAddress(store: InstanceStore, label: string): string | undefined {
+  const matches = Object.entries(store.instances).filter(
+    ([, { url }]) =>
+      url !== undefined && isManagedRoute(url) && new URL(url).hostname.split('.')[0] === label,
+  )
+  if (matches.length <= 1) return matches[0]?.[0]
+  throw new AstraleError(
+    'INSTANCE_AMBIGUOUS',
+    `Several bookmarked instances have an address that starts with "${label}":\n` +
+      matches.map(([key, { url }]) => `  - ${key} (${url})`).join('\n'),
+    'Name one of them with -i.',
+  )
+}
+
+/**
  * Find other bookmarks for the same normalized Kernel URL whose TLS trust
  * configuration differs. System trust (`undefined`) is a configuration too:
  * mixing it with a custom CA is exactly as significant as mixing two CA files.
@@ -400,7 +418,7 @@ export function isManagedRoute(input: string): boolean {
   } catch {
     return false
   }
-  return url.protocol === 'https:' && url.hostname.endsWith('.astrale.ai')
+  return url.protocol === 'https:' && /\.astrale\.(?:ai|cloud)$/u.test(url.hostname)
 }
 
 function withoutDomainIssuer(entry: InstanceEntry): InstanceEntry {
@@ -557,7 +575,7 @@ export function normalizeInstanceKernelUrl(url: string): string {
   } catch {
     return url
   }
-  if (!isRegionRoutedInstanceRoot(parsed)) return url.replace(/\/$/, '')
+  if (!isRoutedInstanceRoot(parsed)) return url.replace(/\/$/, '')
 
   parsed.pathname = '/api'
   return parsed.toString().replace(/\/$/, '')
@@ -574,11 +592,15 @@ function normalizeIssuerUrl(url: string): string {
   }
 }
 
-/** The root of an instance the Admin router serves: `https://<slug>.<region>.astrale.ai`. */
-function isRegionRoutedInstanceRoot(url: URL): boolean {
+/**
+ * The root of an instance the Admin router serves: `https://<slug>.<region>.astrale.ai`, or any
+ * address under `astrale.cloud`, which only instances use.
+ */
+function isRoutedInstanceRoot(url: URL): boolean {
   if (url.pathname !== '' && url.pathname !== '/') return false
   if (url.search || url.hash) return false
 
+  if (url.hostname.endsWith('.astrale.cloud')) return true
   const labels = url.hostname.toLowerCase().split('.')
   return (
     labels.length === 4 &&

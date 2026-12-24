@@ -27,6 +27,8 @@ export function deploymentFixture(input: {
   readonly release: `sha256:${string}`
   readonly build: `sha256:${string}`
   readonly commit?: DeploymentCommitV1 | null
+  /** The SDK version the deployer declares; its record declares none without it. */
+  readonly sdkVersion?: string
   /** A variable that makes another configuration, so another address, for the same build. */
   readonly variant?: string
 }): { readonly url: string; readonly label: string; readonly record: DeploymentRecordV1 } {
@@ -54,6 +56,7 @@ export function deploymentFixture(input: {
     configuration: configurationDigest(configuration),
     providerScript: label,
     commit: input.commit ?? null,
+    ...(input.sdkVersion === undefined ? {} : { sdkVersion: input.sdkVersion }),
   })
   return { url: `https://${label}.${ROUTING_DOMAIN}`, label, record }
 }

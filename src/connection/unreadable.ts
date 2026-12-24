@@ -1,7 +1,6 @@
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 
 import { ClientError } from '@astrale-os/sdk/client'
-import { bundle } from '@astrale-os/sdk/schema'
 
 import pkg from '../../package.json' with { type: 'json' }
 import { AstraleError } from '../errors'
@@ -36,7 +35,7 @@ export class CliOutdatedError extends AstraleError {
     super(
       'CLI_OUTDATED',
       `This CLI (${pkg.version}) cannot read ${subject}${reason}.`,
-      'A newer Astrale SDK or Kernel produced it. Update the CLI: astrale update',
+      'A newer Astrale SDK or Kernel produced it. Update the CLI: astrale update; for a Domain on a beta SDK (@astrale-os/create-astrale-domain@beta): astrale update --channel beta',
       options,
     )
     this.details = { cliVersion: pkg.version, refusals }
@@ -57,12 +56,36 @@ export function unreadableData(error: unknown): CliOutdatedError | undefined {
 function bundleRefusals(error: unknown): readonly Refusal[] | undefined {
   let cause = error
   for (let depth = 0; cause instanceof Error && depth < MAXIMUM_CAUSES; depth += 1) {
-    if (cause instanceof bundle.Error) {
+    if (isBundleError(cause)) {
       return cause.diagnostics.map(({ code, pointer, message }) => ({ code, pointer, message }))
     }
     cause = cause.cause
   }
   return undefined
+}
+
+/**
+ * A Bundle decoder's refusal: `bundle.Error` of the SDK's Schema entry, named `BundleError`, with
+ * the diagnostics it refused the Bundle with. Told by that name and shape, not by its class: that
+ * entry compiles the Kernel Schema when it loads, which every command that only reads a Kernel's
+ * answers would otherwise pay on each start.
+ */
+function isBundleError(
+  error: Error,
+): error is Error & { readonly diagnostics: readonly Refusal[] } {
+  if (error.name !== 'BundleError') return false
+  const diagnostics: unknown = (error as { diagnostics?: unknown }).diagnostics
+  return (
+    Array.isArray(diagnostics) &&
+    diagnostics.every(
+      (each: unknown) =>
+        typeof each === 'object' &&
+        each !== null &&
+        typeof (each as Refusal).message === 'string' &&
+        ['string', 'undefined'].includes(typeof (each as Refusal).code) &&
+        ['string', 'undefined'].includes(typeof (each as Refusal).pointer),
+    )
+  )
 }
 
 /** The messages of a failure and its causes, outermost first. */

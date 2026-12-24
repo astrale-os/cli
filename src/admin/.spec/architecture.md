@@ -18,7 +18,9 @@ semantic owner.
 
 ## Performance contract
 
-`instance list` performs one `Instance.list` call. With `--fleet`, a Fleet's administrators add one
+The Admin inventory of `instance list` (`--admin-only`, `--fleet`, `--include-retired`) performs
+one `Instance.list` call; the default listing reads the sign-in directory
+(`/directory/instances` on the Admin Domain's origin) instead, with no Admin Kernel call. With `--fleet`, a Fleet's administrators add one
 decision and one Fleet inventory Query of at most 40 pages of 256 Instances. Exact NodePath
 lifecycle operations use a bounded direct lookup so a terminal delete can still be retried after
 response loss without depending on public inventory. The journey performs no schema-discovery call

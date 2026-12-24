@@ -31,6 +31,7 @@ import { captureProcess, human } from '../../__tests__/fixtures/process'
 import { precheckSchedules } from '../install-precheck'
 import { scheduleLines } from '../install-schedules'
 import { installByReference } from '../release-install'
+import { heldOperations, TARGET } from './operations.fixture'
 
 /**
  * The schedules of an install (ADR-10): before it is sent, the CLI lists what each root declares
@@ -376,7 +377,11 @@ function install(options: {
   const deps: Partial<ReferenceInstallDependencies> = {
     createOperationId: () => GENERATED,
     withClientSession: (async (_opts: unknown, action: (context: never) => Promise<unknown>) =>
-      action({ session } as never)) as unknown as ReferenceInstallDependencies['withClientSession'],
+      action({
+        session,
+        target: TARGET,
+      } as never)) as unknown as ReferenceInstallDependencies['withClientSession'],
+    operations: heldOperations(),
     lifecycle: (() => session.schema) as unknown as ReferenceInstallDependencies['lifecycle'],
     openRegistry: async () => {
       throw new Error('The registry is not read for a URL install the pre-check passes.')

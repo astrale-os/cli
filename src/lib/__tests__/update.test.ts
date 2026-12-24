@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -102,6 +112,10 @@ describe('standalone update', () => {
       channel: 'alpha',
     })
     expect(await Bun.file(`${install.bin}.previous`).exists()).toBe(false)
+    // An installation older than git-remote-astrale gets it with the update.
+    expect(await readFile(join(install.root, 'bin', 'git-remote-astrale'), 'utf8')).toContain(
+      '__git-remote-helper',
+    )
   })
 
   test('a check compares recorded and released versions without replacing anything', async () => {
@@ -174,13 +188,16 @@ describe('standalone update', () => {
   test('a metadata commit failure puts the previous executable back', async () => {
     const install = await installation('1.0.0', { version: '1.1.0' })
     const before = await install.state()
-    await chmod(join(install.root, 'home'), 0o555)
-    try {
-      await expect(updateAstrale(install.request())).rejects.toThrow()
-    } finally {
-      await chmod(join(install.root, 'home'), 0o755)
-    }
+    // A name too long for the temporary file beside it: the commit fails for root too, whom a
+    // read-only directory does not stop.
+    const metadata = join(install.root, 'home', `${'i'.repeat(240)}.json`)
+    await rename(install.metadata, metadata)
+    await expect(updateAstrale(install.request({ installPath: metadata }))).rejects.toMatchObject({
+      code: 'ENAMETOOLONG',
+    })
+    await rename(metadata, install.metadata)
     expect(await install.state()).toEqual(before)
+    expect(await readdir(join(install.root, 'bin'))).toEqual(['astrale'])
   })
 
   test('only the recorded script installation, owned by the running binary, may update', async () => {

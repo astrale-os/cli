@@ -15,7 +15,13 @@ import type { CommandDefinition } from '../program/index'
 import { withClientSession } from '../connection'
 import { AgentBrowserMissingError, AstraleError, InternalError } from '../errors'
 import { notOwnerError } from '../lib/admin/ownership'
-import { ab, AGENT_BROWSER_REPO, BROWSER_DIR, findAgentBrowser } from '../lib/browser/agent-browser'
+import {
+  ab,
+  AGENT_BROWSER_REPO,
+  BROWSER_DIR,
+  chromeBlockedBySandbox,
+  findAgentBrowser,
+} from '../lib/browser/agent-browser'
 import { readInstances } from '../lib/instance/bookmarks'
 import { findFreePort } from '../lib/port'
 import { findOnPath, openUrl, run, spawnHandle } from '../lib/proc'
@@ -94,6 +100,8 @@ export type ViewOpts = KernelCommandOpts &
     idleMs?: number
     /** Internal Studio host override; ordinary CLI calls resolve their own executable. */
     serveRuntime?: { file: string; args: string[] }
+    /** `full`: the page draws the View alone, without the session bar (`astrale studio`). */
+    frame?: 'full'
   }
 
 // the ports the Studio's page frames a preview from (`frame-src`), and an app admits
@@ -124,7 +132,7 @@ export async function resolveSession(
       const candidate = await resolveInstalledDomainView(context, parsed.path)
       return { domain: String(candidate.target), candidates: [candidate], entrypoint: candidate }
     }
-    return resolveDomainViews(context, parsed.origin)
+    return resolveDomainViews(context, parsed.origin, { entrypoint: !opts.list && !opts.view })
   }
   // The owner resolves as root: running a View as an Identity never requires that Identity, or the
   // CLI identity, to be allowed to discover it.
@@ -365,6 +373,7 @@ export function createViewServeConfig(
     | 'allowIdentity'
     | 'as'
     | 'creds'
+    | 'frame'
     | 'idleMs'
     | 'instance'
     | 'owner'
@@ -409,6 +418,7 @@ export function createViewServeConfig(
       ? { identities: [...new Set([record.identity!, ...opts.allowIdentity])] }
       : {}),
     idleMs: opts.idleMs ?? IDLE_MS,
+    ...(opts.frame === undefined ? {} : { frame: opts.frame }),
   }
 }
 
@@ -482,6 +492,8 @@ async function reportOpened(
         state: state?.state ?? 'unopened',
         error: state?.error,
         driver: mode === 'agent' ? { profile: VIEW_PROFILE, headed: !!opts.headed } : mode,
+        // The exact command that drives this page; any other agent-browser session is another browser.
+        ...(mode === 'agent' ? { drive: driveHint(!!opts.headed) } : {}),
       },
       opts,
     )
@@ -643,8 +655,8 @@ export default {
   afterHelpText: `
 What it does:
   Renders ONE view - no GUI, no cookies, no WorkOS. Every View belongs to its
-  Domain: a Domain origin opens its entrypoint (or --view <name>) from the
-  Domain's View catalog, and an explicit ViewPath resolves from authenticated
+  Domain: a Domain origin opens its entrypoint (or --view <name>), read from
+  the Domain's View Nodes, and an explicit ViewPath resolves from authenticated
   installation introspection. A View that shows one node selects it through its
   own internal routing; there is no target node to pass.
   It then starts a loopback session server that supplies the shell
@@ -702,6 +714,15 @@ Examples:
     if (wantsAgentBrowser && !(await findAgentBrowser())) {
       throw new AgentBrowserMissingError('view', AGENT_BROWSER_REPO, 'use --browser / --no-open')
     }
+    // Before any start: agent-browser would leave a daemon born in the sandbox, and the same
+    // command run outside it would reach that daemon and fail again.
+    if (wantsAgentBrowser && (await chromeBlockedBySandbox())) {
+      throw new AstraleError(
+        'VIEW_START_FAILED',
+        "Chrome cannot start inside this agent's sandbox.",
+        'Ask the person to approve running this same command outside the sandbox, or give them the link to the app to open themselves.',
+      )
+    }
 
     if (opts.asOwner) {
       opts = { ...opts, owner: await establishViewOwner(opts) }
@@ -709,7 +730,7 @@ Examples:
     const { view, candidates } = await resolveSession(spec, opts)
     if (opts.list) {
       if (isMachine(opts)) output(candidates, opts)
-      else if (candidates.length === 0) log.dim('This Domain publishes no views.')
+      else if (candidates.length === 0) log.dim('This account sees no View of this Domain.')
       else {
         for (const c of candidates) {
           console.log(

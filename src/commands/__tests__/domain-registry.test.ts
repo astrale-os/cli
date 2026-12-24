@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import { parse as parseYaml } from 'yaml'
 import type { AdminRegistryApi, RegistryIndexV1 } from '../../admin/registry'
 import type { RegistryCommandDependencies } from '../domain-registry/shared'
 
+import { deploymentFixture, recordServer } from '../../__tests__/fixtures/deployment-record'
 import { connectAdminRegistry } from '../../admin/registry'
 import {
   digestOf,
@@ -16,6 +17,8 @@ import {
   type FakeAdminOptions,
   type FakeDomain,
 } from '../../admin/registry/__tests__/fake-admin'
+import { readDeploymentRecord } from '../../lib/deployment/record'
+import { stripAnsi } from '../../lib/terminal/format'
 import { runBundle } from '../domain-registry/bundle'
 import { runClaim } from '../domain-registry/claim'
 import { runPublish } from '../domain-registry/publish'
@@ -39,6 +42,18 @@ function domain(): FakeDomain {
       publication('p142', '1.4.2', r142, { yankedAt: '2026-10-01T00:00:00.000Z' }),
       publication('p200rc', '2.0.0-rc.1', r200),
     ],
+  }
+}
+
+/** Run `work` as on a terminal: stdout is a TTY. */
+async function onTerminal(work: () => Promise<void>): Promise<void> {
+  const isTTY = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
+  Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true })
+  try {
+    await work()
+  } finally {
+    if (isTTY === undefined) delete (process.stdout as { isTTY?: boolean }).isTTY
+    else Object.defineProperty(process.stdout, 'isTTY', isTTY)
   }
 }
 
@@ -95,33 +110,123 @@ describe('astrale domain versions', () => {
   })
 
   test('on a TTY, --format json prints the document instead of the table', async () => {
-    const isTTY = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
-    Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true })
-    try {
+    await onTerminal(async () => {
       const run = harness('installer')
       expect(await runVersions(ORIGIN, { format: 'json' }, run.dependencies)).toBe(0)
       expect((run.stdout() as unknown as RegistryIndexV1).format).toBe('astrale.registry-index')
-    } finally {
-      if (isTTY === undefined) delete (process.stdout as { isTTY?: boolean }).isTTY
-      else Object.defineProperty(process.stdout, 'isTTY', isTTY)
-    }
+    })
   })
 
   test('the human table follows Résolution [.79737]', async () => {
     const admin = fakeAdmin({ caller: 'installer', domains: [domain()] })
     const index = await connectAdminRegistry(admin.context).index(ORIGIN)
-    expect(versionRows(index)).toEqual([
+    expect(versionRows(index, [])).toEqual([
       {
         version: '2.0.0-rc.1',
         digest: `${r200.releaseDigest.slice(0, 19)}…`,
+        sdk: 'unknown',
         status: 'pre-release',
       },
-      { version: '1.5.0', digest: `${r150.releaseDigest.slice(0, 19)}…`, status: '' },
-      { version: '1.4.2', digest: `${r142.releaseDigest.slice(0, 19)}…`, status: 'yanked' },
+      {
+        version: '1.5.0',
+        digest: `${r150.releaseDigest.slice(0, 19)}…`,
+        sdk: 'unknown',
+        status: '',
+      },
+      {
+        version: '1.4.2',
+        digest: `${r142.releaseDigest.slice(0, 19)}…`,
+        sdk: 'unknown',
+        status: 'yanked',
+      },
     ])
-    expect(renderVersions({ ...index, publications: [] })).toContain(
+    expect(renderVersions({ ...index, publications: [] }, [])).toContain(
       'has no published version readable by this caller',
     )
+  })
+})
+
+describe('the SDK version of each published version', () => {
+  const deployed = (seed: string, sdkVersion?: string) => {
+    const deployment = deploymentFixture({
+      origin: ORIGIN,
+      environment: 'production',
+      release: digestOf(Buffer.from(`release:${seed}`)),
+      build: digestOf(Buffer.from(`build:${seed}`)),
+      ...(sdkVersion === undefined ? {} : { sdkVersion }),
+    })
+    return {
+      ...deployment,
+      releaseDigest: deployment.record.releaseDigest,
+      buildDigest: deployment.record.buildDigest,
+    }
+  }
+  const declared = deployed('1.5.0', '0.6.0-beta.91')
+  const undeclared = deployed('1.4.2')
+  const retired = deployed('1.4.1', '0.6.0-beta.91')
+  // Its host serves the record of another release: nothing it declares is this version's.
+  const mismatched = deployed('1.4.0')
+  const published: FakeDomain = {
+    ...domain(),
+    publications: [
+      publication('p150', '1.5.0', declared),
+      publication('p142', '1.4.2', undeclared),
+      publication('p141', '1.4.1', retired),
+      publication('p140', '1.4.0', mismatched),
+    ],
+  }
+  const served = () =>
+    recordServer([declared, undeclared, { url: mismatched.url, record: declared.record }])
+
+  test('the table reads it from the record of each deployment, "unknown" without one', async () => {
+    const run = harness('installer', [published])
+    const records = served()
+    const log = spyOn(console, 'log').mockImplementation(() => undefined)
+    let table: string
+    try {
+      await onTerminal(async () => {
+        const code = await runVersions(
+          ORIGIN,
+          {},
+          {
+            ...run.dependencies,
+            record: (pinned) => readDeploymentRecord(pinned, records.fetchImpl),
+          },
+        )
+        expect(code).toBe(0)
+      })
+      table = stripAnsi(String(log.mock.calls[0]?.[0]))
+    } finally {
+      log.mockRestore()
+    }
+    const cells = table.split('\n').map((line) => line.trim().split(/\s{2,}/u))
+    expect(cells.map(([version, , sdk]) => [version, sdk])).toEqual([
+      ['VERSION', 'SDK'],
+      ['1.5.0', '0.6.0-beta.91'],
+      ['1.4.2', 'unknown'],
+      ['1.4.1', 'unknown'],
+      ['1.4.0', 'unknown'],
+    ])
+    expect(records.requests).toHaveLength(4)
+  })
+
+  test('the document stays the index as Admin answers it, and reads no record', async () => {
+    const run = harness('installer', [published])
+    const read: string[] = []
+    const code = await runVersions(
+      ORIGIN,
+      { json: true },
+      {
+        ...run.dependencies,
+        record: async (pinned) => {
+          read.push(pinned.url)
+          return declared.record
+        },
+      },
+    )
+    expect(code).toBe(0)
+    expect(run.written().join('')).not.toContain('sdkVersion')
+    expect(read).toEqual([])
   })
 })
 

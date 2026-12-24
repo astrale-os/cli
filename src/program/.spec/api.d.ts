@@ -47,8 +47,12 @@ export interface CommandGroup {
   readonly subgroups?: CommandGroup[]
 }
 
-/** Build a fresh, complete Commander tree without parsing process arguments. */
-export function buildProgram(): Promise<Command>
+/**
+ * Build a fresh Commander tree without parsing process arguments: complete, or, given the argv it
+ * will parse, holding only the root command that argv names (the complete tree when argv reaches
+ * the root itself).
+ */
+export function buildProgram(argv?: readonly string[]): Promise<Command>
 
 /** Route a root `--version` to the CLI version while subcommands keep their own `--version`. */
 export function normalizeRootVersionArgv(argv: readonly string[]): string[]

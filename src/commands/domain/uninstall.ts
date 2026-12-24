@@ -3,19 +3,21 @@ import type { OperationId, UninstallReceipt, UninstallRequest } from '@astrale-o
 
 import chalk from 'chalk'
 
-import type { KernelCommandOpts, OperationRecovery } from '../../connection'
+import type { KernelCommandOpts } from '../../connection'
 import type { Lifecycle, LifecycleContext } from '../../connection/installation-result'
 import type { CommandDefinition } from '../../program/index'
 import type { InstallFailure } from './install-call'
+import type { SavedOperations, SavedUninstall } from './saved-operation'
 
 import { withClientSession } from '../../connection'
+import { operationRecovery } from '../../connection/command'
 import {
   announcingLifecycle,
+  answerMembers,
   completedExecutionLine,
   conflictFailure,
   installationResult,
   renderRunning,
-  replayedMember,
   replayLine,
   runningReport,
   stillRunning,
@@ -32,6 +34,13 @@ import { confirmWithInput } from '../../lib/terminal/prompt'
 import { WAIT_TIMEOUT_OPTION } from '../../program/options'
 import { exitWithInstallFailure, runInstallCall } from './install-call'
 import { acceptDomainOperationId, createDomainOperationId } from './operation'
+import {
+  admitSavedOperation,
+  findSavedOperation,
+  savedOperations,
+  sender,
+  uninstallFlags,
+} from './saved-operation'
 
 type UninstallOpts = KernelCommandOpts & {
   readonly yes?: boolean
@@ -68,12 +77,11 @@ Behavior:
 
   Safe mode is the default and never deletes application data. --destructive
   deletes every application fact whose concrete Class is owned by a selected
-  Domain. It does not cascade into unselected Domains, and a surviving foreign
-  Edge that references a selected Node blocks the whole operation. One
-  uninstall deletes at most the Host's bound of each Class (10000 facts or
-  10000000 bytes in the production profile): above it, in either mode, the
-  uninstall is refused and the count it reports is a lower bound ("at
-  least"). Delete facts of that Class until it is under the bound first.
+  Domain, whatever their number. Neither mode cascades into unselected
+  Domains: an Edge they hold to a removed Node detaches, or blocks the whole
+  operation when its endpoint restricts. More Edges at the removed Nodes than
+  the Host's bound also block it, with a count that is a lower bound ("at
+  least").
 
   Type the exact canonical Domain list to confirm, or pass --yes in automation.
   A fresh operation id is generated automatically; its outcome is final. An
@@ -82,21 +90,23 @@ Behavior:
   failed, 5 when it was refused as an operation conflict or while another
   schema change is active (SCHEMA_CHANGE_ACTIVE), else 1; --json
   carries the execution, "observe" and, once the operation is used, "fresh".
-  --operation is for automation: a reused id replays only the exact same
-  uninstall, and the Kernel marks that answer a replay (--json: "replayed",
-  only as it sends it); the CLI then says once that the operation already ran
-  and this is its recorded outcome. Any other request under that id is
-  refused as an operation conflict: nothing runs, and the CLI names the
-  execution the id belongs to. The CLI waits for the outcome up to --timeout
-  (110000 ms without it), which bounds the uninstall request and its wait
-  together; --no-wait returns at once. An uninstall still running then is no
-  failure: the CLI prints its execution and how to follow it, and exits 0.
+  When the outcome is unknown (no answer, or an answer that cannot tell), the
+  uninstall may have started: run the command the CLI prints ("resend"), the
+  same one with its --operation, never one without it. It reports the recorded
+  outcome (--json: "replayed"), or starts the uninstall once if it never did.
+  --operation also takes your own id, for automation. Any other request under
+  a used id is refused as an operation conflict, exit 5: nothing starts, and
+  the CLI names the execution the id belongs to and its outcome.
+  The CLI waits for the outcome up to --timeout (110000 ms without it), which
+  bounds the uninstall request and its wait together; --no-wait returns at
+  once. An uninstall still running then is no failure: the CLI prints its
+  execution and how to follow it, and exits 0.
   Ctrl-C stops waiting, never the uninstall: the CLI names its execution and
   exits 130.
 
-  Use this before reinstalling only when an immutable Domain property (such as
-  its issuer) intentionally changed. Ordinary compatible upgrades should use
-  domain install directly and preserve the existing Domain identity.
+  To change an installed Domain, use domain install: it upgrades the Domain in
+  place and keeps its data and identity, a changed issuer included
+  (--allow-issuer-change).
 
 Examples:
   $ astrale domain uninstall grc.example -i staging
@@ -123,7 +133,8 @@ Examples:
     },
     {
       flags: '--operation <uuid>',
-      description: 'Operation id for automation; a reused id replays only the same request',
+      description:
+        'Operation to send again, as printed after an unknown outcome; or your own id, for automation',
     },
     {
       flags: '--no-wait',
@@ -132,37 +143,82 @@ Examples:
     WAIT_TIMEOUT_OPTION,
   ],
   action: async (origins: [string, ...string[]], opts: UninstallOpts) => {
-    const selected = canonicalOrigins(origins)
-    const operation: OperationId =
-      opts.operation === undefined
-        ? createDomainOperationId('uninstall')
-        : acceptDomainOperationId(opts.operation, 'uninstall')
-    await confirmUninstall(selected, opts)
+    await uninstallDomains(origins, opts)
+  },
+} satisfies CommandDefinition
 
-    const command = uninstallKernelCommand(selected, opts, operation)
-    const failure = await withClientSession(
+export interface UninstallDependencies {
+  readonly withClientSession: typeof withClientSession
+  readonly lifecycle: typeof announcingLifecycle
+  /** The requests saved on this machine until their outcome is known. */
+  readonly operations: SavedOperations
+}
+
+/**
+ * Uninstall the selected Domains in one atomic Kernel operation. An uninstall reads nothing to plan:
+ * its request is its arguments, and the Kernel takes no revision it would expect installed.
+ */
+export async function uninstallDomains(
+  origins: readonly [string, ...string[]],
+  opts: UninstallOpts,
+  dependencies: Partial<UninstallDependencies> = {},
+): Promise<void> {
+  const deps = {
+    withClientSession,
+    lifecycle: announcingLifecycle,
+    operations: savedOperations(),
+    ...dependencies,
+  }
+  const selected = canonicalOrigins(origins)
+  const operation: OperationId =
+    opts.operation === undefined
+      ? createDomainOperationId('uninstall')
+      : acceptDomainOperationId(opts.operation, 'uninstall')
+  await confirmUninstall(selected, opts)
+
+  const command = uninstallKernelCommand(selected, opts, operation)
+  const found =
+    opts.operation === undefined ? undefined : await findSavedOperation(deps.operations, operation)
+  const failure = await deps
+    .withClientSession(
       opts,
-      async ({ session }) =>
-        runInstallCall(opts, {
-          lifecycle: 'uninstall',
+      async ({ session, target, identity }) => {
+        const by = sender(target, identity)
+        const saved: SavedUninstall | InstallFailure =
+          found === undefined
+            ? { version: 1, lifecycle: 'uninstall', ...by, request: command.request }
+            : admitSavedOperation(found, {
+                lifecycle: 'uninstall',
+                roots: selected,
+                flags: uninstallFlags(opts),
+                ...by,
+              })
+        if ('error' in saved) return saved
+        return runInstallCall(opts, {
           label: command.label,
+          operations: deps.operations,
+          saved,
+          again: found !== undefined,
           recovery: command.recovery,
           // A conflict over the operation refuses this uninstall: the request it names is read
           // only to say which one it is.
           call: (started) =>
-            command.fn(announcingLifecycle(session, started)).catch(async (error: unknown) => {
-              throw await conflictFailure(error, session.schema)
-            }),
-          running: (result) => 'running' in result,
+            command
+              .fn(deps.lifecycle(session, started), saved.request as unknown as UninstallRequest)
+              .catch(async (error: unknown) => {
+                throw await conflictFailure(error, session.schema)
+              }),
+          outcome: (result) => ('running' in result ? 'running' : 'known'),
           format: (result, machine, context) => command.format(result, opts, machine, context),
-        }),
+        })
+      },
       command.credential,
-    ).catch((error: unknown): InstallFailure => ({ error, render: 'kernel' }))
-    if (failure !== undefined) await exitWithInstallFailure(failure, opts)
-  },
-} satisfies CommandDefinition
+    )
+    .catch((error: unknown): InstallFailure => ({ error, render: 'kernel' }))
+  if (failure !== undefined) await exitWithInstallFailure(failure, opts)
+}
 
-/** One uninstall: its label, its operation recovery, and the call over the uninstall syscall. */
+/** One uninstall: its label, its request, its operation recovery, and the call that sends it. */
 export function uninstallKernelCommand(
   selected: readonly [string, ...string[]],
   opts: UninstallOpts,
@@ -170,22 +226,28 @@ export function uninstallKernelCommand(
     ? createDomainOperationId('uninstall')
     : acceptDomainOperationId(opts.operation, 'uninstall'),
 ) {
-  const recovery: OperationRecovery = {
+  const recovery = operationRecovery({
     operation,
     fresh: uninstallCommand(selected, opts),
+    named: opts.operation !== undefined,
     target: targetFlags(opts),
-  }
+  })
+  const request = uninstallCallInput(selected, opts.destructive ? 'destructive' : 'safe', operation)
   return {
     opts,
+    request: { operation, domains: [...selected], data: { mode: request.data.mode } },
     label: `Uninstalling ${selected.length === 1 ? 'domain' : 'domains'} ${selected.join(', ')} (operation ${operation})`,
     recovery,
     credential: { principal: 'caller' as const },
-    fn: async (lifecycle: Pick<Lifecycle, 'uninstall'>): Promise<UninstallResult> => {
+    fn: async (
+      lifecycle: Pick<Lifecycle, 'uninstall'>,
+      sent: UninstallRequest = request,
+    ): Promise<UninstallResult> => {
       // --timeout bounds the whole uninstall, its wait included; --no-wait answers at once.
       const { wait, options } = commandWait(opts.timeout)
       const installation = await lifecycle.uninstall(
         {
-          ...uninstallCallInput(selected, opts.destructive ? 'destructive' : 'safe', operation),
+          ...sent,
           waitMs: opts.wait === false ? 0 : wait.waitMs,
         },
         options,
@@ -209,7 +271,7 @@ export function uninstallKernelCommand(
         return
       }
       if (machine) {
-        output({ ...result, ...replayedMember(context) }, formatOpts)
+        output({ ...result, ...answerMembers(context) }, formatOpts)
         return
       }
       const removed = result.transitions.map(({ intent }) => intent.origin)

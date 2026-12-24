@@ -5,6 +5,7 @@ import { CommanderError } from 'commander'
 import { readFile } from 'node:fs/promises'
 
 import type { AdminTargetSelection, ConnectionContext, KernelCommandOpts } from '../connection'
+import type { SentCall } from '../connection/effect'
 import type { ExecutionReceipt } from '../connection/execution'
 import type { CommandDefinition } from '../program/index'
 
@@ -17,8 +18,10 @@ import {
   withSelfHint,
 } from '../connection'
 import { TRY_LATER_EXIT } from '../connection/command'
+import { RecordedFailure, reportingEffect } from '../connection/effect'
 import { executionPending } from '../connection/errors'
 import { commandWait } from '../connection/session'
+import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
 import {
   checkFileContract,
@@ -35,7 +38,7 @@ import { isMachine, output, present } from '../lib/terminal/output'
 import { localFile, uploadFile, type LocalFile, type Uploaded } from '../lib/upload'
 import { WAIT_TIMEOUT_OPTION } from '../program/options'
 import { executionReceipt } from './execution'
-import { parseIntrospectTarget, resolveCallableFromBundle } from './introspect'
+import { parseIntrospectTarget } from './introspect'
 
 type CallOpts = KernelCommandOpts & {
   data?: string
@@ -55,6 +58,8 @@ type CallDependencies = {
   readonly runKernelCommand: typeof runKernelCommand
   readonly output: typeof output
   /** Open a Session as the caller itself, on the same target as the call, for its uploads. */
+  /** Waits before calling again a callable that answered `retryAfterMs` under `--wait`. */
+  readonly sleep?: (ms: number) => Promise<void>
   readonly withCallerSession?: <Value>(
     opts: CallOpts,
     admin: AdminTargetSelection | undefined,
@@ -147,23 +152,40 @@ export async function callCommand(
               )
         const request = createPathCall(expanded.path, withReceipts(input, files, uploaded))
         const began = Date.now()
-        const result = await ctx.session.dispatch(request)
+        const callable = Path.parse(expanded.path)
+        const dispatch = () =>
+          reportingEffect({ callable: callable.raw }, () => ctx.session.dispatch(request))
+        let result = await dispatch()
+        // A callable still at work answers `retryAfterMs` (a Services deployment `retiring`):
+        // --wait calls it again after that delay, within --timeout, until it answers otherwise.
+        const budget = commandWait(opts.timeout).wait.waitMs
+        for (;;) {
+          const delay =
+            opts.wait === true && result.kind === 'value' ? retryAfter(result.value) : undefined
+          if (delay === undefined || Date.now() - began + delay >= budget) break
+          await (adapters.sleep ?? sleep)(delay)
+          result = await dispatch()
+        }
         if (result.kind !== 'execution') return materializeCallResult(result)
         const id = result.execution
         const started = {
           kind: 'execution',
-          receipt: executionReceipt(ctx, Path.parse(expanded.path), id),
+          receipt: executionReceipt(ctx, callable, id),
           replayed: result.replayed === true,
         } as const
         if (opts.wait !== true) return started
         // --timeout bounds the whole call, its wait included.
         const { wait, options } = commandWait(opts.timeout, Date.now() - began)
-        try {
-          return endedCall(id, await ctx.session.execution.result(id, wait, options))
-        } catch (error) {
-          if (executionPending(error)) return { ...started, running: true }
-          throw error
-        }
+        const { receipt } = started
+        const ended = await reportingEffect({ receipt, target: targetFlags(opts) }, () =>
+          ctx.session.execution.result(id, wait, options).catch((error: unknown) => {
+            if (executionPending(error)) return undefined
+            throw error
+          }),
+        )
+        return ended === undefined
+          ? { ...started, running: true }
+          : endedCall(id, ended, { callable: callable.raw })
       }, expanded.meta)
     },
     format: async (result, fmtOpts) => {
@@ -206,6 +228,15 @@ export async function callCommand(
     },
   })
 }
+
+/** The delay a callable still at work asks for, as a plain `{ retryAfterMs }` member. */
+function retryAfter(value: unknown): number | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const delay = (value as { readonly retryAfterMs?: unknown }).retryAfterMs
+  return typeof delay === 'number' && Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 function requiresSelfExpansion(path: string, params: Readonly<Record<string, unknown>>): boolean {
   return (
@@ -286,6 +317,9 @@ async function declaredInput(
   caller: Pick<ConnectionContext, 'session'>,
   path: Path,
 ): Promise<unknown> {
+  // Only a call that uploads files reads a declaration, which loads the SDK's Schema entry and so
+  // compiles the Kernel Schema: every other call starts without it.
+  const { resolveCallableFromBundle } = await import('./introspect-callable')
   let bundle: unknown
   try {
     // The Schema API answers `{ domain, bundle }`: the declarations live in its `bundle`.
@@ -410,16 +444,19 @@ function usageError(message: string, hint: string): CommanderError {
 function endedCall(
   id: string,
   outcome: Awaited<ReturnType<ConnectionContext['session']['execution']['result']>>,
+  sent: SentCall,
 ): MaterializedCallResult {
   switch (outcome.kind) {
     case 'completed':
       return { kind: 'value', value: outcome.value } as MaterializedCallResult
-    case 'failed':
-      throw new AstraleError(
-        outcome.error.code,
-        outcome.error.message,
-        `Execution ${id} ended failed.`,
-      )
+    case 'failed': {
+      const { code, message, details } = outcome.error
+      const error = new RecordedFailure(code, message, `Execution ${id} ended failed.`, sent)
+      if (details !== null && typeof details === 'object' && !Array.isArray(details)) {
+        error.details = details as AstraleError['details']
+      }
+      throw error
+    }
     case 'cancelled':
       throw new AstraleError('EXECUTION_CANCELLED', `Execution ${id} was cancelled.`)
   }
@@ -616,13 +653,22 @@ Durable callables:
   A callable declared durable answers with the Execution it started, so
   call prints that Execution's observation receipt instead of a value. The
   receipt holds no credential. Save it with --json > receipt.json and follow
-  the run with astrale execution status|result receipt.json. A lost answer
-  leaves the outcome unknown: do not repeat the call automatically.
+  the run with astrale execution status|result receipt.json.
+
+Unknown outcome:
+  A lost answer, or an error that cannot tell whether the callable ran, leaves
+  the outcome unknown, durable or not: check what the call changes before you
+  repeat it.
 
   --wait waits for that outcome up to --timeout (110000 ms without it), which
   then bounds the whole call, and answers like a plain call: the value once
   it completed, the Kernel's error (exit 1) once it failed or was cancelled.
   Still running when the wait ends, it prints the receipt and exits 75.
+
+  A callable still at work may answer a value with retryAfterMs (a Services
+  deployment answers {"kind":"retiring","retryAfterMs":...} to retire):
+  --wait calls it again after that delay, within --timeout, and prints the
+  first answer without retryAfterMs, or the last one when time runs out.
 
 Admin kernel:
   --admin [<bookmark>] or --admin-url <url> runs the call on the Admin
@@ -664,7 +710,8 @@ Examples:
     { flags: '--dry-run', description: 'Show what would be sent without executing' },
     {
       flags: '--wait',
-      description: "Wait for a durable call's outcome up to --timeout (110000 ms without it)",
+      description:
+        "Wait for a durable call's outcome, or call again while it answers retryAfterMs, up to --timeout (110000 ms without it)",
     },
     WAIT_TIMEOUT_OPTION,
     {
