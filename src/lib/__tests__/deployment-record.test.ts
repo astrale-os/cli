@@ -67,6 +67,23 @@ describe('deployment record reader (CT38)', () => {
     expect(undeclared).not.toHaveProperty('sdkVersion')
   })
 
+  test('reads the record of a deployment addressed by version', async () => {
+    const version = deploymentFixture({
+      origin: 'agencies.example.com',
+      environment: 'production',
+      addressing: 'version',
+      release: RELEASE,
+      build: BUILD,
+    })
+    expect(version.label).toMatch(/^agencies-[a-z2-7]{15}$/u)
+    expect(
+      await readDeploymentRecord(
+        { ...installation, url: version.url },
+        recordServer([version]).fetchImpl,
+      ),
+    ).toEqual(version.record)
+  })
+
   test('a record of another release, build or origin is no record', async () => {
     for (const pin of [
       { kind: 'release' as const, release: OTHER, build: BUILD },

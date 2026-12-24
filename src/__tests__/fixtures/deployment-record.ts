@@ -5,6 +5,7 @@ import {
   deploymentLabel,
   deploymentLine,
   frozenConfiguration,
+  versionLabel,
   type DeploymentCommitV1,
   type DeploymentRecordV1,
 } from '@astrale-os/sdk/deployment/address'
@@ -17,13 +18,14 @@ const REVISION = `sha256:${'5'.repeat(64)}` as const
 /**
  * One deployment as a host makes it (CT16/CT18): its label derives from its line (origin and
  * environment, readable for platform lines, opaque for tenants) and from its build and frozen
- * configuration, and its record is the one Services admits and the dispatcher serves at
+ * configuration, or is their version label when the deployment is addressed by `version`. Its
+ * record is the one Services admits and the dispatcher serves at
  * `/.well-known/astrale/deployment.json` (CT38).
  */
 export function deploymentFixture(input: {
   readonly origin: string
   readonly environment: string
-  readonly addressing?: 'readable' | 'opaque'
+  readonly addressing?: 'readable' | 'opaque' | 'version'
   readonly release: `sha256:${string}`
   readonly build: `sha256:${string}`
   readonly commit?: DeploymentCommitV1 | null
@@ -39,12 +41,12 @@ export function deploymentFixture(input: {
     bindings: { services: [], dispatchNamespaces: [], secrets: [] },
     router: false,
   })
-  const line = deploymentLine({
-    origin: input.origin,
-    environment: input.environment,
-    addressing: input.addressing ?? 'readable',
-  })
-  const label = deploymentLabel(line, deploymentContent(input.build, configuration))
+  const { origin, environment, addressing = 'readable' } = input
+  const content = deploymentContent(input.build, configuration)
+  const label =
+    addressing === 'version'
+      ? versionLabel({ origin, environment, content })
+      : deploymentLabel(deploymentLine({ origin, environment, addressing }), content)
   const record = acceptDeploymentRecord({
     format: 'astrale.deployment-record',
     version: 1,

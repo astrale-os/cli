@@ -1,6 +1,6 @@
 import {
   acceptDeploymentRecord,
-  parseDeploymentLabel,
+  isDeploymentLabel,
   type DeploymentRecordV1,
 } from '@astrale-os/sdk/deployment/address'
 
@@ -81,16 +81,12 @@ export async function readDeploymentRecord(
 }
 
 /**
- * The deployment label a URL's host starts with, when it is one (`<line>-<content>`, CT16): a
- * record exists only for a deployment under a routing domain, never for a legacy Worker name.
+ * The deployment label a URL's host starts with, when it is one: `<line>-<content>` (CT16), or the
+ * `<name>-<id>` of a deployment addressed by version (`drive-gy7j5fnjj3w76j2`). A record exists
+ * only for a deployment under a routing domain, never for a legacy Worker name.
  */
 export function deploymentLabelOf(url: URL): string | undefined {
   const label = url.hostname.split('.')[0]
   if (label === undefined || url.hostname === label) return undefined
-  try {
-    parseDeploymentLabel(label)
-  } catch {
-    return undefined
-  }
-  return label
+  return isDeploymentLabel(label) ? label : undefined
 }
