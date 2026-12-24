@@ -60,7 +60,7 @@ references keep what no linter decides: modelling, authority, semantics, procedu
 | Demo data: the Datasets under `tests/` | `references/datasets.md` |
 | Tests, fixtures, demo flows, smoke scenarios | `references/testing.md` |
 | A failing live Domain, issuer/discovery confusion, invocation routing, runtime drift | `references/debugging.md` |
-| Code or an instance still on a previous model (a deprecated SDK API, legacy `requirements`, a Shell before Roles); an upgrade across a breaking change | `references/legacy/LEDGER.md`: the row naming that model, then its guide; for a deprecated SDK API, also the installed SDK's `docs/legacy/` (`node_modules/@astrale-os/sdk/docs/legacy/`). Never start new work from a legacy guide |
+| Code or an instance still on a previous model (a deprecated SDK API, legacy `requirements`); an upgrade across a breaking change | The migration section of the target guide (`references/users.md` › Migrating from the subclass model, `references/policies.md` › Migrating from the legacy requirements); for a deprecated SDK API, the installed SDK's `docs/legacy/` (`node_modules/@astrale-os/sdk/docs/legacy/`). Never start new work from a legacy guide |
 
 ## New Domain
 
