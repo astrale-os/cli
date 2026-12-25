@@ -81,10 +81,24 @@ export type IssuePayload = z.infer<typeof payloadSchema>
 export type IssueReceipt = z.infer<typeof receiptSchema>
 
 /**
- * Persist before dispatch. This receipt log belongs only to issue reporting: it keeps a request
- * that can still be accepted for `--retry`, and drops one that can never be sent, or that Admin
- * refused: at once when no earlier send can have created the report, else only when Admin would
- * refuse it again the same way, saying that the report may exist.
+ * A refusal of a report no send of which can have created it, and whose request is saved: Admin can
+ * accept the same one later. It reads as the refusal itself, followed by `kept`.
+ */
+export class ReportRefused extends Error {
+  constructor(
+    readonly refusal: ResponseError,
+    /** Where the request is, how to drop it, and how to send it again. */
+    readonly kept: string,
+  ) {
+    super(refusal.message, { cause: refusal })
+  }
+}
+
+/**
+ * Persist before dispatch. This receipt log belongs only to issue reporting: it keeps for `--retry`
+ * every request without a receipt, since its text may exist nowhere else, and drops only one that
+ * can never be accepted: it cannot be sent, or Admin refused the report itself ({@link rejected}).
+ * What it says of a kept one is what is known: that the report may exist, or only the refusal.
  */
 export async function submitIssue(input: {
   readonly content?: IssueContent
@@ -164,39 +178,42 @@ export async function submitIssue(input: {
     // Whether any send, this command's or an earlier one's, may have created the report.
     const mayExist = sentBefore || delivery.mayExist
     const refusal = refused(cause)
-    if (refusal && !mayExist) {
-      // Sending the same request again is refused the same way: nothing is kept to retry.
-      await forget()
-      throw cause
-    }
+    const dropped = refusal && rejected(cause)
+    if (dropped) await forget()
+    if (dropped && !mayExist) throw cause
     const failure = classifyFailure(cause)
     const summary = `${failure.message.replace(/\.$/, '')} (${failure.code})`
     const retry = `astrale issue --retry ${requestId}`
-    if (refusal && !accessRefused(cause)) {
-      await forget()
+    if (dropped) {
       throw new AstraleError(
         'ISSUE_REFUSED',
         `Admin refused the report when it was sent again: ${summary}. An earlier send may have created it.`,
-        'Look for it with `astrale issue list`. The request is not kept: sent again, it would be refused the same way.',
+        'Look for it with `astrale issue list`. The request is not kept: Admin refused the report itself, and would refuse the same one again.',
         { cause },
       )
     }
+    const saved = `The request is saved in ${requests.path(requestId)}: delete that file to drop it.`
     if (!mayExist) {
       await requests
         .save(requestId, { ...pending, ranNothing: true })
         .catch(() => input.warn?.(`The saved request ${requestId} could not be updated.`))
     }
+    if (refusal && !mayExist)
+      throw new ReportRefused(
+        cause,
+        `${saved} Once the cause of the refusal is gone, retry without changing its context: ${retry}`,
+      )
     throw refusal
       ? new AstraleError(
           'ISSUE_NOT_CONFIRMED',
           `Admin refused the report when it was sent again: ${summary}. An earlier send may have created it, so the original request is saved.`,
-          `Look for it with \`astrale issue list\`. If it is not there, resolve the refusal, then retry without changing its context: ${retry}`,
+          `Look for it with \`astrale issue list\`. ${saved} If the report is not there, retry without changing its context once the cause of the refusal is gone: ${retry}`,
           { cause },
         )
       : new AstraleError(
           'ISSUE_NOT_CONFIRMED',
           `Admin has not confirmed the report: ${summary}. The original request is saved.`,
-          `Retry without changing its context: ${retry}`,
+          `${saved} Retry without changing its context: ${retry}`,
           { cause },
         )
   }
@@ -271,17 +288,27 @@ function mayHaveCreated(cause: unknown): boolean {
     : requestState(cause, REPORT_ISSUE).kind === 'unknown'
 }
 
-/** Whether a sign-in or a grant can lift the refusal: Admin did not judge the report itself. */
-function accessRefused({ code }: ResponseError): boolean {
-  return code >= 2001 && code <= 2004
+/** The refusals of Admin and of its Issues Domain that judge the report itself, each by its reason. */
+const REJECTED: ReadonlyMap<string, number> = new Map([
+  ['FUNCTION_INPUT_INVALID', 1003],
+  ['INVALID_REPORT', 1003],
+  // Its request id already carries another report, for ever.
+  ['REPORT_REQUEST_CONFLICT', 4001],
+])
+
+/**
+ * Whether Admin refused the report itself, so that the same request can never be accepted. Any other
+ * refusal can pass with time, a grant or an operator, or is one this CLI does not know.
+ */
+function rejected({ code, reason }: ResponseError): boolean {
+  return reason !== undefined && REJECTED.get(reason.code) === code
 }
 
 /**
- * Whether Admin refused the request itself, so that sending it again is refused the same way: every
- * Kernel answer that leaves no unknown outcome, and INTERNAL_ERROR, which projects a defect of the
- * callable that the same request meets again, not a lost answer. A failure that is no Kernel answer
- * (transport loss, a closed session, an unreadable answer) leaves the outcome unknown. It speaks of
- * its own send alone.
+ * Whether Admin refused this send, so that it created nothing: every Kernel answer that leaves no
+ * unknown outcome, and INTERNAL_ERROR, which projects a defect of the callable, not a lost answer. A
+ * failure that is no Kernel answer (transport loss, a closed session, an unreadable answer) leaves
+ * the outcome unknown. It speaks of its own send alone.
  */
 function refused(cause: unknown): cause is ResponseError {
   if (!(cause instanceof ResponseError)) return false

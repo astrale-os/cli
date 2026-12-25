@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
 import { createPathCall } from '../../connection'
-import { ISSUE_REPORT_PATH, submitIssue, type IssuePayload } from '../submit'
+import { ISSUE_REPORT_PATH, ReportRefused, submitIssue, type IssuePayload } from '../submit'
 
 type ResponseArguments = ConstructorParameters<typeof ResponseError>
 const INVOCATION = { source: issuer.accept('https://admin.test'), id: 'submission' }
@@ -148,8 +148,9 @@ describe('issue delivery', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('shows a refusal as the refusal itself and keeps nothing to retry', async () => {
-    const tooLong = answer(1003, {
+  /** Refusals of the report itself, which the same request meets for ever, as Admin gives them. */
+  const REJECTED = [
+    answer(1003, {
       code: 'FUNCTION_INPUT_INVALID',
       details: {
         issues: [
@@ -160,19 +161,68 @@ describe('issue delivery', () => {
           },
         ],
       },
-    })
-    for (const refusal of [
-      tooLong,
-      answer(5000),
-      answer(4001, { code: 'REPORT_REQUEST_CONFLICT', details: {} }),
-      answer(2002),
-      answer(2004),
-    ]) {
+    }),
+    answer(1003, { code: 'INVALID_REPORT', details: {} }),
+    answer(4001, { code: 'REPORT_REQUEST_CONFLICT', details: {} }),
+  ]
+
+  /** Every other refusal: the same request can be accepted later, or this CLI cannot tell. */
+  const PASSING = [
+    // Several reports arrived together, eight times in a row.
+    answer(4001, { code: 'MUTATION_PRECONDITION_FAILED', details: { phase: 'preState' } }),
+    answer(4001, { code: 'ISSUE_REPORTING_NOT_CONFIGURED', details: {} }),
+    answer(4001, { code: 'REPORT_SENDER_NOT_REGISTERED', details: {} }),
+    answer(4001, { code: 'PROJECT_ARCHIVED', details: {} }),
+    answer(4001, { code: 'A_REASON_OF_A_LATER_ADMIN', details: {} }),
+    answer(4001),
+    answer(1002),
+    answer(1003),
+    answer(1003, { code: 'A_REASON_OF_A_LATER_ADMIN', details: {} }),
+    // The code of one refusal beside the reason of another is neither.
+    answer(4001, { code: 'INVALID_REPORT', details: {} }),
+    answer(2001),
+    answer(2002),
+    answer(2004),
+    answer(3001),
+    answer(3002),
+    answer(5000),
+  ]
+
+  it('shows a refusal of the report itself, sent once, as it is and keeps nothing', async () => {
+    for (const refusal of REJECTED) {
       const send = mock(async () => {
         throw refusal
       })
       await expect(submitIssue({ content, scope, directory, send })).rejects.toBe(refusal)
       expect(send).toHaveBeenCalledTimes(1)
+      expect(await readdir(directory)).toEqual([])
+    }
+  })
+
+  it('keeps a request refused for anything else, and says how to retry and how to drop it', async () => {
+    for (const refusal of PASSING) {
+      let requestId = ''
+      const send = mock(async (payload: IssuePayload) => {
+        requestId = payload.requestId
+        throw refusal
+      })
+      const failure = await submitIssue({ content, scope, directory, send }).catch((cause) => cause)
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(await readdir(directory)).toEqual([`${requestId}.json`])
+      const file = join(directory, `${requestId}.json`)
+      const kept = `The request is saved in ${file}: delete that file to drop it. Once the cause of the refusal is gone, retry without changing its context: astrale issue --retry ${requestId}`
+      expect(failure).toBeInstanceOf(ReportRefused)
+      expect(failure).toMatchObject({ refusal, kept })
+      expect(failure.kept).not.toContain('may have created')
+
+      // Refused again, still nothing of it can exist. Then it is accepted, under the same id.
+      const again = submitIssue({ retry: requestId, scope, directory, send })
+      await expect(again).rejects.toMatchObject({ refusal, kept })
+      const accept = mock(async (_: IssuePayload) => receipt)
+      await expect(
+        submitIssue({ retry: requestId, scope, directory, send: accept }),
+      ).resolves.toEqual(receipt)
+      expect(accept.mock.calls[0]![0]).toEqual({ ...content, requestId })
       expect(await readdir(directory)).toEqual([])
     }
   })
@@ -212,60 +262,49 @@ describe('issue delivery', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps a request refused for access once an earlier send may have created the report', async () => {
-    let requestId = ''
-    const send = mock(async (payload: IssuePayload) => {
-      requestId = payload.requestId
-      throw send.mock.calls.length === 1 ? answer(5001) : answer(2004)
-    })
-    const kept = {
-      code: 'ISSUE_NOT_CONFIRMED',
-      message:
-        'Admin refused the report when it was sent again: Answered by the Kernel (2004). An earlier send may have created it, so the original request is saved.',
-      hint: expect.stringMatching(/astrale issue list.*astrale issue --retry/),
-    }
-    await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject(kept)
-    expect(send).toHaveBeenCalledTimes(2)
-    // A refused retry says no more of that first send.
-    await expect(
-      submitIssue({
+  it('keeps a request that may have created the report, unless the report itself is refused', async () => {
+    for (const refusal of [...PASSING, ...REJECTED]) {
+      const rejected = REJECTED.includes(refusal)
+      let requestId = ''
+      const send = mock(async (payload: IssuePayload) => {
+        requestId = payload.requestId
+        throw send.mock.calls.length === 1 ? answer(5001) : refusal
+      })
+      const said = () => {
+        const refused = `Admin refused the report when it was sent again: Answered by the Kernel (${refusal.code}). An earlier send may have created it`
+        return rejected
+          ? {
+              code: 'ISSUE_REFUSED',
+              message: `${refused}.`,
+              hint: 'Look for it with `astrale issue list`. The request is not kept: Admin refused the report itself, and would refuse the same one again.',
+            }
+          : {
+              code: 'ISSUE_NOT_CONFIRMED',
+              message: `${refused}, so the original request is saved.`,
+              hint: `Look for it with \`astrale issue list\`. The request is saved in ${join(directory, `${requestId}.json`)}: delete that file to drop it. If the report is not there, retry without changing its context once the cause of the refusal is gone: astrale issue --retry ${requestId}`,
+            }
+      }
+      const failure = await submitIssue({ content, scope, directory, send }).catch((cause) => cause)
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(failure).toMatchObject(said())
+      expect(await readdir(directory)).toEqual(rejected ? [] : [`${requestId}.json`])
+
+      // The same on a retry, after an answer that was lost.
+      requestId = await savedAfter(async () => Promise.reject(answer(5002)), rejected ? 1 : 2)
+      const retried = await submitIssue({
         retry: requestId,
         scope,
         directory,
-        send: async () => Promise.reject(answer(2004)),
-      }),
-    ).rejects.toMatchObject(kept)
-    expect(await readdir(directory)).toEqual([`${requestId}.json`])
-  })
-
-  it('does not offer for retry a request Admin would refuse again the same way', async () => {
-    for (const refusal of [answer(5000), answer(1003)]) {
-      const dropped = {
-        code: 'ISSUE_REFUSED',
-        message: `Admin refused the report when it was sent again: Answered by the Kernel (${refusal.code}). An earlier send may have created it.`,
-        hint: 'Look for it with `astrale issue list`. The request is not kept: sent again, it would be refused the same way.',
-      }
-      const send = mock(async () => {
-        throw send.mock.calls.length === 1 ? answer(5001) : refusal
-      })
-      await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject(dropped)
-      expect(await readdir(directory)).toEqual([])
-
-      const requestId = await savedAfter(async () => Promise.reject(answer(5002)))
-      await expect(
-        submitIssue({
-          retry: requestId,
-          scope,
-          directory,
-          send: async () => Promise.reject(refusal),
-        }),
-      ).rejects.toMatchObject(dropped)
-      expect(await readdir(directory)).toEqual([])
+        send: async () => Promise.reject(refusal),
+      }).catch((cause) => cause)
+      expect(retried).toMatchObject(said())
+      expect(await readdir(directory)).toHaveLength(rejected ? 0 : 2)
+      await rm(directory, { recursive: true, force: true })
     }
   })
 
   /** The id of the request a report leaves saved when `send` fails it. */
-  async function savedAfter(send: (payload: IssuePayload) => Promise<unknown>) {
+  async function savedAfter(send: (payload: IssuePayload) => Promise<unknown>, files = 1) {
     let requestId = ''
     await expect(
       submitIssue({
@@ -278,11 +317,13 @@ describe('issue delivery', () => {
         },
       }),
     ).rejects.toMatchObject({ code: 'ISSUE_NOT_CONFIRMED' })
-    expect(await readdir(directory)).toEqual([`${requestId}.json`])
+    const saved = await readdir(directory)
+    expect(saved).toHaveLength(files)
+    expect(saved).toContain(`${requestId}.json`)
     return requestId
   }
 
-  it('drops on a refusal a saved request no send of which can have created the report', async () => {
+  it('does not say that a request no send of which can have created the report may have', async () => {
     const unsent = TransportError.invocation('Offline.', { phase: 'connect', delivery: 'not-sent' })
     const undispatched = async (payload: IssuePayload) => {
       const wire = routedDomain({
@@ -295,21 +336,22 @@ describe('issue delivery', () => {
       }
     }
     for (const first of [async () => Promise.reject(unsent), undispatched]) {
-      for (const refusal of [answer(1003), answer(2004)]) {
+      for (const refusal of [REJECTED[0]!, answer(2004)]) {
         const requestId = await savedAfter(first)
         // Still unsent by a retry: still nothing to look for.
         await expect(
           submitIssue({ retry: requestId, scope, directory, send: first }),
         ).rejects.toMatchObject({ code: 'ISSUE_NOT_CONFIRMED' })
-        await expect(
-          submitIssue({
-            retry: requestId,
-            scope,
-            directory,
-            send: async () => Promise.reject(refusal),
-          }),
-        ).rejects.toBe(refusal)
-        expect(await readdir(directory)).toEqual([])
+        const failure = await submitIssue({
+          retry: requestId,
+          scope,
+          directory,
+          send: async () => Promise.reject(refusal),
+        }).catch((cause) => cause)
+        if (refusal === REJECTED[0]) expect(failure).toBe(refusal)
+        else expect(failure).toMatchObject({ refusal, kept: expect.any(String) })
+        expect(await readdir(directory)).toHaveLength(refusal === REJECTED[0] ? 0 : 1)
+        await rm(directory, { recursive: true, force: true })
       }
     }
     // A retry whose own outcome is unknown takes that proof away.
@@ -382,7 +424,7 @@ describe('issue delivery', () => {
     wire.session.close()
   })
 
-  it('drops a refused request when each send before was proven to have run nothing', async () => {
+  it('does not say that a refused request may exist when each send before was proven to have run nothing', async () => {
     const denied = { error: { code: 2004, message: 'Access denied.' } }
     const stale = {
       error: {
@@ -396,15 +438,16 @@ describe('issue delivery', () => {
       const send = (payload: IssuePayload) =>
         wire.session.call(createPathCall(ISSUE_REPORT_PATH, payload))
       await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject({
-        code: 2004,
+        refusal: { code: 2004 },
       })
       expect(wire.sends.domain).toBe(2)
-      expect(await readdir(directory)).toEqual([])
+      expect(await readdir(directory)).toHaveLength(1)
+      await rm(directory, { recursive: true, force: true })
       wire.session.close()
     }
   })
 
-  it('drops a request refused after the Kernel declared each send before undispatched', async () => {
+  it('does not say that a refused request may exist after the Kernel declared each send before undispatched', async () => {
     const wire = routedDomain({
       kernel: (send) =>
         send === 1
@@ -415,10 +458,10 @@ describe('issue delivery', () => {
     const send = (payload: IssuePayload) =>
       wire.session.call(createPathCall(ISSUE_REPORT_PATH, payload))
     await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject({
-      code: 2004,
+      refusal: { code: 2004 },
     })
     expect(wire.sends).toEqual({ kernel: 2, domain: 0 })
-    expect(await readdir(directory)).toEqual([])
+    expect(await readdir(directory)).toHaveLength(1)
     wire.session.close()
   })
 

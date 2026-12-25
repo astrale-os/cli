@@ -1,3 +1,4 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 
 import type { CommandDefinition } from '../../program'
@@ -8,6 +9,7 @@ import {
   type WireAnswer,
 } from '../../__tests__/fixtures/routed-domain'
 import { createPathCall } from '../../connection'
+import { ReportRefused } from '../../issues/submit'
 import { captureProcess, ExitError, human } from './fixtures/process'
 
 /** Each command's own action, over a real Session to a Domain; only what precedes its call is given. */
@@ -31,6 +33,20 @@ mock.module('../issue/session', () => ({
     action({ issues: async () => [{ id: 'issue-1', reference: 'DEV-12' }], call: send }),
 }))
 
+/** A report Admin refused while the request can still be accepted. */
+let refusedReport: ReportRefused
+const submit = await import('../../issues/submit')
+mock.module('../../issues/submit', () => ({
+  ...submit,
+  submitIssue: async () => Promise.reject(refusedReport),
+}))
+const connection = await import('../../connection')
+mock.module('../../connection', () => ({
+  ...connection,
+  withAdminClientSession: async (_: unknown, action: (connection: unknown) => unknown) =>
+    action({ self: async () => ({ id: 'alice' }), target: { domainIssuer: 'https://admin.test' } }),
+}))
+
 const captured = captureProcess()
 beforeEach(() => {
   answer = refusedForNow('SERVER_DRAINING')
@@ -43,6 +59,7 @@ const commands = {
   delete: ['instance/delete', ['demo'], {}],
   edit: ['issue/edit', ['DEV-12'], { title: 'Another title' }],
   archive: ['issue/archive', ['DEV-12'], {}],
+  report: ['issue/report', [undefined], { retry: '4a4c9a18-50f6-4d84-a7b7-2d83e3e45dc8' }],
   reconcile: ['instance/invitation/reconcile', ['@invitation-1'], {}],
   status: ['instance/status', ['demo'], {}],
   invitation: ['instance/invitation/status', ['@invitation-1'], {}],
@@ -99,4 +116,31 @@ test('a refusal declared undispatched, a definite one and a read add nothing', a
       expect(json).not.toHaveProperty('hint')
     }
   }
+})
+
+test('a refused report that is kept reads as its refusal, then where it is and how to retry', async () => {
+  const kept = 'The request is saved.'
+  const reason = { code: 'PROJECT_ARCHIVED', details: {} }
+  refusedReport = new ReportRefused(
+    new ResponseError(
+      4001,
+      'The Project is archived.',
+      { source: 'https://admin.test', id: 'report' } as ConstructorParameters<
+        typeof ResponseError
+      >[2],
+      reason,
+    ),
+    kept,
+  )
+  const { lines, json } = await fails('report')
+  expect(lines.join('\n')).toContain('RESPONSE_ERROR(4001): The Project is archived.')
+  expect(lines).toContain('reason: PROJECT_ARCHIVED')
+  expect(lines).toContain(kept)
+  expect(json).toEqual({
+    error: 'RESPONSE_ERROR',
+    code: 4001,
+    message: 'The Project is archived.',
+    reason,
+    hint: kept,
+  })
 })

@@ -82,6 +82,8 @@ export async function formatKernelError(
     lifecycle?: LifecycleContext
     /** What the command knows of the one call it sends to a Domain, beside that it may have run. */
     sent?: Parameters<typeof passedOnNotes>[1]
+    /** What the command adds after a failure that leaves nothing unknown. */
+    notes?: FailureNotes
   } = {},
 ): Promise<void> {
   const { lifecycle } = options
@@ -91,7 +93,9 @@ export async function formatKernelError(
   }
   // What its command knows of a call that can change something, beside how it failed.
   const effect =
-    error instanceof EffectFailure ? effectNotes(error) : passedOnNotes(error, options.sent)
+    error instanceof EffectFailure
+      ? effectNotes(error)
+      : (passedOnNotes(error, options.sent) ?? options.notes)
   const sent = sentCall(error)
   const refused = refusedBy(sent, lifecycle)
   error = failureOf(error)

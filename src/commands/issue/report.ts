@@ -152,16 +152,16 @@ export default withIssueAdminOptions(
       },
       {
         flags: '--retry <request-id>',
-        description: 'Resend a report whose outcome is unknown, with its original context',
+        description: 'Resend a saved report, with its original context',
       },
     ],
     afterHelpText: `
   A title and body are enough. Prefer --project and -i when known.
   Body, one field per line: Type (bug, limitation, or friction), Context,
   Scenario (numbered steps), Observed, Expected, Impact, Workaround, Evidence.
-  If Admin's answer is lost, the request is saved: run the printed --retry
-  command. A refusal prints its code and failing input; nothing is saved, unless
-  an earlier send may have created the report and access can still be given.
+  Without a receipt from Admin, the request stays saved: run the printed --retry
+  command, or delete the printed file to drop it. Only a report whose content
+  Admin refused is not kept: the refusal prints its code and failing input.
 
   $ astrale issue "Short title" --body "Context and details"
   $ cat issue.md | astrale issue report "Short title" --project ./orders -i staging

@@ -389,7 +389,7 @@ const BACKEND_UNAVAILABLE = 5001
 const ADMIN_INVENTORY_RETRY_DELAYS_MS = Object.freeze([100, 300, 900, 1_700])
 
 type AdminInventoryRetryDependencies = Readonly<{
-  /** The command's time: every read and every pause ends within it. */
+  /** The command's time: no pause ends after it, and each read is given what is left of it. */
   timeoutMs?: number
   retryDelaysMs?: readonly number[]
   sleep?: (milliseconds: number) => Promise<void>

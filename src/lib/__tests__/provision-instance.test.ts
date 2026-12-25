@@ -263,7 +263,7 @@ describe('instance creation journey', () => {
   })
 
   /** What an interrupt says while the step `at` of a creation runs, to a person and in --json. */
-  async function interruptedAt(at: 'read' | 'create' | 'pending' | 'activate') {
+  async function interruptedAt(at: 'read' | 'create' | 'again' | 'pending' | 'activate') {
     const never = new Promise<never>(() => {})
     const said = async (machine: boolean) => {
       const exit = spyOn(process, 'exit').mockImplementation(() => undefined as never)
@@ -283,9 +283,10 @@ describe('instance creation journey', () => {
             selected?.('@shared')
             if (at === 'read') return stop()
             sending?.()
+            if (at === 'again') throw refusal(5000)
             return at === 'create' ? stop() : at === 'pending' ? pending : ready
           }),
-          ...(at === 'pending' ? { sleep: mock(stop) } : {}),
+          ...(at === 'pending' || at === 'again' ? { sleep: mock(stop) } : {}),
           ...(at === 'activate' ? { activateInstance: stop } : {}),
         })
         const { all } = await human(async () => {
@@ -320,6 +321,8 @@ describe('instance creation journey', () => {
       operation: OPERATION,
       resend: command,
     })
+    // While it waits to send again a creation its first send may have started.
+    expect(await interruptedAt('again')).toEqual(sent)
     for (const at of ['pending', 'activate'] as const) {
       const { text, json } = await interruptedAt(at)
       expect(text).toContain(
