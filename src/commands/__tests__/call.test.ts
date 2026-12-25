@@ -233,6 +233,7 @@ describe('call command durable answer', () => {
     ended: () => Promise<unknown>,
     opts: Record<string, unknown> = {},
     target = '/:jobs.example:function.hold',
+    { state = 'running', present = false }: { state?: string; present?: boolean } = {},
   ) {
     const waits: unknown[][] = []
     const context = {
@@ -245,6 +246,7 @@ describe('call command durable answer', () => {
             waits.push(args)
             return ended()
           },
+          status: async () => ({ id: 'run-1', state }),
         },
       },
     } as unknown as ConnectionContext
@@ -256,6 +258,7 @@ describe('call command durable answer', () => {
       {
         async runKernelCommand(input) {
           result = await input.fn(context)
+          if (present) await input.format!(result as never, opts, false)
         },
         output: () => {},
       },
@@ -291,18 +294,50 @@ describe('call command durable answer', () => {
     })
   })
 
-  test('a wait that ends first keeps the receipt: the Execution still runs', async () => {
-    const { result } = await waited(async () => {
-      throw new ResponseError(4001 as never, 'Pending.', 'call-1' as never, {
-        code: 'EXECUTION_PENDING',
-        details: {},
+  test('a wait that ends first keeps the receipt, and says whether the Execution runs', async () => {
+    for (const [state, said] of [
+      ['running', 'Execution run-1 is still running: its outcome did not come within --timeout.'],
+      [
+        'pending',
+        'Execution run-1 has not started yet: the Kernel recorded it, and its outcome did not come within --timeout.',
+      ],
+    ] as const) {
+      const pending = async () => {
+        throw new ResponseError(4001 as never, 'Pending.', 'call-1' as never, {
+          code: 'EXECUTION_PENDING',
+          details: {},
+        })
+      }
+      const exit = process.exit
+      process.exit = ((code?: number) => {
+        throw new ExitError(code)
+      }) as typeof process.exit
+      const { all } = await human(async () => {
+        await expect(
+          waited(pending, { timeout: '2500', json: false }, undefined, { state, present: true }),
+        ).rejects.toEqual(new ExitError(75))
+      }).finally(() => {
+        process.exit = exit
       })
+      expect(all).toContain(said)
+      expect(all).toContain('astrale execution result receipt.json --wait')
+    }
+  })
+
+  test('--wait goes on asking while the Execution it started has no run yet', async () => {
+    let reads = 0
+    const { result, waits } = await waited(async () => {
+      reads += 1
+      if (reads === 1) {
+        throw new ResponseError(4001 as never, 'Pending.', 'call-1' as never, {
+          code: 'EXECUTION_PENDING',
+          details: {},
+        })
+      }
+      return { kind: 'completed', value: { held: 1 } }
     })
-    expect(result).toMatchObject({
-      kind: 'execution',
-      receipt: { kind: 'astrale.execution', id: 'run-1' },
-      running: true,
-    })
+    expect(result).toEqual({ kind: 'value', value: { held: 1 } })
+    expect(waits).toHaveLength(2)
   })
 
   /** What a person and a machine read of the failure a call ended with. */

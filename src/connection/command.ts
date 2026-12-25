@@ -11,8 +11,9 @@ import { formatElapsed } from '../lib/terminal/format'
 import { spinner } from '../lib/terminal/log'
 import { isMachine, present } from '../lib/terminal/output'
 import { failureOf } from './effect'
-import { executionPending, formatKernelError, renderPendingResult } from './errors'
+import { formatKernelError, renderPendingResult } from './errors'
 import { failureExitCode } from './installation-result'
+import { ExecutionPending, notStartedYet } from './outcome'
 import { withAdminClientSession, withClientSession } from './session'
 
 export interface KernelCommandOpts extends ConnectionOptions {
@@ -83,8 +84,8 @@ export async function runKernelCommand<T>(input: {
   readonly admin?: AdminTargetSelection
   readonly credential?: CredentialIntent
   /**
-   * A result read: an Execution that has not ended is no failure but a neutral "still running",
-   * the commands that follow it, and exit {@link TRY_LATER_EXIT}.
+   * A result read: an Execution that has not ended is no failure but a neutral note that says
+   * whether it runs or has not started, the commands that follow it, and exit {@link TRY_LATER_EXIT}.
    */
   readonly pending?: PendingFollowUp
   readonly fn: (context: ConnectionContext) => Promise<T>
@@ -123,9 +124,9 @@ export async function runKernelCommand<T>(input: {
       present(result, opts)
     }
   } catch (error) {
-    if (input.pending !== undefined && executionPending(error)) {
+    if (input.pending !== undefined && error instanceof ExecutionPending) {
       spin?.info(
-        `${label} still running ${chalk.dim(formatElapsed(performance.now() - startTime))}`,
+        `${label} ${notStartedYet(error.state) ? 'not started yet' : 'not ended yet'} ${chalk.dim(formatElapsed(performance.now() - startTime))}`,
       )
       if (!isRaw) console.log('')
       await renderPendingResult(error, input.pending, isRaw, opts.debug)

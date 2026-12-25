@@ -324,7 +324,7 @@ const run = useExecution(started) // { state, outcome, value, error, pending }
 
 ```sh
 astrale call '@<invoice>::billing.example:class.Invoice.method.remind' note=J+30 --wait
-# exit 1: the run failed; exit 75: still running when the wait ended
+# exit 1: the run failed; exit 75: not ended yet when the wait ended
 astrale call '@<invoice>::billing.example:class.Invoice.method.remind' note=J+30 --json > receipt.json
 astrale execution result receipt.json --wait
 ```

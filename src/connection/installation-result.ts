@@ -17,6 +17,7 @@ import type { FailureNotes } from './effect'
 import { shellCommand } from '../lib/shell-command'
 import { log } from '../lib/terminal/log'
 import { executionResultCommand, executionStatusCommand } from './execution'
+import { askUntilEnded, notStartedYet } from './outcome'
 import {
   conflictDetails,
   migrationRequirements,
@@ -92,7 +93,17 @@ export function announcingLifecycle(
 ): Lifecycle {
   const schema = createSchema(
     async (call, options) => {
-      const result = await session.dispatch(call, options)
+      // Of the calls the lifecycle sends, only the read of an outcome asks for a wait.
+      const { waitMs } = (call.input ?? {}) as { readonly waitMs?: unknown }
+      const result =
+        typeof waitMs === 'number'
+          ? await askUntilEnded(waitMs, options?.timeoutMs, (left, timeoutMs) =>
+              session.dispatch(
+                { ...call, input: { waitMs: left } } as typeof call,
+                timeoutMs === undefined ? options : { ...options, timeoutMs },
+              ),
+            )
+          : await session.dispatch(call, options)
       if (result.kind === 'execution') started(result.execution, result.replayed)
       return result
     },
@@ -142,7 +153,9 @@ export function replayLine(
     ['completed', 'failed', 'cancelled'].includes(status?.state ?? '')
   return ended
     ? `${ran}: this is its recorded outcome; nothing ran again.`
-    : `Operation ${recovery.operation} already runs as ${started}: nothing started again.`
+    : notStartedYet(status?.state)
+      ? `Operation ${recovery.operation} is already recorded as ${started}: nothing was recorded again.`
+      : `Operation ${recovery.operation} already runs as ${started}: nothing started again.`
 }
 
 /**
@@ -301,10 +314,13 @@ export function renderRunning(
   const { lifecycle, recovery } = context
   const { execution, status } = installation
   const name = lifecycle === 'install' ? 'Installation' : 'Uninstallation'
+  const stopped = waited
+    ? "this command's wait (--timeout) ended first."
+    : '--no-wait returned without waiting.'
   log.info(
-    waited
-      ? `${name} ${execution} still runs on the Kernel: this command's wait (--timeout) ended first.`
-      : `${name} ${execution} runs on the Kernel: --no-wait returned without waiting.`,
+    notStartedYet(status.state)
+      ? `${name} ${execution} has not started yet: the Kernel recorded it, and ${stopped}`
+      : `${name} ${execution} ${waited ? 'still runs' : 'runs'} on the Kernel: ${stopped}`,
   )
   log.dim(
     `  execution: ${execution} (${status.state}${status.detail === undefined ? '' : `; ${status.detail.phase}`})`,

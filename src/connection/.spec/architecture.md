@@ -127,6 +127,12 @@ outcome unknown. When the Kernel says that a call started nothing
 but its operation may have been sent before, only that earlier send is said to be able to have;
 `effect` carries what any other command knows of the call it sent.
 
+`outcome` alone waits for the end of an Execution, for a result read, a waited call, an install and
+an uninstall. The Kernel holds a wait only on a run: while a recorded Execution has none yet, it
+answers at once, with the answer it gives of one that runs. A read that ends early is therefore sent
+again until the wait the command asked for passed, and what a person then reads comes from the
+state of the Execution: it runs, or it is recorded and has not started.
+
 `--anonymous` deliberately suppresses ambient and bookmark-default identities by omitting the
 `SessionAuth` capability. It cannot be combined with `--as` or `--creds`; contradictory selections fail
 before local identity state or a connection is opened. Public and optional callables can then

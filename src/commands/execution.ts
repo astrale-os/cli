@@ -16,6 +16,7 @@ import {
   parseExecutionReceipt,
   type ExecutionReceipt,
 } from '../connection/execution'
+import { outcomeWithin } from '../connection/outcome'
 import { commandWait } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError } from '../errors'
@@ -125,7 +126,7 @@ export async function executionCommand(
         case 'status':
           return session.execution.status(id)
         case 'result':
-          return session.execution.result(id, wait, options)
+          return outcomeWithin(session.execution, id, { wait, options })
         case 'cancel':
           return session.execution.cancel(id)
         case 'resume':
@@ -162,9 +163,9 @@ install or a repair session, its phase, progress and the command it awaits.`,
     help: `
 --wait waits for the outcome up to --timeout (110000 ms without it), which
 then bounds the whole read, across requests; without it the read answers at
-once. A result whose Execution has not ended is no failure: the CLI says it is still
-running, prints the commands that wait for it and read its status, and exits
-75 (try again later). --json keeps the Kernel's EXECUTION_PENDING refusal on
+once. A result whose Execution has not ended is no failure: the CLI says
+whether it runs or has not started yet, prints the commands that wait for it
+and read its status, and exits 75 (try again later). --json keeps the Kernel's EXECUTION_PENDING refusal on
 stderr and adds "execution", "follow" and "observe". Ending the wait never
 ends the Execution.`,
   },

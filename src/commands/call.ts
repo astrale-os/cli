@@ -19,7 +19,7 @@ import {
 } from '../connection'
 import { TRY_LATER_EXIT } from '../connection/command'
 import { RecordedFailure, reportingEffect } from '../connection/effect'
-import { executionPending } from '../connection/errors'
+import { ExecutionPending, outcomeWithin, pendingSentence } from '../connection/outcome'
 import { commandWait } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
@@ -99,8 +99,8 @@ type CallOutcome =
       readonly receipt: ExecutionReceipt
       /** The Kernel marked its answer a replay of an Execution the call already started. */
       readonly replayed: boolean
-      /** `--wait` ended before the Execution did. */
-      readonly running?: true
+      /** `--wait` ended before the Execution did: where it stood then. */
+      readonly pending?: ExecutionPending
     }
   | { readonly kind: 'dry'; readonly call: unknown }
 
@@ -180,13 +180,13 @@ export async function callCommand(
         const { wait, options } = commandWait(opts.timeout, Date.now() - began)
         const { receipt } = started
         const ended = await reportingEffect({ receipt, target: targetFlags(opts) }, () =>
-          ctx.session.execution.result(id, wait, options).catch((error: unknown) => {
-            if (executionPending(error)) return undefined
+          outcomeWithin(ctx.session.execution, id, { wait, options }).catch((error: unknown) => {
+            if (error instanceof ExecutionPending) return error
             throw error
           }),
         )
-        return ended === undefined
-          ? { ...started, running: true }
+        return ended instanceof ExecutionPending
+          ? { ...started, pending: ended }
           : endedCall(id, ended, { callable: callable.raw })
       }, expanded.meta)
     },
@@ -208,10 +208,8 @@ export async function callCommand(
           // The receipt is a strict, portable document: the replay marker is said, never stored.
           present(result.receipt, fmtOpts)
           if (!isMachine(fmtOpts)) {
-            if (result.running) {
-              log.info(
-                `Execution ${result.receipt.id} is still running: its outcome did not come within --timeout.`,
-              )
+            if (result.pending !== undefined) {
+              log.info(pendingSentence(result.receipt.id, result.pending.state, true))
             }
             if (result.replayed) {
               log.dim(
@@ -222,7 +220,7 @@ export async function callCommand(
               'Save it with --json > receipt.json, then astrale execution result receipt.json --wait',
             )
           }
-          if (result.running) process.exit(TRY_LATER_EXIT)
+          if (result.pending !== undefined) process.exit(TRY_LATER_EXIT)
           return
         case 'redirect':
           throw new InternalError('Client Session returned an unresolved redirect.')

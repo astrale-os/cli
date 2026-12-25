@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from 'node:util'
 import type { LifecycleContext } from '../installation-result'
 import type { RequestState } from '../reasons'
 
-import { executionPending, formatKernelError, renderPendingResult } from '../errors'
+import { formatKernelError, renderPendingResult } from '../errors'
 import {
   announcingLifecycle,
   conflictFailure,
@@ -19,6 +19,7 @@ import {
   renderRunning,
   runningReport,
 } from '../installation-result'
+import { ExecutionPending, executionPending } from '../outcome'
 import { requestState } from '../reasons'
 import { transportFailure } from './failure-fixtures'
 
@@ -115,6 +116,74 @@ test('the lifecycle names the Execution the Kernel answered before the Client wa
   expect(started).toEqual(['execution-1'])
   finish(REFUSED)
   expect((await answer).status).toMatchObject({ state: 'failed' })
+})
+
+/** @evidence TEST-CLI-CONNECTION-INSTALL-WAIT-BEFORE-THE-RUN */
+test('an install the Kernel recorded and has not started yet is waited for until it ends', async () => {
+  let reads = 0
+  const lifecycle = announcingLifecycle(
+    {
+      dispatch: async (call: { readonly target: unknown }) => {
+        const target = String(call.target)
+        if (target.includes('function.install'))
+          return { kind: 'execution', execution: 'execution-1' }
+        if (target.endsWith('.result')) {
+          reads += 1
+          // While no run exists the Kernel answers at once, whatever the wait asked.
+          if (reads < 3) {
+            throw new ResponseError(
+              4001 as never,
+              'The Execution has not finished yet; ask again later.',
+              { source: 'https://kernel.test', id: 'read' } as never,
+              { code: 'EXECUTION_PENDING', details: {} } as never,
+            )
+          }
+          return { kind: 'value', value: REFUSED }
+        }
+        return {
+          kind: 'value',
+          value: {
+            id: 'execution-1',
+            function: 'install-function',
+            version: `sha256:${'a'.repeat(64)}`,
+            createdAt: '2026-10-11T21:55:37.000Z',
+            ...(reads < 3 ? { state: 'pending' } : { state: 'failed', outcome: REFUSED }),
+          },
+        }
+      },
+    } as never,
+    () => {},
+  )
+  const request = { operation: CONTEXT.recovery.operation, domains: [], waitMs: 20_000 }
+  expect((await lifecycle.install(request as never)).status).toMatchObject({ state: 'failed' })
+  expect(reads).toBe(3)
+})
+
+test('an install or uninstall that has not started when the wait ends says so', async () => {
+  for (const [lifecycle, name] of [
+    ['install', 'Installation'],
+    ['uninstall', 'Uninstallation'],
+  ] as const) {
+    const context = { ...CONTEXT, lifecycle, started: 'execution-1' as never, replayed: true }
+    const said = async (waited: boolean) =>
+      (
+        await shown((machine) =>
+          machine
+            ? process.stderr.write('{}')
+            : renderRunning(installation('pending'), context, waited),
+        )
+      ).text
+    expect(await said(true)).toContain(
+      `${name} execution-1 has not started yet: the Kernel recorded it, and this command's wait (--timeout) ended first.`,
+    )
+    expect(await said(false)).toContain(
+      `${name} execution-1 has not started yet: the Kernel recorded it, and --no-wait returned without waiting.`,
+    )
+    expect(await said(true)).toContain(
+      `Operation ${CONTEXT.recovery.operation} is already recorded as execution-1: nothing was recorded again.`,
+    )
+    expect(await said(true)).not.toMatch(/still runs|already runs/u)
+  }
 })
 
 test("the lifecycle passes on the Kernel's replay marker only when it sends one", async () => {
@@ -1223,7 +1292,11 @@ describe('a conflict or a pending result says what to do next', () => {
     expect(executionPending(refusal('EXECUTION_PENDING'))).toBe(true)
     expect(executionPending(refusal('SCHEMA_CHANGE_ACTIVE'))).toBe(false)
     const { text, json } = await shown((machine) =>
-      renderPendingResult(refusal('EXECUTION_PENDING'), pending, machine),
+      renderPendingResult(
+        new ExecutionPending(refusal('EXECUTION_PENDING'), 'running'),
+        pending,
+        machine,
+      ),
     )
     expect(text).toContain(
       'Execution execution-1 is still running: its outcome did not come within --timeout.',

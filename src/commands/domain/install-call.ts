@@ -124,7 +124,7 @@ export async function runInstallCall<Result>(
     const outcome = step.outcome(result)
     if (outcome === 'known') await forget()
     // A wait that ended before the Execution did is no failure: a neutral mark, not a cross.
-    if (outcome === 'running') spin?.info(`${step.label} still running ${elapsed}`)
+    if (outcome === 'running') spin?.info(`${step.label} not ended yet ${elapsed}`)
     else spin?.succeed(`${step.label} ${elapsed}`)
     if (!machine) console.log('')
     await step.format(result, machine, context())

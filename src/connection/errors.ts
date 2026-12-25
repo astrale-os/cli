@@ -37,6 +37,7 @@ import {
   renderOperationConflict,
   type LifecycleContext,
 } from './installation-result'
+import { pendingSentence, type ExecutionPending } from './outcome'
 import {
   ADDRESS_NOT_PUBLIC_HINT,
   CREDENTIAL_REFUSED,
@@ -138,36 +139,25 @@ function refusedBy(sent: SentCall | undefined, lifecycle: LifecycleContext | und
     : 'call'
 }
 
-/** Whether a read failed only because its Execution has not ended: there is no outcome yet. */
-export function executionPending(error: unknown): boolean {
-  return error instanceof ResponseError && reasonCode(error.reason) === 'EXECUTION_PENDING'
-}
-
 /**
  * Present a result read whose Execution has not ended: a neutral note, not a failure, and the
  * commands that wait for its outcome and read its status. `--json` keeps the Kernel's refusal on
  * stderr and adds `execution`, `follow` and `observe`.
  */
 export async function renderPendingResult(
-  error: unknown,
+  { refusal, state }: ExecutionPending,
   pending: PendingFollowUp,
   machine: boolean,
   debug = false,
 ): Promise<void> {
   const { execution, follow, observe, waited } = pending
   if (machine) {
-    await formatKernelError(error, true, undefined, debug, {
+    await formatKernelError(refusal, true, undefined, debug, {
       fields: { execution, follow, observe },
     })
     return
   }
-  log.info(
-    `Execution ${execution} is still running: ${
-      waited
-        ? 'its outcome did not come within --timeout.'
-        : 'it has no outcome yet, and this read did not wait (--wait).'
-    }`,
-  )
+  log.info(pendingSentence(execution, state, waited))
   log.dim(`  Wait for it: ${follow}`)
   log.dim(`  Read its status: ${observe}`)
 }

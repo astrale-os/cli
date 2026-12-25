@@ -7,7 +7,9 @@ import { join } from 'node:path'
 
 import type { ConnectionContext } from '../../connection'
 
+import { renderPendingResult } from '../../connection/errors'
 import { executionCommand, executionCommands } from '../execution'
+import { human } from './fixtures/process'
 
 const kernel = issuer.accept('https://kernel.example')
 const receipt = {
@@ -38,8 +40,21 @@ const status = {
   outcome: { kind: 'completed', value: 42 },
 }
 
-/** A real Client session whose transport answers each Execution Method as the Kernel does. */
-function executionSession(wire: unknown[]) {
+/** The Kernel's answer to a result read while it holds no outcome, no run existing yet included. */
+const PENDING = {
+  code: 4001,
+  message: 'The Execution has not finished yet; ask again later.',
+  data: { code: 'EXECUTION_PENDING', details: {} },
+}
+
+/**
+ * A real Client session whose transport answers each Execution Method as the Kernel does. A result
+ * read is answered pending at once, as while no run exists, for as long as `pending` holds.
+ */
+function executionSession(
+  wire: unknown[],
+  { pending = () => false, state = 'completed' }: { pending?: () => boolean; state?: string } = {},
+) {
   return new ClientSession({
     kernel,
     policy: { maximumRouteAgeMs: 60000 },
@@ -53,12 +68,18 @@ function executionSession(wire: unknown[]) {
         typeof body.call.target === 'string' ? body.call.target : body.call.target.callable
       const method = target.slice(target.lastIndexOf('.') + 1)
       const result =
-        method === 'result' ? { kind: 'completed', value: 42 } : method === 'signal' ? {} : status
+        method === 'result'
+          ? { kind: 'completed', value: 42 }
+          : method === 'signal'
+            ? {}
+            : state === 'completed'
+              ? status
+              : { ...status, state, outcome: undefined }
       const response = new Response(
         JSON.stringify({
           requestId: body.requestId,
           invocation: { source: kernel, id: 'read-1' },
-          result,
+          ...(method === 'result' && pending() ? { error: PENDING } : { result }),
         }),
         {
           headers: {
@@ -125,6 +146,80 @@ test('a receipt file is read in the context it records, and each Method is sent 
       { execution: 'execution-1', signal: 'approval', accepted: true },
       { execution: 'execution-1', signal: 'consent', accepted: true },
     ])
+  } finally {
+    session.close()
+  }
+})
+
+/** @evidence TEST-CLI-CONNECTION-WAIT-BEFORE-THE-RUN */
+test('--wait goes on asking while no run exists, and answers the outcome once it ran', async () => {
+  const wire: { readonly input: { readonly waitMs: number } }[] = []
+  // The Kernel starts the run on its next pass: until then it answers at once, whatever the wait.
+  const session = executionSession(wire, { pending: () => wire.length < 3 })
+  const command = await executionCommand('result', 'execution-1', { wait: true, timeout: '20000' })
+  try {
+    expect(await command.fn({ session } as ConnectionContext)).toEqual({
+      kind: 'completed',
+      value: 42,
+    })
+  } finally {
+    session.close()
+  }
+  // Each read asks for what is left of --timeout, never for a wait of its own.
+  const waits = wire.map(({ input }) => input.waitMs)
+  expect(waits).toHaveLength(3)
+  expect(waits[1]!).toBeLessThan(waits[0]!)
+  expect(waits[2]!).toBeLessThan(waits[1]!)
+})
+
+test.each([
+  ['pending', 'has not started yet: the Kernel recorded it, and'],
+  ['running', 'is still running:'],
+  ['paused', 'has not ended yet:'],
+])('a wait that ends on a %s Execution says so', async (state, said) => {
+  const session = executionSession([], { pending: () => true, state })
+  const { fn, pending } = await executionCommand('result', 'execution-1', {
+    instance: 'app',
+    wait: true,
+    timeout: '3500',
+  })
+  const began = Date.now()
+  const error = await fn({ session } as ConnectionContext).then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  )
+  session.close()
+  // It waited: all of --timeout but the time an answer takes to come back.
+  expect(Date.now() - began).toBeGreaterThan(900)
+  expect(Date.now() - began).toBeLessThan(3_500)
+  const { all } = await human(() => renderPendingResult(error as never, pending!, false))
+  for (const line of [
+    `Execution execution-1 ${said} its outcome did not come within --timeout.`,
+    'Wait for it: astrale execution result execution-1 --wait -i app',
+    'Read its status: astrale execution status execution-1 -i app',
+  ]) {
+    expect(all).toContain(line)
+  }
+})
+
+test('without --wait, a read before the run exists answers at once that it has not started', async () => {
+  const wire: unknown[] = []
+  const session = executionSession(wire, { pending: () => true, state: 'pending' })
+  const { fn, pending } = await executionCommand('result', 'execution-1', { instance: 'app' })
+  const error = await fn({ session } as ConnectionContext).catch((thrown: unknown) => thrown)
+  session.close()
+  expect(wire).toHaveLength(2)
+  const { all } = await human(() => renderPendingResult(error as never, pending!, false))
+  expect(all).toContain(
+    'Execution execution-1 has not started yet: the Kernel recorded it, and this read did not wait (--wait).',
+  )
+})
+
+test('an Execution that ended between the last read and its status answers its outcome', async () => {
+  const session = executionSession([], { pending: () => true })
+  const { fn } = await executionCommand('result', 'execution-1', {})
+  try {
+    expect(await fn({ session } as ConnectionContext)).toEqual({ kind: 'completed', value: 42 })
   } finally {
     session.close()
   }

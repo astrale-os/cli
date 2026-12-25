@@ -146,7 +146,7 @@ instance runs. Reinstalling the running release changes nothing.
 
 | Exit | `domain install` and `uninstall` |
 | --- | --- |
-| 0 | Completed, or still running when the wait ended: follow the printed Execution |
+| 0 | Completed, or not ended yet when the wait ended: follow the printed Execution |
 | 1 | Refused before any Execution, outcome unknown, cancelled, paused, other error |
 | 2 | Ended `failed`, such as `DATA_MIGRATION_REQUIRED` (astrale-domain `references/migration.md`) |
 | 5 | Operation conflict, or another schema change holds the instance (`SCHEMA_CHANGE_ACTIVE`) |

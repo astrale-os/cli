@@ -183,8 +183,8 @@ export function runKernelCommand<Value>(input: {
   readonly admin?: AdminTargetSelection
   readonly credential?: CredentialIntent
   /**
-   * A result read: an Execution that has not ended is no failure but a neutral "still running",
-   * the commands that follow it, and exit {@link TRY_LATER_EXIT}.
+   * A result read: an Execution that has not ended is no failure but a neutral note that says
+   * whether it runs or has not started, the commands that follow it, and exit {@link TRY_LATER_EXIT}.
    */
   readonly pending?: PendingFollowUp
   readonly fn: (context: ConnectionContext) => Promise<Value>
