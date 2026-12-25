@@ -154,8 +154,8 @@ instance runs. Reinstalling the running release changes nothing.
 
 - Once an Execution is printed, do not rerun the install to learn its outcome:
   `astrale execution result <execution> --wait`.
-- Outcome unknown: run the printed command, the same one with its `--operation <id>`, not one
-  without it. It returns the recorded outcome, or starts the install once.
+- Outcome unknown, no Execution printed: run the printed command, the same one with its
+  `--operation <id>`, not one without it. It returns the recorded outcome, or starts the install once.
 
 ## Journal
 

@@ -83,6 +83,7 @@ Kernel authority, separate from the registry's rights:
 | A scope toward another Domain's callable or Class | nothing more |
 | A scope toward a Kernel target | Root |
 | Dropping any of these (upgrade, uninstall) | the right to remove it |
+| Keeping any of these when the install changes the issuer | the same as to pose it for the first time |
 
 - Caller and executor, when they differ, must each pass. Otherwise
   `SCHEMA_REQUIREMENTS_UNSATISFIED`, `details.denials` naming each Edge Class and target. A `noop`
