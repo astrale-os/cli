@@ -1,7 +1,6 @@
-import type { NodeId } from '@astrale-os/sdk/graph/node'
-
 import { AuthValueError } from '@astrale-os/sdk/auth'
 import { InexpressibleError, ResponseError, TransportError } from '@astrale-os/sdk/client'
+import { isNodeId, NodeId } from '@astrale-os/sdk/graph/node'
 import { PathError } from '@astrale-os/sdk/graph/path'
 
 import { AstraleError } from '../errors'
@@ -32,13 +31,15 @@ declare const established: unique symbol
  * What became of one request that can change something, once the command that sent it failed:
  * - `unsent`: it never left this machine;
  * - `refused`: the Kernel answered that it ran nothing of it;
- * - `unknown`: it may have had its effect, or still may;
+ * - `unknown`: it may have had its effect, or still may: the `execution` the Kernel recorded for it,
+ *   when its answer names one, or `startedNothing`, when only the same request sent before this one
+ *   can have;
  * - `started`: the Kernel answered the Execution that runs it.
  */
 export type RequestState =
   | { readonly kind: 'unsent'; readonly [established]: true }
   | { readonly kind: 'refused'; readonly [established]: true }
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unknown'; readonly execution?: NodeId; readonly startedNothing?: true }
   | { readonly kind: 'started'; readonly execution: NodeId }
 
 /** What its command knows of a request beside how it failed. */
@@ -48,11 +49,12 @@ export interface RequestKnowledge {
   /** The same request was sent before: what happens to this send says nothing of that one. */
   readonly sentBefore?: boolean
   /**
-   * It is the one send of an install or uninstall under an operation its command made, so no other
-   * request used that operation: an answer {@link installRefused} reads then shows that nothing
-   * started. The Client never sends a request again once it may have been dispatched.
+   * It is an install or uninstall, so an answer {@link installRefused} reads shows that this send
+   * started nothing. Under a `fresh` operation, one its command made, no other request used that
+   * operation, so nothing started; a request sent before may use a `named` one. The Client never
+   * sends a request again once it may have been dispatched.
    */
-  readonly freshInstallation?: boolean
+  readonly installation?: 'fresh' | 'named'
 }
 
 /**
@@ -62,14 +64,20 @@ export interface RequestKnowledge {
  */
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
-  const kind =
-    known.sentBefore === true ? 'unknown' : failedSend(error, known.freshInstallation === true)
-  return { kind } as RequestState
+  const kind = failedSend(error, known.installation !== undefined)
+  if (kind === 'unknown') {
+    const execution = known.installation === undefined ? undefined : recordedExecution(error)
+    return { kind, ...(execution === undefined ? {} : { execution }) }
+  }
+  const alone =
+    known.sentBefore !== true &&
+    (known.installation !== 'named' || failedSend(error, false) !== 'unknown')
+  return alone ? ({ kind } as RequestState) : { kind: 'unknown', startedNothing: true }
 }
 
-function failedSend(error: unknown, freshInstallation: boolean): 'unsent' | 'refused' | 'unknown' {
+function failedSend(error: unknown, installation: boolean): 'unsent' | 'refused' | 'unknown' {
   if (error instanceof ResponseError) {
-    return outcomeUnknown(error.code) && !(freshInstallation && installRefused(error))
+    return outcomeUnknown(error.code) && !(installation && installRefused(error))
       ? 'unknown'
       : 'refused'
   }
@@ -91,15 +99,31 @@ const OUTCOME_UNKNOWN = 5002
 
 /**
  * Whether the answer to an install or uninstall, the Execution it started not yet answered, is a
- * refusal its code alone does not show: a Schema refusal that states its cause. The Kernel states
- * the cause of a refusal it raised before this send recorded an Execution. Once it recorded one, it
- * answers any failure OUTCOME_UNKNOWN, without the cause. It says nothing of another send under the
- * same operation, nor does a cause such as RECORD_UNAVAILABLE, which says only that the operation's
- * record could not be read.
+ * refusal its code alone does not show: a Schema refusal that states its cause, or a backend failure
+ * that names the entry of the request it was met on. The Kernel states either only of a refusal it
+ * raised before this send recorded an Execution. Once it recorded one, it answers any failure
+ * OUTCOME_UNKNOWN, without them. It says nothing of another send under the same operation, nor does a
+ * cause such as RECORD_UNAVAILABLE, which says only that the operation's record could not be read.
  */
 function installRefused({ code, reason }: ResponseError): boolean {
   if (code === OUTCOME_UNKNOWN || !record(reason) || !record(reason.details)) return false
-  return typeof reason.details.cause === 'string' && statesCause(reasonCode(reason))
+  const { cause, path } = reason.details
+  return (
+    (typeof cause === 'string' && statesCause(reasonCode(reason))) ||
+    (reasonCode(reason) === 'SCHEMA_BACKEND_FAILED' && requestEntry(path) !== undefined)
+  )
+}
+
+/**
+ * The Execution an unknown outcome of an install or uninstall names: the Kernel recorded it, and
+ * its run may have started. The Kernel names none when it cannot tell that it recorded one.
+ */
+function recordedExecution(error: unknown): NodeId | undefined {
+  if (!(error instanceof ResponseError) || error.code !== OUTCOME_UNKNOWN) return undefined
+  const { reason } = error
+  if (reasonCode(reason) !== 'FUNCTION_OUTCOME_UNKNOWN' || !record(reason)) return undefined
+  const execution = record(reason.details) ? reason.details.execution : undefined
+  return typeof execution === 'string' && isNodeId(execution) ? NodeId(execution) : undefined
 }
 
 /** What to do about a call that may have run, when nothing identifies it to the Kernel. */

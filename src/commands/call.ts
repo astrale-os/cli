@@ -154,7 +154,9 @@ export async function callCommand(
         const began = Date.now()
         const callable = Path.parse(expanded.path)
         const dispatch = () =>
-          reportingEffect({ callable: callable.raw }, () => ctx.session.dispatch(request))
+          reportingEffect({ callable: callable.raw, target: targetFlags(opts) }, () =>
+            ctx.session.dispatch(request),
+          )
         let result = await dispatch()
         // A callable still at work answers `retryAfterMs` (a Services deployment `retiring`):
         // --wait calls it again after that delay, within --timeout, until it answers otherwise.

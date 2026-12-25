@@ -119,7 +119,9 @@ binary calls keep the Session's own Client.
 `reasons` alone decides what a failure says of a request that can change something: it never left,
 it was refused, it may have had its effect, or it started. The last two never read as "not started":
 the refused state is a type only that module makes. An install or uninstall that may have started is
-sent again under its own operation, as the saved request `commands/domain/saved-operation` keeps;
+sent again under its own operation, as the saved request `commands/domain/saved-operation` keeps, or
+followed by the Execution an unknown outcome names. When the Kernel says that a call started nothing
+but its operation may have been sent before, only that earlier send is said to be able to have;
 `effect` carries what any other command knows of the call it sent.
 
 `--anonymous` deliberately suppresses ambient and bookmark-default identities by omitting the

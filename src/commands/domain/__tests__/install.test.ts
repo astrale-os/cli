@@ -2209,6 +2209,17 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
 })
 
 describe('what the Kernel answers of an install it could not start or finish', () => {
+  const STARTED_NOTHING =
+    'This call started nothing; if you sent it before, that install or uninstall may still be running. Send it again later with the same key.'
+  const refusal = (code: number, message: string, reason: string, details: object) =>
+    new ResponseError(code as never, message, INVOCATION, { code: reason, details } as never)
+  const deploymentDown = (entry: number) =>
+    refusal(
+      5001,
+      `Domain ${entry + 1} of the request could not be read: check that its address is right and that it answers. ${STARTED_NOTHING}`,
+      'SCHEMA_BACKEND_FAILED',
+      { cause: 'DEPLOYMENT_UNREACHABLE', path: `/domains/${entry}` },
+    )
   const failedRun = (code: string, message: string, details: object) => ({
     installation: {
       execution: EXECUTION,
@@ -2219,6 +2230,11 @@ describe('what the Kernel answers of an install it could not start or finish', (
         outcome: { kind: 'failed', error: { code, message, details } },
       },
     } as unknown as Installation,
+  })
+  const thrown = (error: Error) => ({
+    install: async () => {
+      throw error
+    },
   })
 
   /** What a person reads, and what `--json` keeps, of an install the Kernel answers so. */
@@ -2310,5 +2326,71 @@ describe('what the Kernel answers of an install it could not start or finish', (
     }
     const first = await answered({ ...run, replayed: false }, 2, named, [A, B])
     expect(first.text).toContain(`  Domain: ${B} (domain 2 of the request)`)
+  })
+
+  test('a call that started nothing did not start, whatever did not answer', async () => {
+    const storage = refusal(
+      5001,
+      `The Kernel's storage did not answer. ${STARTED_NOTHING}`,
+      'SCHEMA_BACKEND_FAILED',
+      { path: '/domains/0' },
+    )
+    for (const error of [deploymentDown(0), storage]) {
+      const { text, json } = await answered(thrown(error), 1)
+      expect(text).toContain(
+        `Not started: the Kernel refused this install before creating an Execution, so operation ${GENERATED} was not used.`,
+      )
+      expect(text).not.toContain('Outcome unknown')
+      expect(json).toMatchObject({ execution: null, fresh: `astrale domain install ${A}` })
+    }
+  })
+
+  test('under an operation the person named, only a call sent before may have started it', async () => {
+    const { text, json } = await answered(thrown(deploymentDown(0)), 1, { operation: RETRY })
+    expect(text).toContain(
+      `Outcome unknown: the install may have started under operation ${RETRY}. This call started nothing; one sent before it may have.`,
+    )
+    expect(json).toMatchObject({
+      resend: `astrale domain install ${A} --operation ${RETRY}`,
+    })
+    expect(json).not.toHaveProperty('execution')
+    // An answer that does not say what this call did claims nothing of it.
+    const silent = new ResponseError(5000 as never, 'Internal application error.', INVOCATION)
+    const unknown = await answered(thrown(silent), 1, { operation: RETRY })
+    expect(unknown.text).toContain('Outcome unknown: the install may have started')
+    expect(unknown.text).not.toContain('This call started nothing')
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-UNKNOWN-OUTCOME-FOLLOWS-EXECUTION */
+  test('an unknown outcome that names its Execution says how to follow it', async () => {
+    const message = 'Function outcome is unknown; do not retry automatically.'
+    const unknown = (details: object) => refusal(5002, message, 'FUNCTION_OUTCOME_UNKNOWN', details)
+    const target = { instance: 'staging' }
+    const resend = `astrale domain install ${A} -i staging --operation ${GENERATED}`
+    const { text, json } = await answered(thrown(unknown({ execution: EXECUTION })), 1, target)
+    expect(text).toContain(
+      [
+        `  Outcome unknown: the Kernel recorded this install as ${EXECUTION}, and its run may have started.`,
+        `  operation: ${GENERATED}`,
+        `  Wait for it: astrale execution result ${EXECUTION} --wait -i staging`,
+        `  Read this run: astrale execution status ${EXECUTION} -i staging`,
+      ].join('\n'),
+    )
+    expect(json).toMatchObject({
+      execution: EXECUTION,
+      observe: `astrale execution status ${EXECUTION} -i staging`,
+      follow: `astrale execution result ${EXECUTION} --wait -i staging`,
+      resend,
+    })
+    expect(json).not.toHaveProperty('fresh')
+    // An answer that names none, or nothing that is an Execution id, keeps the operation alone.
+    for (const details of [{}, { execution: 7 }, { execution: '' }]) {
+      const plain = await answered(thrown(unknown(details)), 1, target)
+      expect(plain.text).toContain(
+        `Outcome unknown: the install may have started under operation ${GENERATED}.`,
+      )
+      expect(plain.json).toMatchObject({ resend })
+      expect(plain.json).not.toHaveProperty('execution')
+    }
   })
 })

@@ -587,7 +587,7 @@ export function lifecycleFailureNotes(context: LifecycleContext, error: unknown)
     case 'refused':
       return notStarted(context, state)
     case 'unknown':
-      return unknownOutcome(context)
+      return unknownOutcome(context, state)
     case 'started':
       return startedUnread(context, state.execution)
   }
@@ -597,7 +597,7 @@ function lifecycleState(context: LifecycleContext, error: unknown): RequestState
   return requestState(error, {
     ...(context.started === undefined ? {} : { execution: context.started }),
     sentBefore: context.savedRequest === true,
-    freshInstallation: context.recovery.named !== true,
+    installation: context.recovery.named === true ? 'named' : 'fresh',
   })
 }
 
@@ -645,20 +645,36 @@ export function notStarted(
 /**
  * An install or uninstall whose outcome is unknown: it may have started, or start later. Only its
  * own operation can tell, and starts it once if it never did; under a fresh operation both can run,
- * in any order.
+ * in any order. Once the Kernel named the Execution it recorded, that Execution tells.
  */
-function unknownOutcome(context: LifecycleContext): FailureNotes {
+function unknownOutcome(
+  context: LifecycleContext,
+  state: Extract<RequestState, { readonly kind: 'unknown' }> = { kind: 'unknown' },
+): FailureNotes {
   const { lifecycle, recovery } = context
+  const { operation, resend, target } = recovery
+  const { execution, startedNothing } = state
+  const fields = { lifecycle, operation, ...answerMembers(context), resend }
+  if (execution !== undefined) {
+    const observe = executionStatusCommand(execution, target)
+    const follow = executionResultCommand(execution, target)
+    return {
+      fields: { execution, ...fields, observe, follow },
+      lines: [
+        `Outcome unknown: the Kernel recorded this ${lifecycle} as ${execution}, and its run may have started.`,
+        `operation: ${operation}`,
+        `Wait for it: ${follow}`,
+        `Read this run: ${observe}`,
+      ],
+    }
+  }
   return {
-    fields: {
-      lifecycle,
-      operation: recovery.operation,
-      ...answerMembers(context),
-      resend: recovery.resend,
-    },
+    fields,
     lines: [
-      `Outcome unknown: the ${lifecycle} may have started under operation ${recovery.operation}.`,
-      `Get its outcome, or start it once if it never did: ${recovery.resend}`,
+      `Outcome unknown: the ${lifecycle} may have started under operation ${operation}.${
+        startedNothing === true ? ' This call started nothing; one sent before it may have.' : ''
+      }`,
+      `Get its outcome, or start it once if it never did: ${resend}`,
     ],
   }
 }

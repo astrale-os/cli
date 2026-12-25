@@ -37,7 +37,9 @@ Behavior:
   request is saved under it. If the id already belongs to another request, even
   the same command planned from another state, the install is refused as an
   operation conflict: nothing starts, the CLI names the execution the id
-  belongs to and its outcome, and exits 5.
+  belongs to and its outcome, and exits 5. When the answer names the execution
+  the Kernel recorded, the CLI prints the commands that follow it instead
+  (--json: "execution", "follow", "observe").
 
   --mode maintenance opens a Root-only repair session; other callers are
   blocked while it is open. The CLI watches it within --timeout while it

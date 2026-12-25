@@ -477,8 +477,10 @@ describe('an install or uninstall refused before its Execution was recorded', ()
         backend({ cause: 'RECORD_UNAVAILABLE' }),
         backend({ cause: 'CAUSE_OF_A_LATER_KERNEL' }),
         { code: 'SCHEMA_OF_A_LATER_KERNEL', details: { cause: 'RECORD_UNAVAILABLE' } },
+        // The storage of the Kernel did not answer for an entry of the request: no cause names it.
+        backend({ path: '/domains/0' }),
       ]) {
-        expect(requestState(answer(code, reason), { freshInstallation: true }).kind).toBe('refused')
+        expect(requestState(answer(code, reason), { installation: 'fresh' }).kind).toBe('refused')
       }
     }
   })
@@ -492,16 +494,18 @@ describe('an install or uninstall refused before its Execution was recorded', ()
       // A cause outside Schema changes, or not in the shape of one.
       answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { cause: 'RECORD_UNAVAILABLE' } }),
       answer(5001, backend({ cause: 7 })),
+      answer(5001, backend({ path: '/domains' })),
+      answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { path: '/domains/0' } }),
       transportFailure('The connection closed.', 'receive', {
         kind: 'invocation',
         delivery: 'unknown',
       }),
     ]) {
-      expect(requestState(error, { freshInstallation: true }).kind).toBe('unknown')
+      expect(requestState(error, { installation: 'fresh' }).kind).toBe('unknown')
     }
     // Sent again under an operation sent before: the Execution may stem from the first.
     const resent = answer(5001, backend({ cause: 'RECORD_UNAVAILABLE' }))
-    expect(requestState(resent, { freshInstallation: true, sentBefore: true }).kind).toBe('unknown')
+    expect(requestState(resent, { installation: 'fresh', sentBefore: true }).kind).toBe('unknown')
   })
 
   test('another call is not read so: its 5001 may have run whatever it states', () => {

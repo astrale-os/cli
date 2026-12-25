@@ -96,7 +96,9 @@ Behavior:
   outcome (--json: "replayed"), or starts the uninstall once if it never did.
   --operation also takes your own id, for automation. Any other request under
   a used id is refused as an operation conflict, exit 5: nothing starts, and
-  the CLI names the execution the id belongs to and its outcome.
+  the CLI names the execution the id belongs to and its outcome. When the
+  answer names the execution the Kernel recorded, the CLI prints the commands
+  that follow it instead (--json: "execution", "follow", "observe").
   The CLI waits for the outcome up to --timeout (110000 ms without it), which
   bounds the uninstall request and its wait together; --no-wait returns at
   once. An uninstall still running then is no failure: the CLI prints its

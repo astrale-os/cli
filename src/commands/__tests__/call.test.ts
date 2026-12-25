@@ -563,25 +563,62 @@ describe('call command durable answer', () => {
       const details = { cause: 'RECORD_UNAVAILABLE' }
       const store = 'The system store of this Instance did not answer: try again later.'
       const unknown = 'It may have run: check before repeating it.'
+      const before =
+        'This call started nothing; one sent before it under the same operation may have: check before repeating it.'
       for (const target of [INSTALL, UNINSTALL]) {
         // A request sent before under the same operation may have started it.
-        for (const [code, stated] of [
-          [5001, details],
-          [5001, {}],
-          [5002, details],
+        for (const [code, stated, said] of [
+          [5001, details, before],
+          [5001, { path: '/domains/0' }, before],
+          [5001, {}, unknown],
+          [5002, details, unknown],
         ] as const) {
           const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', stated, code)
-          expect(refused.text, `${target} ${code}`).toContain(unknown)
+          expect(refused.text, `${target} ${code}`).toContain(said)
         }
         const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', details, 5001)
         expect(refused.text).toContain(store)
-        expect(refused.json.hint).toBe(`${store} ${unknown}`)
+        expect(refused.json.hint).toBe(`${store} ${before}`)
       }
       const other = await atOnce(OTHER, 'SCHEMA_BACKEND_FAILED', details, 5001)
       expect(other.text).toContain(unknown)
       expect(other.text).not.toContain(store)
       expect(other.json.hint).toBe(unknown)
     })
+  })
+
+  test('an install operation of unknown outcome that names its Execution says how to read it', async () => {
+    const answer = (target: string) =>
+      failure(() =>
+        callCommand(
+          target,
+          ['invoice=inv-1'],
+          { json: true, instance: 'staging' },
+          {
+            runKernelCommand: async (input) => {
+              const refusal = new ResponseError(
+                5002 as never,
+                'Function outcome is unknown; do not retry automatically.',
+                'call-1' as never,
+                { code: 'FUNCTION_OUTCOME_UNKNOWN', details: { execution: 'run-1' } },
+              )
+              const session = { dispatch: async () => Promise.reject(refusal) }
+              await input.fn({ session } as unknown as ConnectionContext)
+            },
+            output: () => {},
+          },
+        ),
+      )
+    const observe = 'astrale execution status run-1 -i staging'
+    const install = await answer('/:kernel.astrale.ai:function.install')
+    expect(install.text).toContain(
+      `The Kernel recorded it as run-1, and its run may have started: read it before repeating it. ${observe}`,
+    )
+    expect(install.json).toMatchObject({ execution: 'run-1', observe })
+    // Another callable can relay the reason of a call it made itself.
+    const other = await answer('/:jobs.example:function.hold')
+    expect(other.text).toContain('It may have run: check before repeating it.')
+    expect(other.json).not.toHaveProperty('execution')
   })
 
   test('keeps an id-shaped value a value', async () => {

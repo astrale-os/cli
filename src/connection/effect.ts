@@ -6,7 +6,7 @@ import { install, uninstall } from '@astrale-os/sdk/schema/references'
 import type { ExecutionReceipt } from './execution'
 
 import { AstraleError } from '../errors'
-import { executionResultCommand } from './execution'
+import { executionResultCommand, executionStatusCommand } from './execution'
 import { MAY_HAVE_RUN_HINT, requestState } from './reasons'
 
 /** What a command knows of a call it sent that can change something. */
@@ -84,12 +84,18 @@ export interface FailureNotes {
 /** What to say of such a call once it failed: nothing when it certainly did not run. */
 export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
   const { receipt, check } = sent
-  const state = requestState(failure, receipt === undefined ? {} : { execution: receipt.id })
+  // The caller of an install operation chose its operation: a call sent before may use it too.
+  const state = requestState(failure, {
+    ...(receipt === undefined ? {} : { execution: receipt.id }),
+    ...(installationCall(sent) ? { installation: 'named' as const } : {}),
+  })
   switch (state.kind) {
     case 'unsent':
     case 'refused':
       return { fields: {}, lines: [] }
     case 'unknown':
+      if (state.execution !== undefined) return recordedCall(state.execution, sent.target)
+      if (state.startedNothing === true) return { fields: {}, hint: SENT_BEFORE_HINT, lines: [] }
       return {
         fields: check === undefined ? {} : { observe: check },
         hint: check === undefined ? MAY_HAVE_RUN_HINT : `${MAY_HAVE_RUN_HINT} ${check}`,
@@ -97,6 +103,20 @@ export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
       }
     case 'started':
       return startedCall(state.execution, receipt!, sent.target)
+  }
+}
+
+/** What to do about an install operation when only a call sent before this one may have run it. */
+const SENT_BEFORE_HINT =
+  'This call started nothing; one sent before it under the same operation may have: check before repeating it.'
+
+/** A call of unknown outcome whose Execution the Kernel named: that Execution tells. */
+function recordedCall(execution: NodeId, target: readonly string[] = []): FailureNotes {
+  const observe = executionStatusCommand(execution, target)
+  return {
+    fields: { execution, observe },
+    hint: `The Kernel recorded it as ${execution}, and its run may have started: read it before repeating it. ${observe}`,
+    lines: [],
   }
 }
 
