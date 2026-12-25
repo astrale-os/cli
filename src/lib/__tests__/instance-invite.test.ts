@@ -353,8 +353,7 @@ describe('instance invite through the Instance Shell', () => {
       [true, undefined],
     ] as const) {
       const wire = routedDomain({
-        timeoutMs: 100,
-        domain: () => refusedForNow('SERVER_DRAINING', declared, 1_000),
+        domain: () => refusedForNow('SERVER_DRAINING', declared, 10_000),
       })
       const failure = await inviteThroughShell({ ...shell, session: wire.session }, caller, {
         email: 'person@example.com',
@@ -385,9 +384,8 @@ describe('instance invite through the Instance Shell', () => {
   /** An invitation whose Shell answers the step `refused` over a real Session. */
   async function invitedOver(refused: 'call' | 'dispatch', from: 'kernel' | 'domain') {
     const { shell, caller } = fixture()
-    const refusal = refusedForNow('SERVER_DRAINING', true, 1_000)
+    const refusal = refusedForNow('SERVER_DRAINING', true, 10_000)
     const wire = routedDomain({
-      timeoutMs: 100,
       domain: () => refusal,
       ...(from === 'kernel' ? { kernel: () => refusal } : {}),
     })

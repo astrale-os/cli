@@ -34,7 +34,7 @@ mock.module('../issue/session', () => ({
 const captured = captureProcess()
 beforeEach(() => {
   answer = refusedForNow('SERVER_DRAINING')
-  wire = routedDomain({ timeoutMs: 100, domain: () => answer })
+  wire = routedDomain({ domain: () => answer })
 })
 afterEach(() => wire.session.close())
 
@@ -88,7 +88,7 @@ test('a refusal declared undispatched, a definite one and a read add nothing', a
     expect((await fails(name)).json).not.toHaveProperty('hint')
   }
   const ends: WireAnswer[] = [
-    refusedForNow('SERVER_DRAINING', true, 1_000),
+    refusedForNow('SERVER_DRAINING', true, 10_000),
     { error: { code: 2004, message: 'Access denied.' } },
   ]
   for (const end of ends) {

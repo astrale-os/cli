@@ -393,8 +393,8 @@ describe('refusals of a Domain on its own server', () => {
 
   test('a request declared undispatched until its deadline ran nothing', async () => {
     const { session, sends } = routedDomain({
-      timeoutMs: 400,
-      domain: () => refusedForNow('SERVER_DRAINING', true, 100),
+      timeoutMs: 1_000,
+      domain: () => refusedForNow('SERVER_DRAINING', true),
     })
     const failure = await session.call(CALL).catch((error: unknown) => error)
     expect(sends.domain).toBe(2)
@@ -405,8 +405,7 @@ describe('refusals of a Domain on its own server', () => {
 
   test('concurrent calls each keep the declaration of their own answer', async () => {
     const { session } = routedDomain({
-      timeoutMs: 100,
-      domain: (send) => refusedForNow('SERVER_DRAINING', send % 2 === 1 || undefined, 1_000),
+      domain: (send) => refusedForNow('SERVER_DRAINING', send % 2 === 1 || undefined, 10_000),
     })
     const failures = await Promise.all(
       Array.from({ length: 6 }, () => session.call(CALL).catch((error: unknown) => error)),
@@ -417,7 +416,7 @@ describe('refusals of a Domain on its own server', () => {
 
   test('only the one value of the declaration counts, and only beside a retry delay', async () => {
     const ended = async (answer: WireAnswer) => {
-      const { session, sends } = routedDomain({ timeoutMs: 100, domain: () => answer })
+      const { session, sends } = routedDomain({ domain: () => answer })
       const failure = await session.call(CALL).catch((error: unknown) => error)
       session.close()
       return { failure, sends: sends.domain }
@@ -439,14 +438,14 @@ describe('refusals of a Domain on its own server', () => {
   })
 
   test('only a refusal for now of a Domain can be one a Function passed on', async () => {
-    const refusal = refusedForNow('SERVER_DRAINING', undefined, 1_000)
+    const refusal = refusedForNow('SERVER_DRAINING', undefined, 10_000)
     const denied = { error: { code: 2004, message: 'Access denied.' } }
     for (const [script, expected] of [
       [{ domain: () => refusal }, true],
       [{ domain: () => denied }, false],
       [{ domain: () => denied, kernel: () => refusal }, false],
     ] as const) {
-      const { session } = routedDomain({ timeoutMs: 100, ...script })
+      const { session } = routedDomain(script)
       expect(passedOn(await session.call(CALL).catch((error: unknown) => error))).toBe(expected)
       session.close()
     }

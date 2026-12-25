@@ -150,18 +150,18 @@ describe('Admin inventory failures', () => {
       ['domain', undefined],
       ['domain', true],
     ] as const) {
-      const refusal = refusedForNow('SERVER_DRAINING', declared, 1_000)
-      const { sends, pauses, elapsed } = await read(refusal, 500, from)
+      const refusal = refusedForNow('SERVER_DRAINING', declared, 10_000)
+      const { sends, pauses, elapsed } = await read(refusal, 2_000, from)
       expect([from, sends, pauses]).toEqual([from, 1, []])
-      expect(elapsed).toBeLessThan(500)
+      expect(elapsed).toBeLessThan(2_000)
     }
-    const passedOn = await read(refusedForNow('SERVER_DRAINING', undefined, 250), 700)
+    const passedOn = await read(refusedForNow('SERVER_DRAINING', undefined, 250), 1_400)
     expect(passedOn.pauses).toEqual([250, 300])
-    expect(passedOn.elapsed).toBeLessThan(700)
+    expect(passedOn.elapsed).toBeLessThan(1_400)
     // Without a delay of its own, a backend failure is still read again, within the same time.
-    const down = await read({ error: { code: 5001, message: 'Unavailable.' } }, 300)
-    expect(down.pauses).toEqual([100])
-    expect(down.elapsed).toBeLessThan(300)
+    const down = await read({ error: { code: 5001, message: 'Unavailable.' } }, 1_200)
+    expect(down.pauses).toEqual([100, 300])
+    expect(down.elapsed).toBeLessThan(1_200)
   })
 
   test('does not read again what the transport already sent again', async () => {
@@ -170,11 +170,7 @@ describe('Admin inventory failures', () => {
       ['kernel', true],
       ['domain', true],
     ] as const) {
-      const { sends, pauses } = await read(
-        refusedForNow('SERVER_DRAINING', declared, 100),
-        400,
-        from,
-      )
+      const { sends, pauses } = await read(refusedForNow('SERVER_DRAINING', declared), 1_000, from)
       expect([from, sends, pauses]).toEqual([from, 2, []])
     }
   })

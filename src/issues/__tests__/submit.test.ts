@@ -286,8 +286,7 @@ describe('issue delivery', () => {
     const unsent = TransportError.invocation('Offline.', { phase: 'connect', delivery: 'not-sent' })
     const undispatched = async (payload: IssuePayload) => {
       const wire = routedDomain({
-        timeoutMs: 100,
-        domain: () => refusedForNow('SERVER_DRAINING', true, 1_000),
+        domain: () => refusedForNow('SERVER_DRAINING', true, 10_000),
       })
       try {
         return await wire.session.call(createPathCall(ISSUE_REPORT_PATH, payload))
@@ -368,8 +367,8 @@ describe('issue delivery', () => {
 
   it('leaves alone what the transport already sent again for as long as it could', async () => {
     const wire = routedDomain({
-      timeoutMs: 400,
-      domain: () => refusedForNow('SERVER_DRAINING', true, 100),
+      timeoutMs: 1_000,
+      domain: () => refusedForNow('SERVER_DRAINING', true),
     })
     await expect(
       submitIssue({

@@ -489,9 +489,8 @@ describe('call command durable answer', () => {
       ['kernel', undefined, true],
       ['domain', true, false],
     ] as const) {
-      const refusal = refusedForNow('SERVER_DRAINING', declared, 1_000)
+      const refusal = refusedForNow('SERVER_DRAINING', declared, 10_000)
       const wire = routedDomain({
-        timeoutMs: 100,
         domain: () => refusal,
         ...(from === 'kernel' ? { kernel: () => refusal } : {}),
       })

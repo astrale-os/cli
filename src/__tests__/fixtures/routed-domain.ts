@@ -35,7 +35,9 @@ export function refusedForNow(code: string, undispatched?: true, retryAfterMs = 
 /**
  * A CLI Session to a Kernel that redirects every call to a Domain on its own server, over a scripted
  * wire. `domain` answers each send its address receives, counted from 1; `kernel` answers in place of
- * the redirect the sends for which it returns an answer.
+ * the redirect the sends for which it returns an answer. To leave no room for another send, let the
+ * refusal ask for more than the time of the call, never shorten that time: a loaded machine can need
+ * all of it for the first send.
  */
 export function routedDomain(input: {
   readonly domain: (send: number) => WireAnswer

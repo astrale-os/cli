@@ -173,7 +173,6 @@ describe('instance creation journey', () => {
     { opts = {}, before, kernel }: { opts?: object; before?: () => void; kernel?: WireAnswer } = {},
   ) {
     const wire = routedDomain({
-      timeoutMs: 100,
       domain: (send) => answers[send - 1]!,
       ...(kernel === undefined ? {} : { kernel: () => kernel }),
     })
@@ -233,7 +232,7 @@ describe('instance creation journey', () => {
 
   test('a creation the Kernel declared undispatched started nothing; else it may have', async () => {
     for (const declared of [true, undefined] as const) {
-      const kernel = refusedForNow('SERVER_DRAINING', declared, 1_000)
+      const kernel = refusedForNow('SERVER_DRAINING', declared, 10_000)
       const { text, attempts } = await failedCreate([], { kernel })
       expect(attempts).toBe(1)
       expect(text).toContain('Retry later.')
@@ -342,7 +341,7 @@ describe('instance creation journey', () => {
       throw refusal(5002)
     }
     for (const [answers, before] of [
-      [[refusedForNow('SERVER_DRAINING', true, 1_000)], undefined],
+      [[refusedForNow('SERVER_DRAINING', true, 10_000)], undefined],
       [[denied], undefined],
       [[denied], readFailed],
     ] as const) {

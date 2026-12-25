@@ -540,7 +540,7 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
       expect(passedOn.details).toMatchObject({ reason, delivery: 'unknown', retryable: true })
 
       const refused = await publishOver(
-        routedDomain({ timeoutMs: 200, domain: () => refusedForNow(reason, true, 50) }),
+        routedDomain({ domain: () => refusedForNow(reason, true, 10_000) }),
       )
       expect(refused.message).toContain('nothing changed')
       expect(refused.details).toEqual({ status: 5001, reason, retryable: true })
@@ -575,12 +575,11 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
     const kernel = (later: WireAnswer) =>
       publishOver(
         routedDomain({
-          timeoutMs: 400,
-          kernel: (send) => (send === 1 ? refusedForNow('SERVER_DRAINING', true, 100) : later),
+          kernel: (send) => (send === 1 ? refusedForNow('SERVER_DRAINING', true) : later),
           domain: () => ({ value: null }),
         }),
       )
-    expect((await kernel(refusedForNow('SERVER_DRAINING', true, 1_000))).message).toBe(
+    expect((await kernel(refusedForNow('SERVER_DRAINING', true, 10_000))).message).toBe(
       'Admin could not make the change now; nothing changed. Rerun the same command.',
     )
     const refused = await kernel(denied)
