@@ -56,7 +56,7 @@ references keep what no linter decides: modelling, authority, semantics, procedu
 | The Domain's icon: sizes, artboards, layers, dark variant, accepted SVG | `references/icons.md` |
 | Views, mounted UI, View access and resolution (and `astrale-frontend-design` for layout, interaction, copy) | `references/views.md` |
 | Schema revision, data transition, backfill, breaking change (Root maintenance session), install follow-up, refused data, uninstall with data | `references/migration.md` |
-| Round trips, Query shape and cost, call-pattern latency | `references/performance.md` |
+| App startup, round trips, Query shape and cost, call-pattern latency | `references/performance.md` |
 | Demo data: the Datasets under `tests/` | `references/datasets.md` |
 | Tests, fixtures, demo flows, smoke scenarios | `references/testing.md` |
 | A failing live Domain, issuer/discovery confusion, invocation routing, runtime drift | `references/debugging.md` |
