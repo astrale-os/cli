@@ -42,6 +42,9 @@ export const frontend = defineFrontend({
 - A View Node carries its placement (URL, handshake). Reading a View Node or an `entrypoint` Edge
   needs the Kernel Role `view.reader` (in `view.manager`, which no Shell profile holds), or a
   `view_access` Edge to that View: the Shell opens and lists only the Views its caller reads.
+- `mobile` says whether the frontend is made for phones: `{ icon, background, uses }`, or `false`.
+  Astrale puts forward and installs the first, greys the second. Design it with
+  `astrale-frontend-design` (`references/mobile.md`).
 - `handshake: 'shell'`: host-provided session and client. `none`: standalone public documents. A
   View has no callable auth mode; its reads and calls keep their own authorization.
 - `frontend/`: browser entry, router, styles. `views/`: SDK hooks, screen orchestration. `ui/`:
