@@ -116,8 +116,8 @@ export async function formatKernelError(
     guards: lifecycle?.guards,
   })
   if (!machine) {
-    for (const line of notes?.lines ?? []) log.dim(`  ${line}`)
     if (notes?.hint !== undefined) log.dim(`  ${notes.hint}`)
+    for (const line of notes?.lines ?? []) log.dim(`  ${line}`)
   }
   if (debug) printFailureDebug(error, urlArg)
 }
@@ -142,7 +142,7 @@ function refusedBy(sent: SentCall | undefined, lifecycle: LifecycleContext | und
 /**
  * Present a result read whose Execution has not ended: a neutral note, not a failure, and the
  * commands that wait for its outcome and read its status. `--json` keeps the Kernel's refusal on
- * stderr and adds `execution`, `follow` and `observe`.
+ * stderr and adds `execution`, the `state` that was read, `follow` and `observe`.
  */
 export async function renderPendingResult(
   { refusal, state }: ExecutionPending,
@@ -153,7 +153,7 @@ export async function renderPendingResult(
   const { execution, follow, observe, waited } = pending
   if (machine) {
     await formatKernelError(refusal, true, undefined, debug, {
-      fields: { execution, follow, observe },
+      fields: { execution, ...(state === undefined ? {} : { state }), follow, observe },
     })
     return
   }
@@ -333,13 +333,15 @@ function renderResponse(
   const uncertified = failure.uncertified === true
   const code = reasonCode(failure.reason)
   const issues = functionInputIssues(failure.reason)
-  const removalHint = schemaDataRemovalHint(failure.reason)
-  const addressNotPublic = code === 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
+  const unknown = notes?.unknown === true
+  const removalHint = unknown ? undefined : schemaDataRemovalHint(failure.reason)
+  const addressNotPublic = !unknown && code === 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
   const refusal = schemaRefusal(
     refused,
     code,
     (failure.reason as { details?: unknown } | undefined)?.details,
     guards,
+    unknown,
   )
   const message = addressNotPublic
     ? ADDRESS_NOT_PUBLIC_HINT

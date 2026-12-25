@@ -50,7 +50,7 @@ export function executionReceipt(ctx: ConnectionContext, path: Path, id: NodeId)
     // The Execution exists: keep only its ID and never start it again.
     throw new AstraleError(
       'EXECUTION_RECEIPT_INVALID',
-      `The call started Execution ${id}, but its observation receipt could not be constructed.`,
+      `The Kernel recorded the call as Execution ${id}, but its observation receipt could not be constructed.`,
       `Retain Execution ID ${id} and reconstruct its receipt from the initiating context. Do not call again.`,
     )
   }
@@ -102,8 +102,7 @@ export async function executionCommand(
   name?: string,
 ) {
   // --timeout bounds the whole read, its wait included.
-  const { wait, options } =
-    method === 'result' && opts.wait === true ? commandWait(opts.timeout) : { wait: {} }
+  const { wait, options } = commandWait(opts.timeout)
   const value = method === 'signal' ? signalValue(opts.value) : undefined
   const { id, credential } = await addressed(argument, opts)
   const target = targetFlags(opts)
@@ -126,7 +125,10 @@ export async function executionCommand(
         case 'status':
           return session.execution.status(id)
         case 'result':
-          return outcomeWithin(session.execution, id, { wait, options })
+          return outcomeWithin(session.execution, id, {
+            wait: opts.wait === true ? wait : {},
+            options,
+          })
         case 'cancel':
           return session.execution.cancel(id)
         case 'resume':
@@ -162,11 +164,12 @@ install or a repair session, its phase, progress and the command it awaits.`,
     summary: 'Read the terminal outcome of an Execution, optionally waiting',
     help: `
 --wait waits for the outcome up to --timeout (110000 ms without it), which
-then bounds the whole read, across requests; without it the read answers at
-once. A result whose Execution has not ended is no failure: the CLI says
-whether it runs or has not started yet, prints the commands that wait for it
-and read its status, and exits 75 (try again later). --json keeps the Kernel's EXECUTION_PENDING refusal on
-stderr and adds "execution", "follow" and "observe". Ending the wait never
+then bounds the whole read, across requests, its last two seconds kept for
+the answer; without it the read answers at once. A result whose Execution has
+not ended is no failure: the CLI says whether it runs or has not started yet,
+prints the commands that wait for it and read its status, and exits 75 (try
+again later). --json keeps the Kernel's EXECUTION_PENDING refusal on stderr
+and adds "execution", "state", "follow" and "observe". Ending the wait never
 ends the Execution.`,
   },
   cancel: {

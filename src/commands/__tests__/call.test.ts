@@ -224,7 +224,7 @@ describe('call command durable answer', () => {
       ),
     )
     expect(shown.lines).toContain(
-      'This call already ran as run-1: the receipt names its recorded Execution; nothing ran again.',
+      'This call was already recorded as run-1: the receipt names that Execution; nothing was recorded again.',
     )
   })
 
@@ -233,7 +233,11 @@ describe('call command durable answer', () => {
     ended: () => Promise<unknown>,
     opts: Record<string, unknown> = {},
     target = '/:jobs.example:function.hold',
-    { state = 'running', present = false }: { state?: string; present?: boolean } = {},
+    {
+      state = 'running',
+      present = false,
+      silent = false,
+    }: { state?: string; present?: boolean; silent?: boolean } = {},
   ) {
     const waits: unknown[][] = []
     const context = {
@@ -258,7 +262,14 @@ describe('call command durable answer', () => {
       {
         async runKernelCommand(input) {
           result = await input.fn(context)
-          if (present) await input.format!(result as never, opts, false)
+          if (!present) return
+          const write = process.stdout.write
+          if (silent) process.stdout.write = (() => true) as typeof write
+          try {
+            await input.format!(result as never, { ...input.opts }, silent)
+          } finally {
+            process.stdout.write = write
+          }
         },
         output: () => {},
       },
@@ -296,10 +307,10 @@ describe('call command durable answer', () => {
 
   test('a wait that ends first keeps the receipt, and says whether the Execution runs', async () => {
     for (const [state, said] of [
-      ['running', 'Execution run-1 is still running: its outcome did not come within --timeout.'],
+      ['running', "Execution run-1 is still running: this command's wait (--timeout) ended first."],
       [
         'pending',
-        'Execution run-1 has not started yet: the Kernel recorded it, and its outcome did not come within --timeout.',
+        "Execution run-1 has not started yet: the Kernel recorded it, and this command's wait (--timeout) ended first.",
       ],
     ] as const) {
       const pending = async () => {
@@ -321,6 +332,29 @@ describe('call command durable answer', () => {
       })
       expect(all).toContain(said)
       expect(all).toContain('astrale execution result receipt.json --wait')
+      // A script reads the state on stderr: stdout is the receipt, a strict document.
+      const written: string[] = []
+      const write = process.stderr.write
+      process.stderr.write = ((chunk: string) => written.push(chunk) > 0) as typeof write
+      process.exit = ((code?: number) => {
+        throw new ExitError(code)
+      }) as typeof process.exit
+      try {
+        const opts = { timeout: '2500', instance: 'staging' }
+        await expect(
+          waited(pending, opts, undefined, { state, present: true, silent: true }),
+        ).rejects.toEqual(new ExitError(75))
+      } finally {
+        process.stderr.write = write
+        process.exit = exit
+      }
+      expect(JSON.parse(written.join(''))).toMatchObject({
+        reason: { code: 'EXECUTION_PENDING' },
+        execution: 'run-1',
+        state,
+        follow: 'astrale execution result receipt.json --wait -i staging',
+        observe: 'astrale execution status receipt.json -i staging',
+      })
     }
   })
 
@@ -378,7 +412,7 @@ describe('call command durable answer', () => {
         ),
       )
       expect(text).toContain(
-        'The call started as run-1 and continues on the Kernel; this command could not read how it ends.',
+        'The Kernel recorded the call as run-1; this command could not read its outcome.',
       )
       expect(text).toContain(
         'Save it as receipt.json, then wait for it: astrale execution result receipt.json --wait -i staging',
@@ -533,8 +567,8 @@ describe('call command durable answer', () => {
       failure(() =>
         callCommand(
           target,
-          ['invoice=inv-1'],
-          { json: true },
+          [],
+          { json: true, data: '{"domains":[{}]}' },
           {
             runKernelCommand: async (input) => {
               const refusal = new ResponseError(status as never, 'Refused.', 'call-1' as never, {
@@ -617,8 +651,9 @@ describe('call command durable answer', () => {
           )
         }
         const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', details, 5001)
-        expect(refused.text).toContain(store)
-        expect(refused.json.hint).toBe(`${store} ${unknown}`)
+        expect(refused.text).toContain('cause: RECORD_UNAVAILABLE')
+        expect(refused.text).not.toContain(store)
+        expect(refused.json.hint).toBe(unknown)
       }
       const other = await atOnce(OTHER, 'SCHEMA_BACKEND_FAILED', details, 5001)
       expect(other.text).toContain(unknown)
@@ -650,11 +685,16 @@ describe('call command durable answer', () => {
         ),
       )
     const observe = 'astrale execution status run-1 -i staging'
+    const follow = 'astrale execution result run-1 --wait -i staging'
     const install = await answer('/:kernel.astrale.ai:function.install')
     expect(install.text).toContain(
-      `The Kernel recorded it as run-1, and its run may have started: read it before repeating it. ${observe}`,
+      [
+        '  The Kernel recorded it as run-1, and its run may have started: do not repeat it to learn its outcome.',
+        `  Wait for it: ${follow}`,
+        `  Read this run: ${observe}`,
+      ].join('\n'),
     )
-    expect(install.json).toMatchObject({ execution: 'run-1', observe })
+    expect(install.json).toMatchObject({ execution: 'run-1', observe, follow })
     // Another callable can relay the reason of a call it made itself.
     const other = await answer('/:jobs.example:function.hold')
     expect(other.text).toContain('It may have run: check before repeating it.')

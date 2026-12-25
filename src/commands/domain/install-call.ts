@@ -84,6 +84,7 @@ export async function runInstallCall<Result>(
     recovery: step.recovery,
     ...(again ? { savedRequest: true as const } : {}),
     ...(step.guards === undefined ? {} : { guards: step.guards }),
+    entries: saved.request.domains.length,
     ...(execution === undefined ? {} : { started: execution }),
     ...(replayed === undefined ? {} : { replayed }),
   })

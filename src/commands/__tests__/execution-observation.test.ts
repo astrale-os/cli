@@ -53,7 +53,13 @@ const PENDING = {
  */
 function executionSession(
   wire: unknown[],
-  { pending = () => false, state = 'completed' }: { pending?: () => boolean; state?: string } = {},
+  {
+    pending = () => false,
+    state = 'completed',
+  }: {
+    pending?: () => boolean
+    /** `silent`: a status read is never answered. */ state?: string
+  } = {},
 ) {
   return new ClientSession({
     kernel,
@@ -67,6 +73,14 @@ function executionSession(
       const target: string =
         typeof body.call.target === 'string' ? body.call.target : body.call.target.callable
       const method = target.slice(target.lastIndexOf('.') + 1)
+      if (method === 'status' && state === 'silent') {
+        const { signal } = init!
+        return new Promise<Response>((_resolve, reject) => {
+          const stop = () => reject(signal!.reason)
+          if (signal!.aborted) stop()
+          else signal!.addEventListener('abort', stop)
+        })
+      }
       const result =
         method === 'result'
           ? { kind: 'completed', value: 42 }
@@ -176,6 +190,9 @@ test.each([
   ['pending', 'has not started yet: the Kernel recorded it, and'],
   ['running', 'is still running:'],
   ['paused', 'has not ended yet:'],
+  ['expired', 'has no run any more: the engine lost it, and'],
+  // Its status is not answered: the read ends all the same, and claims no state.
+  ['silent', 'has not ended yet:'],
 ])('a wait that ends on a %s Execution says so', async (state, said) => {
   const session = executionSession([], { pending: () => true, state })
   const { fn, pending } = await executionCommand('result', 'execution-1', {
@@ -190,11 +207,11 @@ test.each([
   )
   session.close()
   // It waited: all of --timeout but the time an answer takes to come back.
-  expect(Date.now() - began).toBeGreaterThan(900)
-  expect(Date.now() - began).toBeLessThan(3_500)
+  expect(Date.now() - began).toBeGreaterThanOrEqual(1_490)
+  expect(Date.now() - began).toBeLessThan(3_900)
   const { all } = await human(() => renderPendingResult(error as never, pending!, false))
   for (const line of [
-    `Execution execution-1 ${said} its outcome did not come within --timeout.`,
+    `Execution execution-1 ${said} this command's wait (--timeout) ended first.`,
     'Wait for it: astrale execution result execution-1 --wait -i app',
     'Read its status: astrale execution status execution-1 -i app',
   ]) {
@@ -214,6 +231,23 @@ test('without --wait, a read before the run exists answers at once that it has n
     'Execution execution-1 has not started yet: the Kernel recorded it, and this read did not wait (--wait).',
   )
 })
+
+/** @evidence TEST-CLI-CONNECTION-STATUS-READ-IS-BOUNDED */
+test('a read that does not wait never waits for a status the Kernel does not answer', async () => {
+  for (const [opts, bound] of [
+    [{}, 2_600],
+    [{ timeout: '800' }, 1_300],
+  ] as const) {
+    const session = executionSession([], { pending: () => true, state: 'silent' })
+    const { fn } = await executionCommand('result', 'execution-1', opts)
+    const began = Date.now()
+    const error = await fn({ session } as ConnectionContext).catch((thrown: unknown) => thrown)
+    expect(Date.now() - began).toBeLessThan(bound)
+    session.close()
+    expect(error).toMatchObject({ refusal: { reason: { code: 'EXECUTION_PENDING' } } })
+    expect(error).not.toHaveProperty('state', expect.any(String))
+  }
+}, 20_000)
 
 test('an Execution that ended between the last read and its status answers its outcome', async () => {
   const session = executionSession([], { pending: () => true })
@@ -465,6 +499,7 @@ test('a result read before the Execution ended is still running: exit 75 and wha
   expect(code, stderr + stdout).toBe(75)
   expect(JSON.parse(stderr)).toMatchObject({
     execution: 'execution-1',
+    state: 'pending',
     follow: `astrale execution result ${file} --wait --url ${kernel} --as alice`,
     observe: `astrale execution status ${file} --url ${kernel} --as alice`,
     reason: { code: 'EXECUTION_PENDING' },

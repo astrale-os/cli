@@ -37,6 +37,7 @@ import {
   runningReport,
   conflictFailure,
   replayLine,
+  outcomeKnown,
   stillRunning,
   type Lifecycle,
 } from '../../connection/installation-result'
@@ -658,8 +659,8 @@ async function sendInstall(
     },
   })
   if (failure !== undefined) {
-    // Only a refusal the pre-check predicts is shown beside it. A transport failure or an unknown
-    // outcome is never replaced by the proposed install.
+    // Only a refusal the pre-check predicts is shown beside it, and only one that ended this
+    // install: beside an unknown outcome, the proposed install could be a second one.
     const predicted = [
       'SCHEMA_ARTIFACT_INVALID',
       'SCHEMA_DEPENDENCY_INCOMPATIBLE',
@@ -672,7 +673,8 @@ async function sendInstall(
           ? (reasonCode(failure.error.reason) ?? '')
           : '',
     )
-    return predicted ? { ...failure, ...precheck } : failure
+    const ended = failure.lifecycle !== undefined && outcomeKnown(failure.lifecycle, failure.error)
+    return predicted && ended ? { ...failure, ...precheck } : failure
   }
   if (mismatched.length > 0) return { error: pinMismatchError(mismatched), render: 'input' }
   return undefined
@@ -1151,11 +1153,7 @@ async function watchSession(
   let { status } = installation
   const started = deps.now()
   let took = 0
-  while (
-    status.outcome === undefined &&
-    status.state !== 'paused' &&
-    status.detail?.phase !== 'awaiting'
-  ) {
+  while (stillRunning(status) && status.detail?.phase !== 'awaiting') {
     const now = deps.now()
     const left = deadline - now
     if (left <= 0) break

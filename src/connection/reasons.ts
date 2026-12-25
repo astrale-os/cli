@@ -55,6 +55,8 @@ export interface RequestKnowledge {
    * operation, so nothing started; a request sent before may use a `named` one.
    */
   readonly installation?: 'fresh' | 'named'
+  /** How many Domains that install or uninstall names, when its command knows it. */
+  readonly entries?: number
 }
 
 /**
@@ -69,17 +71,18 @@ export interface RequestKnowledge {
  */
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
-  const kind = sentAgain(error) ? 'unknown' : failedSend(error, known.installation !== undefined)
+  const kind = sentAgain(error) ? 'unknown' : failedSend(error, known)
   if (kind === 'unknown') {
     const execution = known.installation === undefined ? undefined : recordedExecution(error)
     return { kind, ...(execution === undefined ? {} : { execution }) }
   }
   const alone =
-    known.sentBefore !== true &&
-    (known.installation !== 'named' || failedSend(error, false) !== 'unknown')
+    known.sentBefore !== true && (known.installation !== 'named' || failedSend(error) !== 'unknown')
   if (!alone) return { kind: 'unknown', startedNothing: true }
   const recordedNothing =
-    known.installation !== undefined && error instanceof ResponseError && installRefused(error)
+    known.installation !== undefined &&
+    error instanceof ResponseError &&
+    installRefused(error, known.entries)
   return { kind, ...(recordedNothing ? { recordedNothing } : {}) } as RequestState
 }
 
@@ -95,9 +98,13 @@ function sentAgain(failure: unknown): boolean {
   return typeof failure === 'object' && failure !== null && SENT_AGAIN.has(failure)
 }
 
-function failedSend(error: unknown, installation: boolean): 'unsent' | 'refused' | 'unknown' {
+function failedSend(
+  error: unknown,
+  { installation, entries }: RequestKnowledge = {},
+): 'unsent' | 'refused' | 'unknown' {
   if (error instanceof ResponseError) {
-    return outcomeUnknown(error.code) && !(installation && installRefused(error))
+    return outcomeUnknown(error.code) &&
+      !(installation !== undefined && installRefused(error, entries))
       ? 'unknown'
       : 'refused'
   }
@@ -142,15 +149,19 @@ const RECORDED_NOTHING_CAUSES: ReadonlySet<unknown> = new Set<InstallCause>([
  * proves that this send recorded nothing, where its code does not even say that it ran nothing: a
  * backend failure with a cause of {@link RECORDED_NOTHING_CAUSES}, or with no cause and the entry
  * of the request it was met on. The Kernel names an entry alone when its storage did not answer
- * while it read or kept what the request names, before it writes the Execution. It says nothing of
- * another send under the same operation.
+ * while it read or kept what the request names, before it writes the Execution. An entry the request
+ * of `entries` Domains does not hold proves nothing. It says nothing of another send under the same
+ * operation.
  */
-function installRefused({ code, reason }: ResponseError): boolean {
+function installRefused({ code, reason }: ResponseError, entries: number | undefined): boolean {
   if (code !== BACKEND_UNAVAILABLE || reasonCode(reason) !== 'SCHEMA_BACKEND_FAILED') return false
   const details = record(reason) && record(reason.details) ? reason.details : {}
-  return details.cause === undefined
-    ? requestEntry(details.path) !== undefined
-    : RECORDED_NOTHING_CAUSES.has(details.cause)
+  const entry = requestEntry(details.path)
+  if (details.cause === undefined) {
+    return entry !== undefined && entries !== undefined && entry < entries
+  }
+  const outside = entry !== undefined && entries !== undefined && entry >= entries
+  return RECORDED_NOTHING_CAUSES.has(details.cause) && !outside
 }
 
 /**
@@ -161,8 +172,17 @@ function recordedExecution(error: unknown): NodeId | undefined {
   if (!(error instanceof ResponseError) || error.code !== OUTCOME_UNKNOWN) return undefined
   const { reason } = error
   if (reasonCode(reason) !== 'FUNCTION_OUTCOME_UNKNOWN' || !record(reason)) return undefined
-  const execution = record(reason.details) ? reason.details.execution : undefined
-  return typeof execution === 'string' && isNodeId(execution) ? NodeId(execution) : undefined
+  return executionId(record(reason.details) ? reason.details.execution : undefined)
+}
+
+/**
+ * An Execution id the details of an answer name, for the commands that follow it: the characters the
+ * Kernel gives one, never one that starts as a flag.
+ */
+function executionId(input: unknown): NodeId | undefined {
+  return typeof input === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(input) && isNodeId(input)
+    ? NodeId(input)
+    : undefined
 }
 
 /** What to do about a call that may have run, when nothing identifies it to the Kernel. */
@@ -335,14 +355,29 @@ export type Refused = 'installation' | 'call'
  * is left out, so only what the Kernel stated is shown, and a next step is given only for a cause it
  * identifies. `refused` says whose refusal it is: another call's is worded as if it stated no cause.
  * `guards` is what the refused request expected, when the command that renders the refusal sent it.
+ *
+ * Its next steps are those of a request that ended: that nothing was installed, or to install again.
+ * While the outcome is `unknown` none of them is given, whatever the cause: the cause is named
+ * instead, and what became of the request says what to do.
  */
 export function schemaRefusal(
   refused: Refused,
   code: string | undefined,
   input: unknown,
   guards?: RequestGuards,
+  unknown = false,
 ): SchemaRefusal {
   const details = record(input) ? input : {}
+  if (unknown) {
+    const { facts } = schemaRefusal(refused, code, input, guards)
+    const { cause } = details
+    const named =
+      refused === 'installation' &&
+      statesCause(code) &&
+      typeof cause === 'string' &&
+      stableCode(cause)
+    return { facts: named ? [...new Set([`cause: ${cause}`, ...facts])] : facts }
+  }
   if (details.cause === undefined || refused !== 'installation' || !statesCause(code)) {
     return codeRefusal(code, details, guards)
   }
@@ -1264,7 +1299,7 @@ export function conflictDetails(reason: unknown): {
   if (!operationConflict(reason) || !record(reason) || !record(reason.details)) return {}
   const { execution, mode } = reason.details
   return {
-    ...(typeof execution === 'string' && execution.length > 0 ? { execution } : {}),
+    ...(executionId(execution) === undefined ? {} : { execution: executionId(execution) }),
     ...(typeof mode === 'string' && mode.length > 0 ? { mode } : {}),
   }
 }

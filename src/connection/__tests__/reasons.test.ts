@@ -480,18 +480,18 @@ describe('an install or uninstall refused before its Execution was recorded', ()
 
   test('did not start on an answer the Kernel gives only when it recorded nothing', () => {
     for (const reason of PROOFS) {
-      expect(requestState(answer(5001, reason), { installation: 'fresh' })).toEqual({
+      expect(requestState(answer(5001, reason), { installation: 'fresh', entries: 1 })).toEqual({
         kind: 'refused',
         recordedNothing: true,
       } as never)
       // Under an operation the person named, one sent before may have started.
-      expect(requestState(answer(5001, reason), { installation: 'named' })).toEqual({
+      expect(requestState(answer(5001, reason), { installation: 'named', entries: 1 })).toEqual({
         kind: 'unknown',
         startedNothing: true,
       })
       // Another code states no proof, whatever its details.
       for (const code of [5002, 5000, 4004, 4005]) {
-        const state = requestState(answer(code, reason), { installation: 'fresh' })
+        const state = requestState(answer(code, reason), { installation: 'fresh', entries: 1 })
         expect(state).toEqual({ kind: 'unknown' })
       }
     }
@@ -526,6 +526,24 @@ describe('an install or uninstall refused before its Execution was recorded', ()
     }
   })
 
+  test('names an Execution only from the Kernel saying the outcome of this call is unknown', () => {
+    const named = (code: number, reason: string, execution: unknown) =>
+      requestState(answer(code, { code: reason, details: { execution } }), {
+        installation: 'fresh',
+      })
+    const known = { kind: 'unknown', execution: 'execution-1' }
+    expect(named(5002, 'FUNCTION_OUTCOME_UNKNOWN', 'execution-1')).toEqual(known as never)
+    for (const state of [
+      named(5001, 'FUNCTION_OUTCOME_UNKNOWN', 'execution-1'),
+      named(5002, 'SCHEMA_BACKEND_FAILED', 'execution-1'),
+      ...['--help', '-x', '', 'a b', 'a\nb', '$(id)', 7, null].map((id) =>
+        named(5002, 'FUNCTION_OUTCOME_UNKNOWN', id),
+      ),
+    ]) {
+      expect(state).toEqual({ kind: 'unknown' })
+    }
+  })
+
   test('may have started on every other answer', () => {
     for (const error of [
       answer(5001, backend({})),
@@ -534,14 +552,17 @@ describe('an install or uninstall refused before its Execution was recorded', ()
       answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { cause: 'DEPLOYMENT_UNREACHABLE' } }),
       answer(5001, backend({ cause: 7 })),
       answer(5001, backend({ cause: 7, path: '/domains/0' })),
+      answer(5001, backend({ cause: null, path: '/domains/0' })),
       answer(5001, backend({ path: '/domains' })),
+      answer(5001, backend({ path: '/domains/1' })),
+      answer(5001, backend({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/1' })),
       answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { path: '/domains/0' } }),
       transportFailure('The connection closed.', 'receive', {
         kind: 'invocation',
         delivery: 'unknown',
       }),
     ]) {
-      expect(requestState(error, { installation: 'fresh' }).kind).toBe('unknown')
+      expect(requestState(error, { installation: 'fresh', entries: 1 }).kind).toBe('unknown')
     }
     // Sent again under an operation sent before: the Execution may stem from the first.
     const resent = answer(5001, PROOFS[0])

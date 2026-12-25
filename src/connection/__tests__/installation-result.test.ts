@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from 'node:util'
 import type { LifecycleContext } from '../installation-result'
 import type { RequestState } from '../reasons'
 
+import { EffectFailure } from '../effect'
 import { formatKernelError, renderPendingResult } from '../errors'
 import {
   announcingLifecycle,
@@ -18,9 +19,10 @@ import {
   renderInterruptedWait,
   renderRunning,
   runningReport,
+  stillRunning,
 } from '../installation-result'
 import { ExecutionPending, executionPending } from '../outcome'
-import { requestState } from '../reasons'
+import { markSentAgain, requestState } from '../reasons'
 import { transportFailure } from './failure-fixtures'
 
 function installation(state: string, outcome?: unknown, createdAt = '2026-10-11T21:55:37.000Z') {
@@ -121,14 +123,19 @@ test('the lifecycle names the Execution the Kernel answered before the Client wa
 /** @evidence TEST-CLI-CONNECTION-INSTALL-WAIT-BEFORE-THE-RUN */
 test('an install the Kernel recorded and has not started yet is waited for until it ends', async () => {
   let reads = 0
+  const asked: { readonly waitMs: number; readonly timeoutMs: number }[] = []
   const lifecycle = announcingLifecycle(
     {
-      dispatch: async (call: { readonly target: unknown }) => {
+      dispatch: async (
+        call: { readonly target: unknown; readonly input: { readonly waitMs: number } },
+        options: { readonly timeoutMs: number },
+      ) => {
         const target = String(call.target)
         if (target.includes('function.install'))
           return { kind: 'execution', execution: 'execution-1' }
         if (target.endsWith('.result')) {
           reads += 1
+          asked.push({ waitMs: call.input.waitMs, timeoutMs: options.timeoutMs })
           // While no run exists the Kernel answers at once, whatever the wait asked.
           if (reads < 3) {
             throw new ResponseError(
@@ -157,6 +164,12 @@ test('an install the Kernel recorded and has not started yet is waited for until
   const request = { operation: CONTEXT.recovery.operation, domains: [], waitMs: 20_000 }
   expect((await lifecycle.install(request as never)).status).toMatchObject({ state: 'failed' })
   expect(reads).toBe(3)
+  // Each ask takes what is left of the wait and of its request, never the whole again.
+  for (const [index, ask] of asked.entries()) {
+    if (index === 0) continue
+    expect(ask.waitMs).toBeLessThanOrEqual(asked[index - 1]!.waitMs - 900)
+    expect(ask.timeoutMs).toBeLessThanOrEqual(asked[index - 1]!.timeoutMs - 900)
+  }
 })
 
 test('an install or uninstall that has not started when the wait ends says so', async () => {
@@ -180,7 +193,7 @@ test('an install or uninstall that has not started when the wait ends says so', 
       `${name} execution-1 has not started yet: the Kernel recorded it, and --no-wait returned without waiting.`,
     )
     expect(await said(true)).toContain(
-      `Operation ${CONTEXT.recovery.operation} is already recorded as execution-1: nothing was recorded again.`,
+      `Operation ${CONTEXT.recovery.operation} was already recorded as execution-1: nothing was recorded again.`,
     )
     expect(await said(true)).not.toMatch(/still runs|already runs/u)
   }
@@ -286,7 +299,7 @@ describe('a failure before any outcome says whether an Execution exists', () => 
     expect(json).not.toHaveProperty('execution')
   })
 
-  test('an Execution that started and could not be read continues on the Kernel', async () => {
+  test('an Execution whose outcome could not be read is said recorded, not running', async () => {
     const lost = transportFailure('Timed out.', 'timeout', {
       kind: 'invocation',
       delivery: 'unknown',
@@ -296,7 +309,7 @@ describe('a failure before any outcome says whether an Execution exists', () => 
       formatKernelError(lost, machine, undefined, false, { lifecycle: started }),
     )
     expect(text).toContain(
-      'The install started as execution-1 and continues on the Kernel; this command could not read how it ends.',
+      'The Kernel recorded the install as execution-1; this command could not read its outcome.',
     )
     expect(text).toContain('Read this run: astrale execution status execution-1 -i app')
     expect(text).toContain('Wait for it: astrale execution result execution-1 --wait -i app')
@@ -540,13 +553,13 @@ describe('a replayed end is the recorded one, said once and in the past tense', 
     replayed: true,
   }
 
-  test('a replayed failure: its recorded outcome, nothing ran again, and the marker in --json', async () => {
+  test('a replayed failure: its recorded outcome, no claim that it ran before, and the marker in --json', async () => {
     const error = new IncompleteInstallation(installation('failed', REFUSED))
     const { text, json } = await shown((machine) =>
       renderIncompleteInstallation(error, machine, replayed),
     )
     expect(text).toContain(
-      `Operation ${CONTEXT.recovery.operation} already ran as execution-1: this is its recorded outcome; nothing ran again.`,
+      `Operation ${CONTEXT.recovery.operation} was already recorded as execution-1: this is its recorded outcome.`,
     )
     // The replay line already says the operation is used.
     expect(text).not.toContain('is used: running it again')
@@ -565,7 +578,7 @@ describe('a replayed end is the recorded one, said once and in the past tense', 
       renderIncompleteInstallation(new IncompleteInstallation(deleted), machine, replayed),
     )
     expect(text).toContain(
-      `Operation ${CONTEXT.recovery.operation} already ran as execution-1: its Execution was deleted; this is its recorded outcome; nothing ran again.`,
+      `Operation ${CONTEXT.recovery.operation} was already recorded as execution-1, deleted since: this is its recorded outcome.`,
     )
   })
 
@@ -575,7 +588,7 @@ describe('a replayed end is the recorded one, said once and in the past tense', 
     const { text, json } = await shown((machine) =>
       renderIncompleteInstallation(error, machine, fresh),
     )
-    expect(text).not.toContain('already ran')
+    expect(text).not.toContain('already recorded')
     expect(json.replayed).toBe(false)
   })
 
@@ -657,7 +670,7 @@ describe('a replayed end is the recorded one, said once and in the past tense', 
     expect(removal.text).toContain('Item (qa.test): 3 facts remained.')
   })
 
-  test('a replayed Execution still running: it already runs, nothing started again', async () => {
+  test('a replayed Execution still running: it was already recorded, nothing was recorded again', async () => {
     const running = installation('running')
     const lines: string[] = []
     const original = console.log
@@ -668,7 +681,7 @@ describe('a replayed end is the recorded one, said once and in the past tense', 
       console.log = original
     }
     expect(stripVTControlCharacters(lines.join('\n'))).toContain(
-      `Operation ${CONTEXT.recovery.operation} already runs as execution-1: nothing started again.`,
+      `Operation ${CONTEXT.recovery.operation} was already recorded as execution-1: nothing was recorded again.`,
     )
     expect(runningReport(running, replayed)).toMatchObject({
       replayed: true,
@@ -1138,19 +1151,26 @@ describe('a refusal says what its details state, whatever its message', () => {
   })
 })
 
-test('an interrupted wait tells a human the Execution continues and how to follow it', async () => {
+test('an interrupted wait tells a human what the Kernel recorded and how to follow it', async () => {
   const lines: string[] = []
   const original = { log: console.log, error: console.error }
   console.log = console.error = (...values: unknown[]) => void lines.push(values.join(' '))
   try {
-    renderInterruptedWait({ ...CONTEXT, started: 'execution-1' as never }, false)
+    renderInterruptedWait({ ...CONTEXT, started: 'execution-1' as never, replayed: true }, false)
     renderInterruptedWait({ ...CONTEXT, lifecycle: 'uninstall' }, false)
   } finally {
     Object.assign(console, original)
   }
   const text = stripVTControlCharacters(lines.join('\n'))
-  expect(text).toContain('Stopped waiting: the install continues on the Kernel as execution-1.')
+  expect(text).toContain(
+    'Stopped waiting: the Kernel recorded the install as execution-1, and stopping here does not cancel it.',
+  )
   expect(text).toContain('Wait for it: astrale execution result execution-1 --wait -i app')
+  expect(text).toContain(
+    `Operation ${CONTEXT.recovery.operation} was already recorded as execution-1: nothing was recorded again.`,
+  )
+  // Its state was not read: nothing says that it runs.
+  expect(text).not.toMatch(/already runs|continues/u)
   expect(text).toContain('Interrupted before the Kernel answered the uninstall.')
   expect(text).toContain(
     `Outcome unknown: the uninstall may have started under operation ${CONTEXT.recovery.operation}.`,
@@ -1159,6 +1179,111 @@ test('an interrupted wait tells a human the Execution continues and how to follo
     `Get its outcome, or start it once if it never did: ${CONTEXT.recovery.resend}`,
   )
   expect(text).not.toContain('fresh')
+})
+
+describe('while the outcome is unknown, nothing advises a new install', () => {
+  const NEW = /nothing was installed|install again|Run the install again|try again|then retry/iu
+  const refusal = (code: number, reason: string, details: object) =>
+    new ResponseError(
+      code as never,
+      'The Kernel refused.',
+      { source: 'https://kernel.test', id: 'x' } as never,
+      { code: reason, details } as never,
+    )
+  const refusals = () => [
+    refusal(4001, 'SCHEMA_REVISION_CONFLICT', { cause: 'REVISION_NOT_EXPECTED' }),
+    refusal(4001, 'SCHEMA_REVISION_CONFLICT', { cause: 'RELEASE_NOT_EXPECTED' }),
+    refusal(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' }),
+    refusal(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'RECORD_UNAVAILABLE' }),
+    refusal(1003, 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC', { cause: 'ADDRESS_NOT_PUBLIC' }),
+    refusal(4001, 'DATA_MIGRATION_REQUIRED', {
+      requirements: [{ operation: 'remove-facts', reason: 'destructive-change' }],
+    }),
+  ]
+  const context = { ...CONTEXT, entries: 1 }
+
+  /** @evidence TEST-CLI-CONNECTION-UNKNOWN-OUTCOME-ADVISES-NO-NEW-INSTALL */
+  test('neither the text nor the hint of --json does, whatever made it unknown', async () => {
+    const resent = refusals().map((error) => (markSentAgain(error), error))
+    const again = refusals()
+    const unknown = refusals().map(({ reason }) => refusal(5002, reason!.code, reason!.details!))
+    for (const [errors, lifecycle] of [
+      [resent, context],
+      [again, { ...context, savedRequest: true as const }],
+      [unknown, context],
+      [resent, { ...context, lifecycle: 'uninstall' as const }],
+      // The outcome of a recorded one could not be read.
+      [refusals(), { ...context, started: 'execution-1' as never }],
+    ] as const) {
+      for (const error of errors) {
+        const { text, json } = await shown((machine) =>
+          formatKernelError(error, machine, undefined, false, { lifecycle }),
+        )
+        expect(text).toMatch(/Outcome unknown|could not read its outcome/u)
+        expect(text, `${error.code} ${JSON.stringify(error.reason)}`).not.toMatch(NEW)
+        expect(json.hint ?? '').not.toMatch(NEW)
+        expect(json).not.toHaveProperty('fresh')
+        // The cause is still named: only its advice is held back.
+        const { cause } = error.reason!.details as { readonly cause?: string }
+        if (cause !== undefined) expect(text).toContain(`cause: ${cause}`)
+      }
+    }
+  })
+
+  test('a call of the install operation advises none either', async () => {
+    const callable = '/:kernel.astrale.ai:function.install'
+    for (const error of refusals()) {
+      markSentAgain(error)
+      const { text, json } = await shown((machine) =>
+        formatKernelError(new EffectFailure(error, { callable }), machine),
+      )
+      expect(text).toContain('It may have run: check before repeating it.')
+      expect(text).not.toMatch(NEW)
+      expect(json.hint).toBe('It may have run: check before repeating it.')
+    }
+  })
+
+  test('a refusal sent once keeps its advice', async () => {
+    const [moved] = refusals()
+    const { text, json } = await shown((machine) =>
+      formatKernelError(moved!, machine, undefined, false, { lifecycle: context }),
+    )
+    expect(text).toContain('nothing was installed. Run the install again')
+    expect(json.hint).toContain('nothing was installed. Run the install again')
+  })
+
+  test('an operation, a position and an id are taken only as what they are', async () => {
+    const position = (path: string) => refusal(5001, 'SCHEMA_BACKEND_FAILED', { path })
+    expect(outcomeKnown(context, position('/domains/0'))).toBe(true)
+    // A position outside the request, or in one of unknown size, proves nothing.
+    expect(outcomeKnown(context, position('/domains/1'))).toBe(false)
+    expect(outcomeKnown(CONTEXT, position('/domains/0'))).toBe(false)
+    // An id that reads as a flag never enters a printed command.
+    const odd = refusal(5002, 'FUNCTION_OUTCOME_UNKNOWN', { execution: '--help' })
+    const { text, json } = await shown((machine) =>
+      formatKernelError(odd, machine, undefined, false, { lifecycle: context }),
+    )
+    expect(text).toContain(`start it once if it never did: ${CONTEXT.recovery.resend}`)
+    expect(text).not.toContain('--help')
+    expect(json).not.toHaveProperty('execution')
+  })
+
+  test('an Execution the engine lost is neither running nor ended', async () => {
+    const lost = installation('expired')
+    expect(stillRunning((lost as { status: never }).status)).toBe(false)
+    const error = new IncompleteInstallation(lost)
+    const { text, json } = await shown((machine) =>
+      renderIncompleteInstallation(error, machine, CONTEXT),
+    )
+    const said =
+      'The engine no longer holds its run, and no outcome was recorded: whether it changed the Instance is not known. Check what is installed: astrale domain list -i app'
+    expect(text).toContain('INSTALLATION_EXPIRED: Installation execution-1 is expired.')
+    expect(text).toContain(said)
+    expect(text).not.toMatch(/still runs|Try again with a fresh/u)
+    expect(json).toMatchObject({ error: 'INSTALLATION_EXPIRED', hint: said })
+    expect(outcomeKnown(CONTEXT, error)).toBe(false)
+    expect(failureExitCode(error)).toBe(1)
+  })
 })
 
 describe('a conflict or a pending result says what to do next', () => {
@@ -1196,7 +1321,7 @@ describe('a conflict or a pending result says what to do next', () => {
       `If it is not what you asked for, run this install with a fresh operation: ${CONTEXT.recovery.fresh}`,
     )
     // The CLI cannot know that the recorded request is this one: no success, no replay.
-    expect(text).not.toContain('already ran')
+    expect(text).not.toContain('already recorded as')
     expect(text).not.toContain('--operation')
     expect(json).toMatchObject({
       reason: { code: 'SCHEMA_OPERATION_CONFLICT' },
@@ -1299,7 +1424,7 @@ describe('a conflict or a pending result says what to do next', () => {
       ),
     )
     expect(text).toContain(
-      'Execution execution-1 is still running: its outcome did not come within --timeout.',
+      "Execution execution-1 is still running: this command's wait (--timeout) ended first.",
     )
     expect(text).toContain(`Wait for it: ${pending.follow}`)
     expect(text).toContain(`Read its status: ${pending.observe}`)
@@ -1308,6 +1433,7 @@ describe('a conflict or a pending result says what to do next', () => {
     expect(json).toMatchObject({
       reason: { code: 'EXECUTION_PENDING' },
       execution: 'execution-1',
+      state: 'running',
       follow: pending.follow,
       observe: pending.observe,
     })

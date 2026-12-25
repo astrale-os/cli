@@ -101,7 +101,7 @@ Behavior:
   that follow it instead (--json: "execution", "follow", "observe").
   The CLI waits for the outcome up to --timeout (110000 ms without it), which
   bounds the uninstall request and its wait together; --no-wait returns at
-  once. An uninstall still running then is no failure: the CLI prints its
+  once. An uninstall not ended then is no failure: the CLI prints its
   execution and how to follow it, and exits 0.
   Ctrl-C stops waiting, never the uninstall: the CLI names its execution and
   exits 130.

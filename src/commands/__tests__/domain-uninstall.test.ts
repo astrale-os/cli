@@ -210,7 +210,7 @@ test('a completed uninstall names its operation and its Execution', async () => 
   expect(shown.lines).toContain('Domain uninstalled: app.example')
   expect(shown.lines).toContain(`operation: ${operation}`)
   expect(shown.lines).toContain('execution: uninstall-execution')
-  expect(shown.lines).not.toContain('already ran')
+  expect(shown.lines).not.toContain('already recorded')
 
   // The Kernel marked its answer a replay: one line says so, and --json carries its marker.
   const replayed = {
@@ -220,7 +220,7 @@ test('a completed uninstall names its operation and its Execution', async () => 
   }
   const again = await human(async () => command.format(result, {}, false, replayed))
   expect(again.lines).toContain(
-    `Operation ${operation} already ran as uninstall-execution: this is its recorded outcome; nothing ran again.`,
+    `Operation ${operation} was already recorded as uninstall-execution: this is its recorded outcome.`,
   )
   const printed: string[] = []
   const write = process.stdout.write
@@ -360,7 +360,6 @@ describe('the uninstall command keeps its request until its outcome is known', (
   })
 
   test('refused at once with a cause that proves nothing, it may have started and stays saved', async () => {
-    const store = 'The system store of this Instance did not answer: try again later.'
     const run = kernel(() =>
       answered(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'RECORD_UNAVAILABLE' }),
     )
@@ -369,7 +368,7 @@ describe('the uninstall command keeps its request until its outcome is known', (
         new ExitError(1),
       )
     })
-    expect(shown.all).toContain(`  reason: SCHEMA_BACKEND_FAILED\n  ${store}`)
+    expect(shown.all).toContain(`  reason: SCHEMA_BACKEND_FAILED\n  cause: RECORD_UNAVAILABLE`)
     const [operation] = run.operations.held.keys()
     expect(shown.all).toContain(
       `Outcome unknown: the uninstall may have started under operation ${operation}.`,

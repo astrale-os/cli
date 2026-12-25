@@ -396,11 +396,15 @@ export const CLI_CONNECTION_CALLABLE_ISSUER_REMEMBERED = defineLaw({
 export const CLI_CONNECTION_OUTCOME_WAIT = defineLaw({
   id: 'CLI-CONNECTION-OUTCOME-WAIT',
   statement:
-    'A command that waits for the end of an Execution goes on asking until the wait it was given passed, whatever the Kernel answers before: an Execution recorded whose run does not exist yet is answered at once. Once the wait passed without an outcome, the command reads the state and says that the Execution runs only when it does, or that it has not started yet.',
+    'A command that waits for the end of an Execution goes on asking until the wait it was given passed, whatever the Kernel answers before: an Execution recorded whose run does not exist yet is answered at once. Once the wait passed without an outcome, the command reads the state and says that the Execution runs only when it does, or that it has not started yet. That status is read within the time of the command, and a command that does not wait never waits for it: one the Kernel does not answer leaves the state unknown.',
   tests: [
     {
       file: '../commands/__tests__/execution-observation.test.ts',
       id: 'TEST-CLI-CONNECTION-WAIT-BEFORE-THE-RUN',
+    },
+    {
+      file: '../commands/__tests__/execution-observation.test.ts',
+      id: 'TEST-CLI-CONNECTION-STATUS-READ-IS-BOUNDED',
     },
     {
       file: '__tests__/installation-result.test.ts',
@@ -412,7 +416,7 @@ export const CLI_CONNECTION_OUTCOME_WAIT = defineLaw({
 export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
   id: 'CLI-CONNECTION-REQUEST-STATE',
   statement:
-    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call recorded nothing: any other cause, one this CLI does not know included, leaves it unknown. A refusal its code alone shows says that nothing ran, never that no Execution was recorded or that the operation is unused. An install or uninstall that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition; and an Execution already answered, or named by an unknown outcome, stays named.',
+    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call recorded nothing: any other cause, one this CLI does not know included, leaves it unknown. A refusal its code alone shows says that nothing ran, never that no Execution was recorded or that the operation is unused. While the outcome is unknown, no line says that nothing was installed or advises a new install. An install or uninstall that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition; and an Execution already answered, or named by an unknown outcome, stays named.',
   tests: [
     {
       file: '__tests__/installation-result.test.ts',
@@ -429,6 +433,10 @@ export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
     {
       file: '__tests__/installation-result.test.ts',
       id: 'TEST-CLI-CONNECTION-RAN-NOTHING-IS-NOT-RECORDED-NOTHING',
+    },
+    {
+      file: '__tests__/installation-result.test.ts',
+      id: 'TEST-CLI-CONNECTION-UNKNOWN-OUTCOME-ADVISES-NO-NEW-INSTALL',
     },
     {
       file: '../commands/domain/__tests__/install.test.ts',

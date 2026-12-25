@@ -27,6 +27,7 @@ import {
   type FakeRelease,
 } from '../../../admin/registry/__tests__/fake-admin'
 import { transportFailure } from '../../../connection/__tests__/failure-fixtures'
+import { markSentAgain } from '../../../connection/reasons'
 import { DeploymentReadError } from '../../../lib/deployment/release'
 import { registerCommand } from '../../../program/registry'
 import { asBinary, captureProcess, ExitError, human } from '../../__tests__/fixtures/process'
@@ -1325,7 +1326,8 @@ describe('an interrupted wait leaves the durable Execution running', () => {
     expect(() => process.emit('SIGINT')).toThrow(new ExitError(130))
     expect(io.failure()).toEqual({
       error: 'INTERRUPTED',
-      message: 'Stopped waiting; the install continues on the Kernel.',
+      message:
+        'Stopped waiting: the Kernel recorded the install, and stopping here does not cancel it.',
       execution: EXECUTION,
       lifecycle: 'install',
       operation: GENERATED,
@@ -1527,7 +1529,7 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
     // The operation's outcome is known: nothing of this request is left to send again.
     expect(run.operations.held.size).toBe(0)
     // Never that request's outcome as this command's answer.
-    for (const claim of ['Domain installed', 'Maintenance session', 'already ran']) {
+    for (const claim of ['Domain installed', 'Maintenance session', 'was already recorded as']) {
       expect(shown.all).not.toContain(claim)
     }
   })
@@ -1572,7 +1574,7 @@ describe('the Kernel says whether its answer replays the operation', () => {
     expect(JSON.parse(io.stdout)).toMatchObject({ execution: 'install-execution', replayed: true })
     const shown = await human(() => installByReference([A], { operation: RETRY }, run.deps))
     expect(shown.lines).toContain(
-      `Operation ${RETRY} already ran as install-execution: this is its recorded outcome; nothing ran again.`,
+      `Operation ${RETRY} was already recorded as install-execution: this is its recorded outcome.`,
     )
   })
 
@@ -1588,7 +1590,7 @@ describe('the Kernel says whether its answer replays the operation', () => {
       if (replayed === undefined) expect(report).not.toHaveProperty('replayed')
       else expect(report.replayed).toBe(false)
       const shown = await human(() => installByReference([A], { operation: RETRY }, run.deps))
-      expect(shown.lines).not.toContain('already ran')
+      expect(shown.lines).not.toContain('was already recorded as')
     }
   })
 })
@@ -1741,7 +1743,7 @@ describe('an operation names one saved request until its outcome is known', () =
       `Operation ${GENERATED} has a saved request: sending it again as it was. Nothing is read or planned again.`,
     )
     expect(shown.all).toContain(
-      `Operation ${GENERATED} already ran as install-execution: this is its recorded outcome; nothing ran again.`,
+      `Operation ${GENERATED} was already recorded as install-execution: this is its recorded outcome.`,
     )
     expect(shown.all).not.toContain('Pre-check')
   })
@@ -2101,6 +2103,33 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       expect(all).not.toMatch(/Not started|This call started nothing/u)
       expect([...run.operations.held.keys()]).toEqual([GENERATED])
     }
+  })
+
+  test('the pre-check proposes nothing beside an outcome it does not know', async () => {
+    const dependents = () =>
+      new ResponseError(4001 as never, 'Refused.', INVOCATION, {
+        code: 'SCHEMA_DEPENDENTS_INCOMPATIBLE',
+        details: {},
+      })
+    expect(await answered(dependents())).toHaveProperty('precheck')
+    const resent = dependents()
+    markSentAgain(resent)
+    const failure = await answered(resent)
+    expect(failure).toMatchObject({ resend: expect.stringContaining('--operation') })
+    expect(failure).not.toHaveProperty('precheck')
+  })
+
+  test('a position outside the request does not prove that nothing was recorded', async () => {
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      install: async () => {
+        throw backend(5001, { path: '/domains/99' })
+      },
+    })
+    const failure = await refused([A], JSON_OUTPUT, run)
+    expect(failure).toMatchObject({ resend: expect.stringContaining('--operation') })
+    expect(failure).not.toHaveProperty('execution')
+    expect(run.operations.held.size).toBe(1)
   })
 
   test('under an operation the person named, a cause stated at once leaves the outcome unknown', async () => {

@@ -123,18 +123,22 @@ it was refused, it may have had its effect, or it started. The last two never re
 the refused state is a type only that module makes. An install or uninstall that may have started is
 sent again under its own operation, as the saved request `commands/domain/saved-operation` keeps, or
 followed by the Execution an unknown outcome names. Where a code leaves the outcome unknown, what
-proves that an install or uninstall call recorded nothing is a closed list `reasons` holds, each entry
-there on a rule the Kernel holds; a cause outside it, one this CLI does not know included, leaves the
-outcome unknown. A refusal its code alone shows proves less: nothing ran, but an Execution no run
-follows may be recorded, so nothing is said of it or of the operation. When the Kernel says that a call started nothing
-but its operation may have been sent before, only that earlier send is said to be able to have;
-`effect` carries what any other command knows of the call it sent.
+proves that an install or uninstall call recorded nothing is a closed list `reasons` holds, each
+entry there on a rule the Kernel holds; a cause outside it, one this CLI does not know included,
+leaves the outcome unknown. A refusal its code alone shows proves less: nothing ran, but an
+Execution no run follows may be recorded, so nothing is said of it or of the operation. The next
+steps written for a refusal are those of a request that ended: while the outcome is unknown its
+cause is named without them. When the Kernel says that a call started nothing but its operation may
+have been sent before, only that earlier send is said to be able to have; `effect` carries what any
+other command knows of the call it sent.
 
 `outcome` alone waits for the end of an Execution, for a result read, a waited call, an install and
 an uninstall. The Kernel holds a wait only on a run: while a recorded Execution has none yet, it
 answers at once, with the answer it gives of one that runs. A read that ends early is therefore sent
-again until the wait the command asked for passed, and what a person then reads comes from the
-state of the Execution: it runs, or it is recorded and has not started.
+again until the wait the command asked for passed, and what a person then reads comes from the state
+of the Execution: it runs, or it is recorded and has not started. That status is read in the time an
+answer may take, never longer, and a Kernel that does not answer it leaves the state unknown. The
+`replayed` marker of an answer says that the Execution was recorded before, not that it ran.
 
 `--anonymous` deliberately suppresses ambient and bookmark-default identities by omitting the
 `SessionAuth` capability. It cannot be combined with `--as` or `--creds`; contradictory selections fail

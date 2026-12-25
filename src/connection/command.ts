@@ -55,10 +55,10 @@ export function operationRecovery(input: {
   }
 }
 
-/** Exit status of a result read whose Execution is still running: try again later (EX_TEMPFAIL). */
+/** Exit status of a result read whose Execution has not ended: try again later (EX_TEMPFAIL). */
 export const TRY_LATER_EXIT = 75
 
-/** The Execution a result read is for, and the commands that follow it once it is still running. */
+/** The Execution a result read is for, and the commands that follow it while it has not ended. */
 export interface PendingFollowUp {
   readonly execution: string
   /** The command that waits for its outcome. */

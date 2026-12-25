@@ -225,7 +225,7 @@ describe('refusal resends', () => {
       TransportError.invocation('unsent', { phase: 'send', delivery: 'not-sent' }),
     ]
     for (const error of ends()) {
-      const state = requestState(await dispatched([error]), { installation: 'fresh' })
+      const state = requestState(await dispatched([error]), { installation: 'fresh', entries: 1 })
       expect(['refused', 'unsent']).toContain(state.kind)
     }
     for (const reason of ['SERVER_DRAINING', 'CAPACITY_EXHAUSTED', 'INSTANCE_MAINTENANCE']) {
@@ -238,6 +238,20 @@ describe('refusal resends', () => {
         }
       }
     }
+  })
+
+  test('a request the Client dispatches again after a resend is still one sent before', async () => {
+    const clock = fakeClock()
+    const active = new ResponseError(4001, 'Refused.', INVOCATION, {
+      code: 'SCHEMA_CHANGE_ACTIVE',
+      details: {},
+    })
+    const { transport } = scripted(clock, [draining(1_000), draining(1_000), active])
+    const resending = resendingRefusals(transport, 30_000, clock)
+    const send = () => resending.dispatch(CALL as never, { timeoutMs: 1_500 }).catch((e) => e)
+    await send()
+    expect(await send()).toBe(active)
+    expect(requestState(active, { installation: 'fresh' })).toEqual({ kind: 'unknown' })
   })
 
   test('a CLI Session keeps that a request was sent again', async () => {
