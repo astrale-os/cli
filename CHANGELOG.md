@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.238](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.237...cli/v1.0.0-beta.238) (2026-12-25)
+
+
+### Features
+
+* **commands:** lister les instances par leur joli nom et leur alias ([#1267](https://github.com/astrale-os/cli/issues/1267)) ([33ec106](https://github.com/astrale-os/cli/commit/33ec10649cce4eed153d277f9c16e4267216fbf2))
+
 ## [1.0.0-beta.237](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.236...cli/v1.0.0-beta.237) (2026-12-24)
 
 
