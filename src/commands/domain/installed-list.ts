@@ -10,6 +10,7 @@ import type { AdminTargetCommandOpts } from '../../lib/admin/target'
 
 import { compareVersions, connectAdminRegistry } from '../../admin/registry'
 import { adminSessionOptions, withAdminClientSession, withClientSession } from '../../connection'
+import { DefaultIdentityError } from '../../errors'
 import { mapBounded } from '../../lib/concurrency'
 import {
   DEPLOYMENT_RECORD_READS,
@@ -42,6 +43,11 @@ export interface InstalledListV1 {
    * listed.
    */
   readonly partial: boolean
+  /**
+   * Present when the registry was not read, as this machine has no identity to read it as: an absent
+   * `version` or `available` is then unknown.
+   */
+  readonly registry?: 'unread'
   readonly domains: readonly InstalledDomainV1[]
 }
 
@@ -232,7 +238,9 @@ const defaultDependencies: InstalledListDependencies = Object.freeze({
  * is read from its own dispatcher. A Kernel without the listing (before K14, such as the 1Pact Host
  * on beta.117) is refused before Admin or any deployment is contacted. A registry read that fails
  * fails the listing: versions are never silently dropped. An origin the caller cannot read in the
- * registry, or that is not registered, has no version.
+ * registry, or that is not registered, has no version. Only a machine without any identity, whose
+ * caller is known to the instance alone (`--creds`, `--anonymous`), gets the listing without the
+ * registry, and the listing says so.
  */
 export async function listInstalled(
   opts: KernelCommandOpts & AdminTargetCommandOpts,
@@ -248,7 +256,12 @@ export async function listInstalled(
   const [publications, records] = await Promise.all([
     origins.length === 0
       ? new Map<string, readonly PublicationSummaryV1[]>()
-      : deps.registry(adminSessionOptions(opts), (registry) => registry.publications(origins)),
+      : deps
+          .registry(adminSessionOptions(opts), (registry) => registry.publications(origins))
+          .catch((error: unknown) => {
+            if (opts.as === undefined && noIdentity(error)) return undefined
+            throw error
+          }),
     mapBounded(
       deployed,
       DEPLOYMENT_RECORD_READS,
@@ -261,17 +274,23 @@ export async function listInstalled(
     version: 1,
     kernel,
     partial: true,
+    ...(publications === undefined ? { registry: 'unread' as const } : {}),
     domains: Object.freeze(
       releases.map((entry) =>
         describeInstalled(
           entry,
-          publications.get(entry.origin) ?? [],
+          publications?.get(entry.origin) ?? [],
           recorded.get(entry),
           compatibility.get(entry.origin),
         ),
       ),
     ),
   })
+}
+
+/** Whether a read failed only because this machine has no identity at all to make it as. */
+function noIdentity(error: unknown): boolean {
+  return error instanceof DefaultIdentityError && error.missing === 'none'
 }
 
 /**
@@ -311,7 +330,11 @@ export function renderInstalled(list: InstalledListV1): string {
             { key: 'kernel', header: 'KERNEL' },
           ],
         })
-  return `${table}\n${chalk.dim(
+  const unread =
+    list.registry === undefined
+      ? ''
+      : `\n${chalk.dim('  The registry was not read, so versions can be missing: this machine has no identity to read it as. Sign in: astrale auth login')}`
+  return `${table}${unread}\n${chalk.dim(
     '  Only installations this caller can read are listed; built-in and local Domains never are.',
   )}`
 }

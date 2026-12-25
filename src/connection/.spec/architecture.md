@@ -137,7 +137,10 @@ an uninstall. The Kernel holds a wait only on a run: while a recorded Execution 
 answers at once, with the answer it gives of one that runs. A read that ends early is therefore sent
 again until the wait the command asked for passed, and what a person then reads comes from the state
 of the Execution: it runs, or it is recorded and has not started. That status is read in the time an
-answer may take, never longer, and a Kernel that does not answer it leaves the state unknown. The
+answer may take, never longer, and a Kernel that does not answer it leaves the state unknown. An
+install or uninstall reads its status through the Client, which sends a silent read again for
+minutes: without `--timeout`, `outcome` gives the attempts of one read a time to share, its wait
+included, and room to ask a lost answer again. The
 `replayed` marker of an answer says that the Execution was recorded before, not that it ran.
 
 `--anonymous` deliberately suppresses ambient and bookmark-default identities by omitting the

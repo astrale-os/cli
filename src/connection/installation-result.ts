@@ -8,7 +8,7 @@ import type {
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
-import { ResponseError } from '@astrale-os/sdk/client'
+import { ResponseError, TransportError } from '@astrale-os/sdk/client'
 import { createSchema } from '@astrale-os/sdk/client/schema'
 
 import type { OperationRecovery } from './command'
@@ -17,7 +17,14 @@ import type { FailureNotes } from './effect'
 import { shellCommand } from '../lib/shell-command'
 import { log } from '../lib/terminal/log'
 import { executionResultCommand, executionStatusCommand } from './execution'
-import { askUntilEnded, notStartedYet, runLost, WAIT_ENDED } from './outcome'
+import {
+  askUntilEnded,
+  boundedReads,
+  notStartedYet,
+  ReadEnded,
+  runLost,
+  WAIT_ENDED,
+} from './outcome'
 import {
   conflictDetails,
   migrationRequirements,
@@ -33,6 +40,7 @@ import {
   type RequestState,
   type SchemaRefusal,
 } from './reasons'
+import { DEFAULT_TIMEOUT_MS } from './timeouts'
 
 /** A successful call can still describe an unfinished or rejected installation. */
 export class IncompleteInstallation extends Error {
@@ -91,6 +99,7 @@ export function announcingLifecycle(
   session: Pick<ClientSession, 'dispatch'>,
   started: (execution: NodeId, replayed?: boolean) => void,
 ): Lifecycle {
+  const dispatch = boundedReads((call, options) => session.dispatch(call, options))
   const schema = createSchema(
     async (call, options) => {
       // Of the calls the lifecycle sends, only the read of an outcome asks for a wait.
@@ -98,12 +107,12 @@ export function announcingLifecycle(
       const result =
         typeof waitMs === 'number'
           ? await askUntilEnded(waitMs, options?.timeoutMs, (left, timeoutMs) =>
-              session.dispatch(
+              dispatch(
                 { ...call, input: { waitMs: left } } as typeof call,
                 timeoutMs === undefined ? options : { ...options, timeoutMs },
               ),
             )
-          : await session.dispatch(call, options)
+          : await dispatch(call, options)
       if (result.kind === 'execution') started(result.execution, result.replayed)
       return result
     },
@@ -111,9 +120,14 @@ export function announcingLifecycle(
     { maximumReleaseBytes: 1, maximumBundleBytes: 1 },
   )
   return Object.freeze({
-    install: (request, options) => schema.install(request, options),
-    uninstall: (request, options) => schema.uninstall(request, options),
+    install: (request, options) => schema.install(request, options).catch(readFailure),
+    uninstall: (request, options) => schema.uninstall(request, options).catch(readFailure),
   })
+}
+
+/** The failure of a read whose time passed is what the Kernel, or its silence, last said. */
+function readFailure(error: unknown): never {
+  throw error instanceof ReadEnded ? error.last : error
 }
 
 /** What an install or uninstall command knows of its operation beside how it ended. */
@@ -129,6 +143,8 @@ export interface LifecycleContext {
   readonly guards?: RequestGuards
   /** How many Domains the request names. */
   readonly entries?: number
+  /** The install opens a Root maintenance session. */
+  readonly maintenance?: true
   /** The Execution the Kernel answered for the operation; absent when it never answered one. */
   readonly started?: NodeId
   /** The Kernel's `replayed` marker on that answer, as it sent it; absent when it sent none. */
@@ -365,6 +381,9 @@ export function completedExecutionLine(installation: Installation | Uninstallati
 
 const DONE = { install: 'installed', uninstall: 'uninstalled' } as const
 
+/** The recorded end of a change that had stopped, which the Kernel ended itself: no refusal. */
+const STOPPED = 'SCHEMA_CHANGE_TIMED_OUT'
+
 /**
  * Present an install or uninstall that ended without a result, from its admitted Execution status:
  * what happened, whether its operation is used, and what to run next. An Execution that ended
@@ -396,7 +415,8 @@ export function renderIncompleteInstallation(
   const replayed = context === undefined ? undefined : replayLine(context, status)
   const guards = context === undefined ? undefined : recordedGuards(context)
   const refusal = schemaRefusal('installation', failure?.code, failure?.details, guards)
-  const hint = lost ? runLostHint(recovery?.target) : refusal.hint
+  const expired = lost ? expiredLines(execution, context) : []
+  const hint = lost ? expired.join(' ') : refusal.hint
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
@@ -421,10 +441,14 @@ export function renderIncompleteInstallation(
       : explainFailure(error.kind, failure, refusal, recovery?.fresh, replayed !== undefined)
   log.error(`${code}: ${explained?.message ?? message}`)
   for (const line of explained?.lines ?? []) log.dim(`  ${line}`)
-  if (lost) log.dim(`  ${hint}`)
+  for (const line of expired) log.dim(`  ${line}`)
   if (replayed !== undefined) log.dim(`  ${replayed}`)
   if (outcome?.kind === 'failed') {
-    log.dim(`  The ${error.kind} ran and was refused: nothing was ${DONE[error.kind]}.`)
+    log.dim(
+      outcome.error.code === STOPPED
+        ? `  The Kernel ended the ${error.kind}, which had not committed: nothing was ${DONE[error.kind]}.`
+        : `  The ${error.kind} ran and was refused: nothing was ${DONE[error.kind]}.`,
+    )
   } else if (outcome?.kind === 'cancelled') {
     log.dim(`  The ${error.kind} was cancelled: nothing was ${DONE[error.kind]}.`)
   }
@@ -443,14 +467,36 @@ export function renderIncompleteInstallation(
         : `  operation: ${recovery.operation}`,
     )
   }
-  log.dim(`  Read this run: ${observe}`)
+  if (!lost) log.dim(`  Read this run: ${observe}`)
   if (fresh !== undefined) log.dim(`  Try again with a fresh operation: ${fresh}`)
 }
 
-/** What an Execution the engine lost leaves to do: no outcome will come, and its effect is not known. */
-function runLostHint(target: readonly string[] = []): string {
+/**
+ * What an expired install or uninstall leaves to do, in four sentences at most. Nothing runs it when
+ * its status is read, but on some released Kernels it can read so for a moment while another release
+ * takes it over, then run again: its status is read again before anything ends it. Until it ends it
+ * can hold the schema change of the Instance. Some of them refuse to cancel what nothing runs, and
+ * the Kernel's own end, 12 hours after the request, leaves a maintenance session alone.
+ */
+function expiredLines(execution: NodeId, context: LifecycleContext | undefined): readonly string[] {
+  const target = context?.recovery.target ?? []
   const list = shellCommand(['astrale', 'domain', 'list', ...target])
-  return `The engine no longer holds its run, and no outcome was recorded: whether it changed the Instance is not known. Check what is installed: ${list}`
+  const lines = [
+    `Nothing runs it now and no outcome is recorded, so whether it changed the Instance is not known: check with ${list}`,
+    `Some Kernel releases start such a run again by themselves: read it again in a few minutes with ${executionStatusCommand(execution, target)}`,
+  ]
+  if (context?.maintenance === true) {
+    return [
+      ...lines,
+      'If it is still expired then, its session can hold the Instance closed to other callers: the Host operator can end it.',
+    ]
+  }
+  const cancel = shellCommand(['astrale', 'execution', 'cancel', execution, ...target])
+  return [
+    ...lines,
+    `Only if it is still expired then, end it, as it can keep every other install or uninstall from starting: ${cancel}`,
+    'The Kernel normally ends it by itself within about 12 hours, also where it refuses that.',
+  ]
 }
 
 /** The request an operation conflict names, as far as this command could read its Execution. */
@@ -481,25 +527,38 @@ export class OperationConflict extends Error {
 /**
  * The failure an install or uninstall call ended with, an operation conflict made an
  * {@link OperationConflict} that reads the Execution it names: an install names its mode, an
- * uninstall none, unless its node was deleted. Any other failure is returned as it is.
+ * uninstall none, unless its node was deleted. Each read may take the time of --timeout, in `options`.
+ * Any other failure is returned as it is.
  */
 export async function conflictFailure(
   error: unknown,
   schema: Pick<SchemaApi, 'installation' | 'uninstallation'>,
+  options?: { readonly timeoutMs: number },
 ): Promise<unknown> {
   if (!(error instanceof ResponseError) || !operationConflict(error.reason)) return error
   const named = conflictDetails(error.reason)
   if (named.execution === undefined) return new OperationConflict(error)
   const execution = named.execution as NodeId
+  // Without --timeout, a lost answer is asked again once, in half the time.
+  const times =
+    options === undefined ? [DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS / 2] : [options.timeoutMs]
+  let silent = false
   const read = async (reads: {
-    readonly status: (execution: NodeId) => Promise<Pick<ConflictingRequest, 'outcome' | 'state'>>
+    readonly status: (
+      execution: NodeId,
+      options: { readonly timeoutMs: number },
+    ) => Promise<Pick<ConflictingRequest, 'outcome' | 'state'>>
   }) => {
-    try {
-      const { state, outcome } = await reads.status(execution)
-      return { state, ...(outcome === undefined ? {} : { outcome }) }
-    } catch {
-      return undefined
+    for (const timeoutMs of silent ? [] : times) {
+      try {
+        const { state, outcome } = await reads.status(execution, { timeoutMs })
+        return { state, ...(outcome === undefined ? {} : { outcome }) }
+      } catch (error) {
+        if (!(error instanceof TransportError)) return undefined
+      }
     }
+    silent = true
+    return undefined
   }
   if (named.mode !== undefined) {
     return new OperationConflict(error, {
