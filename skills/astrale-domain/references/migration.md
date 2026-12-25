@@ -56,7 +56,8 @@ An install or uninstall is a durable Execution; its status `detail.class`:
   `deployment.md`, Authority an install needs.
 - After a lost answer or an unknown outcome the Kernel may already have accepted it, and can start it
   later: run the command the CLI prints. It follows the Execution the Kernel recorded, or is the same
-  one with its `--operation`, which returns the recorded outcome or starts it once if it never did. Under a fresh operation both can run, in any order.
+  one with its `--operation`, which returns the recorded outcome or starts it once if it never did.
+  Under a fresh operation both can run, in any order.
 - An operation id names one request with a final outcome. The CLI keeps that request until its
   outcome is known and sends it again as it was (`replayed`); anything else under the id is refused
   `SCHEMA_OPERATION_CONFLICT`. After `failed` or `cancelled`, use a fresh operation.
