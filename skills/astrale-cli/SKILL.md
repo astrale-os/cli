@@ -134,8 +134,7 @@ instance runs. Reinstalling the running release changes nothing.
   an instance Root, is refused `REGISTRY_FORBIDDEN`. Install the Publication's deployment URL
   instead (`domain versions <origin> --json`).
 - A new issuer needs consent: `--allow-issuer-change` for a new deployment of the same line (the
-  development loop), `--allow-issuer-change=<origin>` for any other change. The installed version
-  must also confirm the new issuer; otherwise only Root may install it.
+  development loop), `--allow-issuer-change=<origin>` for any other change.
 - The compatibility pre-check is advisory: it proposes the grouped install that fixes broken
   dependents; the Kernel still decides.
 - A Domain's schedules (`onSchedule`) run on the instance as the Domain: the CLI lists new and
