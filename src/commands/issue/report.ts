@@ -157,7 +157,8 @@ export default withIssueAdminOptions(
   Body, one field per line: Type (bug, limitation, or friction), Context,
   Scenario (numbered steps), Observed, Expected, Impact, Workaround, Evidence.
   If Admin's answer is lost, the request is saved: run the printed --retry
-  command. A refusal prints its code and failing input; nothing is saved.
+  command. A refusal prints its code and failing input; nothing is saved, unless
+  an earlier send may have created the report.
 
   $ astrale issue "Short title" --body "Context and details"
   $ cat issue.md | astrale issue report "Short title" --project ./orders -i staging

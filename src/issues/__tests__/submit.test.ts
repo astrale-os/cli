@@ -5,7 +5,9 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { submitIssue, type IssuePayload } from '../submit'
+import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
+import { createPathCall } from '../../connection'
+import { ISSUE_REPORT_PATH, submitIssue, type IssuePayload } from '../submit'
 
 type ResponseArguments = ConstructorParameters<typeof ResponseError>
 const INVOCATION = { source: issuer.accept('https://admin.test'), id: 'submission' }
@@ -202,30 +204,75 @@ describe('issue delivery', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('drops a retried request once Admin refuses it', async () => {
-    let requestId = ''
-    await submitIssue({
-      content,
-      scope,
-      directory,
-      send: async (payload) => {
+  it('keeps a request Admin refuses once an earlier send may have created the report', async () => {
+    for (const refusal of [answer(2004), answer(5000), answer(1003)]) {
+      await rm(directory, { recursive: true, force: true })
+      let requestId = ''
+      const send = mock(async (payload: IssuePayload) => {
         requestId = payload.requestId
-        throw answer(5001)
+        throw send.mock.calls.length === 1 ? answer(5001) : refusal
+      })
+      const kept = {
+        code: 'ISSUE_NOT_CONFIRMED',
+        message: `Admin refused the report when it was sent again: Answered by the Kernel (${refusal.code}). An earlier send may have created it, so the original request is saved.`,
+        hint: expect.stringMatching(/astrale issue list.*astrale issue --retry/),
+      }
+      await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject(kept)
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(await readdir(directory)).toEqual([`${requestId}.json`])
+      // The saved request is one whose first send is unknown: a refused retry says no more.
+      await expect(
+        submitIssue({
+          retry: requestId,
+          scope,
+          directory,
+          send: async () => {
+            throw refusal
+          },
+        }),
+      ).rejects.toMatchObject(kept)
+      expect(await readdir(directory)).toEqual([`${requestId}.json`])
+    }
+  })
+
+  it('drops a refused request when each send before was proven to have run nothing', async () => {
+    const denied = { error: { code: 2004, message: 'Access denied.' } }
+    const stale = {
+      error: {
+        code: 4001,
+        message: 'Stale.',
+        data: { code: 'MUTATION_SNAPSHOT_STALE', details: {} },
       },
-    }).catch(() => {})
+    }
+    for (const first of [refusedForNow('SERVER_DRAINING', true), stale]) {
+      const wire = routedDomain({ domain: (send) => (send === 1 ? first : denied) })
+      const send = (payload: IssuePayload) =>
+        wire.session.call(createPathCall(ISSUE_REPORT_PATH, payload))
+      await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject({
+        code: 2004,
+      })
+      expect(wire.sends.domain).toBe(2)
+      expect(await readdir(directory)).toEqual([])
+      wire.session.close()
+    }
+  })
+
+  it('keeps a request the transport sent to the Kernel again before it was refused', async () => {
+    const wire = routedDomain({
+      kernel: (send) =>
+        send === 1
+          ? refusedForNow('INSTANCE_MAINTENANCE')
+          : { error: { code: 2004, message: 'Access denied.' } },
+      domain: () => ({ value: receipt }),
+    })
+    const send = (payload: IssuePayload) =>
+      wire.session.call(createPathCall(ISSUE_REPORT_PATH, payload))
+    await expect(submitIssue({ content, scope, directory, send })).rejects.toMatchObject({
+      code: 'ISSUE_NOT_CONFIRMED',
+    })
+    expect(wire.sends).toEqual({ kernel: 2, domain: 0 })
     expect(await readdir(directory)).toHaveLength(1)
-    const refusal = answer(5000)
-    await expect(
-      submitIssue({
-        retry: requestId,
-        scope,
-        directory,
-        send: async () => {
-          throw refusal
-        },
-      }),
-    ).rejects.toBe(refusal)
-    expect(await readdir(directory)).toEqual([])
+    wire.session.close()
   })
 
   it('refuses, naming the field or input path, a request that can never be sent', async () => {

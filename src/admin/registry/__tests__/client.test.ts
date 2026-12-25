@@ -5,6 +5,7 @@ import { open, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { refusedForNow, routedDomain } from '../../../__tests__/fixtures/routed-domain'
 import { AstraleError } from '../../../errors'
 import { connectAdminRegistry } from '../client'
 import { RegistryError } from '../model'
@@ -465,10 +466,10 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
         { status: 5001, reason: 'MUTATION_CAPACITY_EXHAUSTED', retryable: true },
       ],
       [
-        // A call the Kernel did not admit: nothing ran.
+        // Admin can pass on the refusal a read met after its commit.
         declared(5001, 'SERVER_DRAINING', { retryAfterMs: 1_000 }),
         'REGISTRY_UNAVAILABLE',
-        { status: 5001, reason: 'SERVER_DRAINING', retryable: true },
+        { status: 5001, reason: 'SERVER_DRAINING', delivery: 'unknown', retryable: true },
       ],
       [
         // Any other server refusal of a change, such as a lost commit Admin could not settle.
@@ -508,6 +509,70 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
       code: 'PUBLICATION_RELEASE_UNREACHABLE',
       details: { reason: 'release-absent' },
     })
+  })
+
+  /** A publish whose call goes over the wire to `wire`, its reads answered by the fake Admin. */
+  async function publishOver(wire: ReturnType<typeof routedDomain>) {
+    const admin = fakeAdmin({ caller: 'publisher', domains: [domain({ publications: [] })] })
+    try {
+      return await refusalOf(
+        connectAdminRegistry({ ...admin.context, session: wire.session } as never).publish(
+          request('1.6.0'),
+        ),
+      )
+    } finally {
+      wire.session.close()
+    }
+  }
+
+  test.each(['SERVER_DRAINING', 'CAPACITY_EXHAUSTED', 'INSTANCE_MAINTENANCE'])(
+    'a change refused %s says nothing changed only when nothing was dispatched',
+    async (reason) => {
+      const passedOn = await publishOver(routedDomain({ domain: () => refusedForNow(reason) }))
+      expect(passedOn.message).toContain('the change may have applied')
+      expect(passedOn.message).not.toContain('nothing changed')
+      expect(passedOn.details).toMatchObject({ reason, delivery: 'unknown', retryable: true })
+
+      const refused = await publishOver(
+        routedDomain({ timeoutMs: 200, domain: () => refusedForNow(reason, true, 50) }),
+      )
+      expect(refused.message).toContain('nothing changed')
+      expect(refused.details).toEqual({ status: 5001, reason, retryable: true })
+    },
+  )
+
+  test('a definite refusal after a send that proves nothing says the change may have applied', async () => {
+    const denied = { error: { code: 2004, message: 'Access denied.' } }
+    const again = await publishOver(
+      routedDomain({
+        kernel: (send) => (send === 1 ? refusedForNow('INSTANCE_MAINTENANCE') : denied),
+        domain: () => ({ value: null }),
+      }),
+    )
+    expect(again.code).toBe('REGISTRY_FORBIDDEN')
+    expect(again.message).toBe(
+      'Admin refused this caller: the change needs domain_admin on the Domain. That answers the last send only. An earlier one was refused for now, and the change may have applied. Rerun the same command: it is idempotent.',
+    )
+    expect(again.details).toEqual({ status: 2004, delivery: 'unknown' })
+
+    const once = await publishOver(
+      routedDomain({
+        domain: (send) => (send === 1 ? refusedForNow('SERVER_DRAINING', true) : denied),
+      }),
+    )
+    expect(once.message).not.toContain('may have applied')
+    expect(once.details).toEqual({ status: 2004 })
+  })
+
+  test('a change whose first read is refused sent nothing that could apply', async () => {
+    const failure = declared(5001, 'SERVER_DRAINING', { retryAfterMs: 1_000 })
+    for (const change of [
+      (registry: ReturnType<typeof failingQuery>) => registry.publish(request('1.6.0')),
+      (registry: ReturnType<typeof failingQuery>) => registry.yank(ORIGIN, '1.5.0'),
+    ]) {
+      const error = await refusalOf(change(failingQuery(failure)))
+      expect(error.message).toBe('Admin cannot answer now; rerun the same command.')
+    }
   })
 
   test('a lost reply says the change may have applied and that a rerun is safe', async () => {

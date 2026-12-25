@@ -1,22 +1,23 @@
 import { ResponseError, TransportError } from '@astrale-os/sdk/client'
 
+import { sentAgain, undispatched } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { publicationFromAdmin } from './decode'
-import { RegistryError } from './model'
+import { RegistryError, type RegistryErrorCode } from './model'
 
 /** The RELEASE_INVALID reasons that say Admin found nothing to read at the deployment. */
 const UNREACHABLE_REASONS = new Set(['release-absent', 'bundle-absent'])
 
 /**
- * The `BACKEND_UNAVAILABLE` reasons that say nothing ran, so nothing changed: the Kernel's
- * admission refusals (kernel `protocol/errors/retry.ts` `RETRY_REASONS`), and its submission-phase
- * refusals (kernel `ports/mutation/backend.port.ts` `MutationSubmissionFailureCode`): Admin answers
- * a commit the Kernel did not submit with its own retryable `BACKEND_UNAVAILABLE` whose reason is
- * that code (CT27).
+ * The `BACKEND_UNAVAILABLE` reasons that say nothing was written, so nothing changed: the Kernel's
+ * submission-phase refusals (kernel `ports/mutation/backend.port.ts`
+ * `MutationSubmissionFailureCode`): Admin answers a commit the Kernel did not submit with its own
+ * retryable `BACKEND_UNAVAILABLE` whose reason is that code (CT27). The Kernel's retry reasons
+ * (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`) are not among them: Admin can
+ * pass on the one a read met after its commit, so only a declaration that nothing was dispatched
+ * says that such a refusal changed nothing.
  */
-const NOTHING_RAN_REASONS = new Set([
-  'CAPACITY_EXHAUSTED',
-  'SERVER_DRAINING',
+const NOT_SUBMITTED_REASONS = new Set([
   'MUTATION_CAPACITY_EXHAUSTED',
   'MUTATION_BACKEND_UNAVAILABLE',
   'MUTATION_CANCELLED',
@@ -41,7 +42,8 @@ const MAY_HAVE_APPLIED = 'the change may have applied. Rerun the same command: i
 export function registryFailure(error: unknown, action: RegistryAction): AstraleError {
   if (error instanceof AstraleError) return error
   if (error instanceof TransportError) {
-    const delivery = error.context.kind === 'invocation' ? error.context.delivery : undefined
+    const last = error.context.kind === 'invocation' ? error.context.delivery : undefined
+    const delivery = action !== 'read' && sentAgain(error) ? 'unknown' : last
     return new RegistryError(
       'REGISTRY_UNAVAILABLE',
       action !== 'read' && delivery === 'unknown'
@@ -56,7 +58,18 @@ export function registryFailure(error: unknown, action: RegistryAction): Astrale
       { cause: error },
     )
   }
-  if (error instanceof ResponseError) return responseFailure(error, action)
+  if (error instanceof ResponseError) {
+    const failure = responseFailure(error, action)
+    // Another send came before this answer: what it refuses says nothing of that one.
+    return action === 'read' || !sentAgain(error) || failure.details?.delivery === 'unknown'
+      ? failure
+      : new RegistryError(
+          failure.code as RegistryErrorCode,
+          `${failure.message} That answers the last send only. An earlier one was refused for now, and ${MAY_HAVE_APPLIED}`,
+          { ...failure.details, delivery: 'unknown' },
+          { cause: error },
+        )
+  }
   return new RegistryError(
     'REGISTRY_UNAVAILABLE',
     error instanceof TypeError
@@ -176,10 +189,10 @@ function responseFailure(error: ResponseError, action: RegistryAction): Registry
 }
 
 /**
- * A Kernel server-side refusal. On a change it is one of two cases: nothing ran (the call was not
- * admitted, or the Kernel refused the commit before sending it), or the outcome is unknown (the
- * Kernel could not report the commit's outcome to Admin), which only a rerun settles. A read may
- * be retried on 5001.
+ * A Kernel server-side refusal. On a change it is one of two cases: nothing changed (the call was
+ * declared undispatched, or the Kernel refused the commit before sending it), or the outcome is
+ * unknown (the Kernel could not report the commit's outcome to Admin, or Admin passed on a refusal
+ * it met after its commit), which only a rerun settles. A read may be retried on 5001.
  */
 function serverFailure(error: ResponseError, action: RegistryAction): RegistryError {
   const reason = error.reason?.code
@@ -194,7 +207,12 @@ function serverFailure(error: ResponseError, action: RegistryAction): RegistryEr
         )
       : unavailable(error)
   }
-  if (error.code === BACKEND_UNAVAILABLE && NOTHING_RAN_REASONS.has(reason ?? '')) {
+  if (
+    undispatched(error) ||
+    (!sentAgain(error) &&
+      error.code === BACKEND_UNAVAILABLE &&
+      NOT_SUBMITTED_REASONS.has(reason ?? ''))
+  ) {
     return new RegistryError(
       'REGISTRY_UNAVAILABLE',
       'Admin could not make the change now; nothing changed. Rerun the same command.',

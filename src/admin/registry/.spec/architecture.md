@@ -43,7 +43,9 @@ Admin's `publish` gives for the same answers (`PUBLICATION_RELEASE_UNREACHABLE`,
 Failures are translated once, in `failure.ts`, into the CT29 vocabulary. `REGISTRY_UNAVAILABLE`
 always allows a rerun of the same command, and says a rerun can help only with
 `details.retryable: true`; on a change, `details.delivery: 'unknown'` says the change may have
-applied, which the rerun settles.
+applied, which the rerun settles. A change says that nothing changed only when Admin did not commit
+it or its request was declared undispatched, and a refusal that ends a request sent before keeps its
+code but says that an earlier send may have applied.
 
 Strict local decoders admit every field the adapter reads and ignore fields Admin adds later, so an
 additive Admin release never breaks a published CLI. Versions are admitted by

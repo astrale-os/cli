@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
 import { classifyFailure } from '../connection/errors'
-import { INTERNAL_ERROR, outcomeUnknown } from '../connection/reasons'
+import { INTERNAL_ERROR, outcomeUnknown, requestState, sentAgain } from '../connection/reasons'
 import { AstraleError } from '../errors'
 import { savedRequests } from '../state'
 
@@ -78,7 +78,8 @@ export type IssueReceipt = z.infer<typeof receiptSchema>
 
 /**
  * Persist before dispatch. This receipt log belongs only to issue reporting: it keeps a request
- * whose outcome is unknown for `--retry`, and drops one Admin refused or that can never be sent.
+ * whose outcome is unknown for `--retry`, and drops one that can never be sent, or that Admin refused
+ * when no earlier send of it can have created the report.
  */
 export async function submitIssue(input: {
   readonly content?: IssueContent
@@ -140,22 +141,35 @@ export async function submitIssue(input: {
     await requests.save(requestId, pending)
   }
 
-  let receipt: IssueReceipt
-  try {
-    receipt = await deliver(pending.payload, input.send)
-  } catch (cause) {
-    if (refused(cause)) {
+  const { receipt, cause, sentBefore } = await deliver(
+    pending.payload,
+    input.send,
+    // A saved request is one whose outcome is unknown.
+    input.retry !== undefined,
+  )
+  if (receipt === undefined) {
+    const refusal = refused(cause)
+    if (refusal && !sentBefore) {
       // Sending the same request again is refused the same way: nothing is kept to retry.
       await forget()
       throw cause
     }
     const failure = classifyFailure(cause)
-    throw new AstraleError(
-      'ISSUE_NOT_CONFIRMED',
-      `Admin has not confirmed the report: ${failure.message.replace(/\.$/, '')} (${failure.code}). The original request is saved.`,
-      `Retry without changing its context: astrale issue --retry ${requestId}`,
-      { cause },
-    )
+    const summary = `${failure.message.replace(/\.$/, '')} (${failure.code})`
+    const retry = `astrale issue --retry ${requestId}`
+    throw refusal
+      ? new AstraleError(
+          'ISSUE_NOT_CONFIRMED',
+          `Admin refused the report when it was sent again: ${summary}. An earlier send may have created it, so the original request is saved.`,
+          `Look for it with \`astrale issue list\`. If it is not there, resolve the refusal, then retry without changing its context: ${retry}`,
+          { cause },
+        )
+      : new AstraleError(
+          'ISSUE_NOT_CONFIRMED',
+          `Admin has not confirmed the report: ${summary}. The original request is saved.`,
+          `Retry without changing its context: ${retry}`,
+          { cause },
+        )
   }
   await requests
     .forget(requestId)
@@ -167,19 +181,31 @@ export async function submitIssue(input: {
   return receipt
 }
 
+/** What became of a request: Admin's receipt, or the failure of its last send. */
+type Delivery =
+  | { readonly receipt: IssueReceipt; readonly cause?: never; readonly sentBefore?: never }
+  | {
+      readonly receipt?: never
+      readonly cause: unknown
+      /** An earlier send may have created the report, whatever the last one answered. */
+      readonly sentBefore: boolean
+    }
+
 /** Send once, and once more at once when the Kernel says the same request may run now. */
 async function deliver(
   payload: IssuePayload,
   send: (payload: IssuePayload) => Promise<unknown>,
-): Promise<IssueReceipt> {
-  for (let attempt = 0; ; attempt++) {
+  sentBefore: boolean,
+): Promise<Delivery> {
+  for (let resent = false; ; resent = true) {
     try {
-      return receiptSchema.parse(await send(payload))
+      return { receipt: receiptSchema.parse(await send(payload)) }
     } catch (cause) {
       // Stable payload/key make a backend-unavailable retry safe even after a lost commit response.
       const resend =
         cause instanceof ResponseError && (cause.code === 5001 || isSnapshotStale(cause))
-      if (attempt !== 0 || !resend) throw cause
+      if (resent || !resend) return { cause, sentBefore: sentBefore || sentAgain(cause) }
+      sentBefore ||= requestState(cause).kind === 'unknown'
     }
   }
 }
@@ -188,7 +214,8 @@ async function deliver(
  * Whether Admin refused the request itself, so that sending it again is refused the same way: every
  * Kernel answer that leaves no unknown outcome, and INTERNAL_ERROR, which projects a defect of the
  * callable that the same request meets again, not a lost answer. A failure that is no Kernel answer
- * (transport loss, a closed session, an unreadable answer) leaves the outcome unknown.
+ * (transport loss, a closed session, an unreadable answer) leaves the outcome unknown. It speaks of
+ * its own send alone.
  */
 function refused(cause: unknown): cause is ResponseError {
   if (!(cause instanceof ResponseError)) return false
