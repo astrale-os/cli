@@ -1148,6 +1148,29 @@ describe('durable installations', () => {
     })
   })
 
+  test('--mode maintenance stops watching a session that expired: nothing more comes of it', async () => {
+    const draining = {
+      ...completedInstallation(committed([AGENCIES])).status,
+      id: EXECUTION,
+      state: 'running' as const,
+      outcome: undefined,
+      detail: { phase: 'draining' as const, mode: 'maintenance' as const },
+    }
+    const expired = { ...draining, state: 'expired' as const, detail: undefined }
+    // The clock moves with the pauses, so a watch that went on would end with its time.
+    let slept = 0
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: { execution: EXECUTION as never, status: draining as never },
+      executions: { [EXECUTION]: [draining, expired] },
+      now: () => slept,
+    })
+    run.deps = { ...run.deps, sleep: async (ms: number) => void (slept += ms) }
+    const failure = await refused([A], { ...JSON_OUTPUT, mode: 'maintenance' }, run)
+    expect(run.reads.filter((read) => read.startsWith('status'))).toHaveLength(2)
+    expect(failure).toMatchObject({ error: 'INSTALLATION_EXPIRED', execution: EXECUTION })
+  })
+
   test('--no-wait does not watch the session: an awaiting one is shown, any other is not', async () => {
     const awaiting = {
       ...completedInstallation(committed([AGENCIES])).status,

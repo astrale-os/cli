@@ -400,6 +400,19 @@ test('an install or uninstall that has not started when the wait ends says so', 
   }
 })
 
+test('only a running install is said to run: one whose Execution waits has not ended', async () => {
+  const context = { ...CONTEXT, started: 'execution-1' as never }
+  const said = async (state: string) =>
+    (
+      await shown((machine) =>
+        machine ? process.stderr.write('{}') : renderRunning(installation(state), context, true),
+      )
+    ).text
+  expect(await said('running')).toContain('Installation execution-1 still runs on the Kernel:')
+  expect(await said('waiting')).toContain('Installation execution-1 has not ended yet:')
+  expect(await said('waiting')).not.toMatch(/runs on the Kernel|still runs/u)
+})
+
 test("the lifecycle passes on the Kernel's replay marker only when it sends one", async () => {
   const markers: unknown[] = []
   for (const marker of [{ replayed: true }, { replayed: false }, {}]) {
