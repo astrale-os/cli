@@ -381,6 +381,9 @@ export function completedExecutionLine(installation: Installation | Uninstallati
 
 const DONE = { install: 'installed', uninstall: 'uninstalled' } as const
 
+/** The recorded end of a change that had stopped, which the Kernel ended itself: no refusal. */
+const STOPPED = 'SCHEMA_CHANGE_TIMED_OUT'
+
 /**
  * Present an install or uninstall that ended without a result, from its admitted Execution status:
  * what happened, whether its operation is used, and what to run next. An Execution that ended
@@ -441,7 +444,11 @@ export function renderIncompleteInstallation(
   for (const line of expired) log.dim(`  ${line}`)
   if (replayed !== undefined) log.dim(`  ${replayed}`)
   if (outcome?.kind === 'failed') {
-    log.dim(`  The ${error.kind} ran and was refused: nothing was ${DONE[error.kind]}.`)
+    log.dim(
+      outcome.error.code === STOPPED
+        ? `  The Kernel ended the ${error.kind}, which had not committed: nothing was ${DONE[error.kind]}.`
+        : `  The ${error.kind} ran and was refused: nothing was ${DONE[error.kind]}.`,
+    )
   } else if (outcome?.kind === 'cancelled') {
     log.dim(`  The ${error.kind} was cancelled: nothing was ${DONE[error.kind]}.`)
   }

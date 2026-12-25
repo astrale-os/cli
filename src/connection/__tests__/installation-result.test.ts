@@ -445,6 +445,24 @@ describe('an Execution that ended used its operation', () => {
     expect(json).not.toHaveProperty('replay')
   })
 
+  test('one the Kernel ended because it had stopped was not refused', async () => {
+    const stopped = {
+      kind: 'failed',
+      error: { code: 'SCHEMA_CHANGE_TIMED_OUT', message: 'This change had stopped.', details: {} },
+    }
+    for (const lifecycle of ['install', 'uninstall'] as const) {
+      const error = new IncompleteInstallation(installation('failed', stopped), lifecycle)
+      const { text } = await shown((machine) =>
+        renderIncompleteInstallation(error, machine, { ...CONTEXT, lifecycle }),
+      )
+      expect(text).toContain(
+        `The Kernel ended the ${lifecycle}, which had not committed: nothing was ${lifecycle}ed.`,
+      )
+      expect(text).not.toMatch(/refused/u)
+      expect(failureExitCode(error)).toBe(2)
+    }
+  })
+
   test('an unfinished Execution is followed by its id, never by its operation', async () => {
     const error = new IncompleteInstallation(installation('running'), 'uninstall')
     const { text, json } = await shown((machine) =>
