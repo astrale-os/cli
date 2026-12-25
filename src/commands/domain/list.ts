@@ -71,7 +71,9 @@ Behavior:
   default identity; --admin/--admin-url choose the Admin kernel). --creds
   and --anonymous authenticate the instance only and never reach Admin.
   The registry is opened only when a release pin needs a version, and a
-  registry that cannot be read fails the command.
+  registry that cannot be read fails the command. Only a machine that has no
+  identity at all gets the listing without it: versions can then be missing,
+  and the listing says so (--json: "registry": "unread").
   The listing is partial by nature: built-in and local Domains are never
   listed, nor Domains the caller cannot read, so an absent origin is
   unknown, not "not installed". --json, --ci or a pipe print one
