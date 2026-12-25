@@ -189,6 +189,7 @@ export function readPrivateStore<Entry>(
  * so that the very same request can be sent again: one private file each, never a credential.
  */
 export interface SavedRequests<Request> {
+  path(id: string): string
   read(id: string): Promise<Request>
   save(id: string, request: Request): Promise<void>
   forget(id: string): Promise<void>

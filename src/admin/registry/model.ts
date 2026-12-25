@@ -114,7 +114,7 @@ export interface ClaimResultV1 {
 }
 
 /** The refusal codes of the registry plumbing. */
-type RegistryErrorCode =
+export type RegistryErrorCode =
   /** No Domain of that origin is readable by the caller: absent or not permitted. */
   | 'REGISTRY_DOMAIN_NOT_FOUND'
   /** A claim of an origin whose Domain another account administers. */

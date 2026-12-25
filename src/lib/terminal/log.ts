@@ -89,6 +89,11 @@ type WithSpinnerOptions<T> = Omit<SpinnerOptions, 'interruptible'> & {
    * interrupt. Only for a wait that nothing is written behind: the process ends where it stands.
    */
   readonly interruptedText?: string
+  /**
+   * What the command says itself when Ctrl-C stops a wait that something may be written behind, also
+   * when the spinner is not enabled. The process then exits 130.
+   */
+  readonly onInterrupt?: () => void
 }
 
 /**
@@ -108,30 +113,36 @@ export async function withSpinner<T>(
   fn: () => Promise<T>,
   opts: WithSpinnerOptions<T> = {},
 ): Promise<T> {
-  if (!enabled) return await fn()
-  const { interruptedText } = opts
-  const spin = spinner(`${label}...`, {
-    longRunningText: opts.longRunningText,
-    safetyMs: opts.safetyMs,
-    interruptible: interruptedText !== undefined,
-  })
+  const { interruptedText, onInterrupt } = opts
+  if (!enabled && onInterrupt === undefined) return await fn()
+  const interruptible = interruptedText !== undefined || onInterrupt !== undefined
+  const spin = enabled
+    ? spinner(`${label}...`, {
+        longRunningText: opts.longRunningText,
+        safetyMs: opts.safetyMs,
+        interruptible,
+      })
+    : undefined
   const interrupted = () => {
-    spin.stop()
-    log.warn(interruptedText ?? '')
+    spin?.stop()
+    if (interruptedText !== undefined) log.warn(interruptedText)
+    onInterrupt?.()
     process.exit(130)
   }
-  if (interruptedText !== undefined) process.once('SIGINT', interrupted)
+  if (interruptible) process.once('SIGINT', interrupted)
   const start = performance.now()
   try {
     const result = await fn()
     if (opts.success) {
-      spin.succeed(`${opts.success(result)} ${chalk.dim(formatElapsed(performance.now() - start))}`)
+      spin?.succeed(
+        `${opts.success(result)} ${chalk.dim(formatElapsed(performance.now() - start))}`,
+      )
     } else {
-      spin.stop()
+      spin?.stop()
     }
     return result
   } catch (error) {
-    spin.fail(`${label} failed`)
+    spin?.fail(`${label} failed`)
     throw error
   } finally {
     process.off('SIGINT', interrupted)

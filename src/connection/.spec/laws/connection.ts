@@ -191,7 +191,7 @@ export const CLI_CONNECTION_TIMEOUT = defineLaw({
 export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
   id: 'CLI-CONNECTION-REFUSAL-RESEND',
   statement:
-    'When the Kernel refuses an invocation with a Protocol retry delay, a CLI Session waits that delay and sends it again within the request timeout. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. Whatever ends a request sent again says nothing of the sends before it: its outcome is unknown unless an Execution is named. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
+    'When an invocation is refused with a Protocol retry delay and the refusal proves that nothing of it ran, a CLI Session waits that delay and sends it again within the request timeout. A refusal of the Kernel proves it; one from the address of a Domain proves it only when its response declares the request undispatched, and otherwise surfaces at once, its outcome unknown. A declaration beside a failure without a retry delay means nothing. One call may be sent again without that proof, by its own command: one that carries its own request id and is found by it, as an issue report is. That command, and one that only reads, repeats its call after the delay asked for and within the time of the command, and never repeats what the Session already sent again. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. That nothing ran does not prove that nothing was recorded: whatever ends a request sent to the Kernel again says nothing of the sends before it, and its outcome is unknown unless an Execution is named. One function decides when a declaration proves that nothing was left behind either: always from the address of a Domain, and from the Kernel only for a call its command knows to be of a plain Function of a Domain on its own server, never for an install, an uninstall, a durable Function or a callable the command does not know. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
   tests: [
     {
       file: '__tests__/resend.test.ts',
@@ -212,6 +212,22 @@ export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
     {
       file: '__tests__/resend.test.ts',
       id: 'TEST-CLI-CONNECTION-BOUNDS-REFUSAL-RESENDS',
+    },
+    {
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-NEVER-RUNS-A-FUNCTION-TWICE',
+    },
+    {
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-RESENDS-UNDISPATCHED',
+    },
+    {
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-KERNEL-DECLARATION-NEEDS-PLAIN',
+    },
+    {
+      file: '../commands/__tests__/call.test.ts',
+      id: 'TEST-CLI-CALL-RUNS-A-REFUSED-FUNCTION-ONCE',
     },
   ],
 })
@@ -416,7 +432,7 @@ export const CLI_CONNECTION_OUTCOME_WAIT = defineLaw({
 export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
   id: 'CLI-CONNECTION-REQUEST-STATE',
   statement:
-    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call recorded nothing: any other cause, one this CLI does not know included, leaves it unknown. A refusal its code alone shows says that nothing ran, never that no Execution was recorded or that the operation is unused. While the outcome is unknown, no line says that nothing was installed or advises a new install. An install or uninstall that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition; and an Execution already answered, or named by an unknown outcome, stays named.',
+    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call recorded nothing: any other cause, one this CLI does not know included, leaves it unknown. A refusal its code alone shows says that nothing ran, never that no Execution was recorded or that the operation is unused. While the outcome is unknown, no line says that nothing was installed or advises a new install. An install, an uninstall or the creation of an Instance that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition, unless its command knows that one is safe; a refusal a Function of a Domain can have passed on is one of a call that may have run, whichever command met it, unless that command only reads; and an Execution already answered, or named by an unknown outcome, stays named.',
   tests: [
     {
       file: '__tests__/installation-result.test.ts',
@@ -429,6 +445,14 @@ export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
     {
       file: '__tests__/reasons.test.ts',
       id: 'TEST-CLI-CONNECTION-RECORDED-NOTHING-CLOSED-LIST',
+    },
+    {
+      file: '../commands/__tests__/passed-on-refusal.test.ts',
+      id: 'TEST-CLI-CONNECTION-PASSED-ON-REFUSAL-MAY-HAVE-RUN',
+    },
+    {
+      file: '../lib/__tests__/provision-instance.test.ts',
+      id: 'TEST-CLI-INSTANCE-CREATE-KEEPS-ITS-OPERATION',
     },
     {
       file: '__tests__/installation-result.test.ts',

@@ -223,9 +223,9 @@ astrale issue "Factual title" --body "$BODY" --project ./orders -i staging
   5000 on a published release", not "Fix domain install").
 - Body fields and their order: `astrale issue report --help`. Add `--project` and `-i` when known;
   do not ask for them. Redact credentials, tokens, keys and customer data.
-- Needs an account with access to Admin. Only `ISSUE_NOT_CONFIRMED` keeps the request: run the
-  printed `--retry` command. Any other refusal names what to fix; if the report cannot be sent,
-  give the user the drafted issue.
+- Needs an account with access to Admin. When the failure prints an `astrale issue --retry`
+  command, the request is saved: run it once the cause is gone. Any other refusal names what to
+  fix; if the report cannot be sent, give the user the drafted issue.
 
 | Type | Use when |
 | --- | --- |

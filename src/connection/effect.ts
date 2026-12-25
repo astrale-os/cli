@@ -7,7 +7,7 @@ import type { ExecutionReceipt } from './execution'
 
 import { AstraleError } from '../errors'
 import { executionResultCommand, executionStatusCommand } from './execution'
-import { MAY_HAVE_RUN_HINT, requestState } from './reasons'
+import { MAY_HAVE_RUN, MAY_HAVE_RUN_HINT, passedOn, requestState } from './reasons'
 
 /** What a command knows of a call it sent that can change something. */
 export interface SentCall {
@@ -21,6 +21,12 @@ export interface SentCall {
   readonly target?: readonly string[]
   /** The command that shows whether the call ran. */
   readonly check?: string
+  /** What to do about a call that may have run, when its command knows more than to check first. */
+  readonly again?: string
+  /** An earlier send of the same call may have run, whatever this failure says of the last one. */
+  readonly sentBefore?: boolean
+  /** The operation that identifies a creation to Admin, and the command that sends it again. */
+  readonly operation?: { readonly id: string; readonly resend: string }
 }
 
 /** The Paths of the Kernel's install and uninstall operations. */
@@ -93,6 +99,7 @@ export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
   const { receipt, check, entries } = sent
   // The caller of an install operation chose its operation: a call sent before may use it too.
   const state = requestState(failure, {
+    ...(sent.sentBefore === undefined ? {} : { sentBefore: sent.sentBefore }),
     ...(receipt === undefined ? {} : { execution: receipt.id }),
     ...(installationCall(sent) ? { installation: 'named' as const } : {}),
     ...(entries === undefined ? {} : { entries }),
@@ -103,17 +110,52 @@ export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
       return { fields: {}, lines: [] }
     case 'unknown':
       if (state.execution !== undefined) return recordedCall(state.execution, sent.target)
+      if (sent.operation !== undefined) return operationUnknown(sent.operation)
       if (state.startedNothing === true) {
         return { fields: {}, hint: SENT_BEFORE_HINT, lines: [], unknown: true }
       }
       return {
         fields: check === undefined ? {} : { observe: check },
-        hint: check === undefined ? MAY_HAVE_RUN_HINT : `${MAY_HAVE_RUN_HINT} ${check}`,
+        hint:
+          sent.again !== undefined
+            ? `${MAY_HAVE_RUN} ${sent.again}`
+            : check === undefined
+              ? MAY_HAVE_RUN_HINT
+              : `${MAY_HAVE_RUN_HINT} ${check}`,
         lines: [],
         unknown: true,
       }
     case 'started':
       return startedCall(state.execution, receipt!, sent.target)
+  }
+}
+
+/**
+ * What a command adds to a refusal that a Function can have passed on after it wrote, when nothing
+ * wrapped the call that met it: the one place that says so for every command. `known` is what the
+ * command knows of the one call it sends to a Domain; `reads` says that it changes nothing.
+ */
+export function passedOnNotes(
+  failure: unknown,
+  known: SentCall & { readonly reads?: true } = {},
+): FailureNotes | undefined {
+  return passedOn(failure) && known.reads !== true
+    ? effectNotes(new EffectFailure(failure, known))
+    : undefined
+}
+
+/**
+ * A creation whose outcome is unknown. Only its own operation can tell, and starts it once if it
+ * never did; a new one can be refused for the name the first one took, or take it in its place.
+ */
+export function operationUnknown({ id, resend }: NonNullable<SentCall['operation']>): FailureNotes {
+  return {
+    fields: { operation: id, resend },
+    lines: [
+      `Outcome unknown: the creation may have started under operation ${id}.`,
+      `Get its outcome, or start it once if it never did: ${resend}`,
+    ],
+    unknown: true,
   }
 }
 
