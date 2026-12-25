@@ -176,7 +176,10 @@ export function notStartedYet(state: string | undefined): boolean {
   return state === 'pending'
 }
 
-/** Whether the engine lost the run of an Execution that has no outcome: nothing more comes of it. */
+/**
+ * Whether nothing runs an Execution that has no outcome, so that a wait learns nothing more of it: the
+ * engine lost its run, never started it, or is between two of them.
+ */
 export function runLost(state: string | undefined): boolean {
   return state === 'expired'
 }
@@ -195,7 +198,7 @@ export function pendingSentence(
     return `Execution ${execution} has not started yet: the Kernel recorded it, and ${stopped}`
   }
   if (runLost(state)) {
-    return `Execution ${execution} has no run any more: the engine lost it, and ${stopped}`
+    return `Execution ${execution} is expired: nothing runs it now, and the Kernel holds no outcome of it.`
   }
   const stands = state === 'running' ? 'is still running' : 'has not ended yet'
   return `Execution ${execution} ${stands}: ${waited ? stopped : `it has no outcome yet, and ${stopped}`}`

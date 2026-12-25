@@ -143,6 +143,8 @@ export interface LifecycleContext {
   readonly guards?: RequestGuards
   /** How many Domains the request names. */
   readonly entries?: number
+  /** The install opens a Root maintenance session. */
+  readonly maintenance?: true
   /** The Execution the Kernel answered for the operation; absent when it never answered one. */
   readonly started?: NodeId
   /** The Kernel's `replayed` marker on that answer, as it sent it; absent when it sent none. */
@@ -410,7 +412,8 @@ export function renderIncompleteInstallation(
   const replayed = context === undefined ? undefined : replayLine(context, status)
   const guards = context === undefined ? undefined : recordedGuards(context)
   const refusal = schemaRefusal('installation', failure?.code, failure?.details, guards)
-  const hint = lost ? runLostHint(recovery?.target) : refusal.hint
+  const expired = lost ? expiredLines(execution, context) : []
+  const hint = lost ? expired.join(' ') : refusal.hint
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
@@ -435,7 +438,7 @@ export function renderIncompleteInstallation(
       : explainFailure(error.kind, failure, refusal, recovery?.fresh, replayed !== undefined)
   log.error(`${code}: ${explained?.message ?? message}`)
   for (const line of explained?.lines ?? []) log.dim(`  ${line}`)
-  if (lost) log.dim(`  ${hint}`)
+  for (const line of expired) log.dim(`  ${line}`)
   if (replayed !== undefined) log.dim(`  ${replayed}`)
   if (outcome?.kind === 'failed') {
     log.dim(`  The ${error.kind} ran and was refused: nothing was ${DONE[error.kind]}.`)
@@ -457,14 +460,36 @@ export function renderIncompleteInstallation(
         : `  operation: ${recovery.operation}`,
     )
   }
-  log.dim(`  Read this run: ${observe}`)
+  if (!lost) log.dim(`  Read this run: ${observe}`)
   if (fresh !== undefined) log.dim(`  Try again with a fresh operation: ${fresh}`)
 }
 
-/** What an Execution the engine lost leaves to do: no outcome will come, and its effect is not known. */
-function runLostHint(target: readonly string[] = []): string {
+/**
+ * What an expired install or uninstall leaves to do, in four sentences at most. Nothing runs it when
+ * its status is read, but on some released Kernels it can read so for a moment while another release
+ * takes it over, then run again: its status is read again before anything ends it. Until it ends it
+ * can hold the schema change of the Instance. Some of them refuse to cancel what nothing runs, and
+ * the Kernel's own end, 12 hours after the request, leaves a maintenance session alone.
+ */
+function expiredLines(execution: NodeId, context: LifecycleContext | undefined): readonly string[] {
+  const target = context?.recovery.target ?? []
   const list = shellCommand(['astrale', 'domain', 'list', ...target])
-  return `The engine no longer holds its run, and no outcome was recorded: whether it changed the Instance is not known. Check what is installed: ${list}`
+  const lines = [
+    `Nothing runs it now and no outcome is recorded, so whether it changed the Instance is not known: check with ${list}`,
+    `Some Kernel releases start such a run again by themselves: read it again in a few minutes with ${executionStatusCommand(execution, target)}`,
+  ]
+  if (context?.maintenance === true) {
+    return [
+      ...lines,
+      'If it is still expired then, its session can hold the Instance closed to other callers: the Host operator can end it.',
+    ]
+  }
+  const cancel = shellCommand(['astrale', 'execution', 'cancel', execution, ...target])
+  return [
+    ...lines,
+    `Only if it is still expired then, end it, as it can keep every other install or uninstall from starting: ${cancel}`,
+    'The Kernel normally ends it by itself within about 12 hours, also where it refuses that.',
+  ]
 }
 
 /** The request an operation conflict names, as far as this command could read its Execution. */

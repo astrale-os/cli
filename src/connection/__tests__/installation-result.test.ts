@@ -1476,14 +1476,35 @@ describe('while the outcome is unknown, nothing advises a new install', () => {
     const { text, json } = await shown((machine) =>
       renderIncompleteInstallation(error, machine, CONTEXT),
     )
-    const said =
-      'The engine no longer holds its run, and no outcome was recorded: whether it changed the Instance is not known. Check what is installed: astrale domain list -i app'
+    const said = [
+      'Nothing runs it now and no outcome is recorded, so whether it changed the Instance is not known: check with astrale domain list -i app',
+      'Some Kernel releases start such a run again by themselves: read it again in a few minutes with astrale execution status execution-1 -i app',
+      'Only if it is still expired then, end it, as it can keep every other install or uninstall from starting: astrale execution cancel execution-1 -i app',
+      'The Kernel normally ends it by itself within about 12 hours, also where it refuses that.',
+    ]
     expect(text).toContain('INSTALLATION_EXPIRED: Installation execution-1 is expired.')
-    expect(text).toContain(said)
-    expect(text).not.toMatch(/still runs|Try again with a fresh/u)
-    expect(json).toMatchObject({ error: 'INSTALLATION_EXPIRED', hint: said })
+    for (const line of said) expect(text).toContain(line)
+    // The read comes before the cancel, and is not said twice.
+    expect(text.indexOf('execution status')).toBeLessThan(text.indexOf('execution cancel'))
+    expect(text.match(/execution status/gu)).toHaveLength(1)
+    // It may never have started: nothing says that it ran, nor that the engine lost its run.
+    expect(text).not.toMatch(/still runs|no longer|lost|Try again with a fresh/u)
+    expect(json).toMatchObject({ error: 'INSTALLATION_EXPIRED', hint: said.join(' ') })
     expect(outcomeKnown(CONTEXT, error)).toBe(false)
     expect(failureExitCode(error)).toBe(1)
+  })
+
+  test('an expired maintenance install can hold the Instance, and no cancel is promised', async () => {
+    const { text } = await shown((machine) =>
+      renderIncompleteInstallation(new IncompleteInstallation(installation('expired')), machine, {
+        ...CONTEXT,
+        maintenance: true,
+      }),
+    )
+    expect(text).toContain(
+      'If it is still expired then, its session can hold the Instance closed to other callers: the Host operator can end it.',
+    )
+    expect(text).not.toMatch(/execution cancel|12 hours/u)
   })
 })
 

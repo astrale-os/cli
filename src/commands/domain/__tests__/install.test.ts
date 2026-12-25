@@ -1296,6 +1296,22 @@ describe('durable installations', () => {
   })
 })
 
+test('an expired install says what it can hold, by what was asked for', async () => {
+  const hint = async (mode?: 'maintenance') => {
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: unsettled('expired'),
+    })
+    const opts = { ...JSON_OUTPUT, instance: 'staging', ...(mode === undefined ? {} : { mode }) }
+    const { hint } = await refused([A], opts, run)
+    // Its outcome is not known: the request it sent stays saved.
+    expect([...run.operations.held.keys()]).toEqual([GENERATED])
+    return hint
+  }
+  expect(await hint()).toContain(`astrale execution cancel ${EXECUTION} -i staging`)
+  expect(await hint('maintenance')).toContain('its session can hold the Instance closed')
+})
+
 describe('an interrupted wait leaves the durable Execution running', () => {
   /** A Kernel that answers the Execution (or not) and never ends it: the CLI waits until SIGINT. */
   function waiting(answer: boolean) {
