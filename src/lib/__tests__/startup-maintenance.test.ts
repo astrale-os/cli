@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { releaseUpdateArgs, shouldRunStartupMaintenance } from '../startup-maintenance'
+import {
+  agentReleaseNotice,
+  releaseUpdateArgs,
+  shouldNotifyAgent,
+  shouldRunStartupMaintenance,
+} from '../startup-maintenance'
 
 describe('startup maintenance admission', () => {
   test('runs only for ordinary interactive commands', () => {
@@ -25,6 +30,35 @@ describe('startup maintenance admission', () => {
     expect(
       shouldRunStartupMaintenance(['astrale', 'bin', 'get'], { ASTRALE_UPDATE_REEXEC: '1' }, true),
     ).toBe(false)
+  })
+})
+
+describe('update notice for a coding agent', () => {
+  const command = ['astrale', 'bin', 'get', '--json']
+
+  test('reaches an agent, whatever the output format', () => {
+    for (const environment of [{ AI_AGENT: 'pi' }, { CLAUDECODE: '1' }, { OPENCODE: '1' }]) {
+      expect(shouldNotifyAgent(command, environment, false)).toBe(true)
+      expect(shouldNotifyAgent(command.slice(0, 3), environment, false)).toBe(true)
+    }
+  })
+
+  test('stays out of scripts, CI, maintenance commands and a terminal that gets the question', () => {
+    const agent = { AI_AGENT: 'pi' }
+    expect(shouldNotifyAgent(command, {}, false)).toBe(false)
+    expect(shouldNotifyAgent(command, { ...agent, CI: '1' }, false)).toBe(false)
+    expect(shouldNotifyAgent([...command, '--ci'], agent, false)).toBe(false)
+    expect(shouldNotifyAgent(['astrale', 'bin', 'update'], agent, false)).toBe(false)
+    expect(shouldNotifyAgent(['astrale', 'bin', '--version'], agent, false)).toBe(false)
+    expect(shouldNotifyAgent(['astrale', 'bin', 'get'], agent, true)).toBe(false)
+  })
+
+  test('names both versions and the command for the installed channel', () => {
+    expect(
+      agentReleaseNotice({ channel: 'beta', currentVersion: '1.0.0', latestVersion: '1.1.0' }),
+    ).toBe(
+      'Astrale CLI 1.1.0 is available (current: 1.0.0). Run `astrale update --no-deps --channel beta` to update it.',
+    )
   })
 })
 
