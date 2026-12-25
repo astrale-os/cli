@@ -120,7 +120,10 @@ binary calls keep the Session's own Client.
 it was refused, it may have had its effect, or it started. The last two never read as "not started":
 the refused state is a type only that module makes. An install or uninstall that may have started is
 sent again under its own operation, as the saved request `commands/domain/saved-operation` keeps, or
-followed by the Execution an unknown outcome names. When the Kernel says that a call started nothing
+followed by the Execution an unknown outcome names. Where a code leaves the outcome unknown, what
+proves that an install or uninstall call started nothing is a closed list `reasons` holds, each entry
+there on a rule the Kernel holds; a cause outside it, one this CLI does not know included, leaves the
+outcome unknown. When the Kernel says that a call started nothing
 but its operation may have been sent before, only that earlier send is said to be able to have;
 `effect` carries what any other command knows of the call it sent.
 

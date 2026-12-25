@@ -2054,19 +2054,15 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       details === undefined ? undefined : ({ code: 'SCHEMA_BACKEND_FAILED', details } as never),
     )
 
-  test('refused at once with a cause, the install did not start; any other answer may have', async () => {
-    for (const cause of [
-      'RECORD_UNAVAILABLE',
-      'DEPLOYMENT_UNREACHABLE',
-      'CAUSE_OF_A_LATER_KERNEL',
-    ]) {
-      expect(await answered(backend(5001, { cause }))).toMatchObject({
-        execution: null,
-        operation: GENERATED,
-        fresh: `astrale domain install ${A}`,
-      })
-    }
+  test('refused at once on a proof, the install did not start; any other answer may have', async () => {
+    expect(await answered(backend(5001, { cause: 'DEPLOYMENT_UNREACHABLE' }))).toMatchObject({
+      execution: null,
+      operation: GENERATED,
+      fresh: `astrale domain install ${A}`,
+    })
     for (const error of [
+      backend(5001, { cause: 'RECORD_UNAVAILABLE' }),
+      backend(5001, { cause: 'CAUSE_OF_A_LATER_KERNEL' }),
       backend(5001, {}),
       backend(5000),
       backend(5002, { cause: 'RECORD_UNAVAILABLE' }),
@@ -2084,10 +2080,32 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     }
   })
 
+  test('refused at once with a cause that proves nothing, the install may have started and stays saved', async () => {
+    for (const cause of ['RECORD_UNAVAILABLE', 'CAUSE_OF_A_LATER_KERNEL']) {
+      const run = harness({
+        served: { [A]: served(AGENCIES, A, '1') },
+        install: async () => {
+          throw backend(5001, { cause })
+        },
+      })
+      const { all } = await human(async () => {
+        await expect(asBinary(() => installByReference([A], {}, run.deps))).rejects.toEqual(
+          new ExitError(1),
+        )
+      })
+      expect(all).toContain(
+        `Outcome unknown: the install may have started under operation ${GENERATED}.`,
+      )
+      expect(all).toContain(`astrale domain install ${A} --operation ${GENERATED}`)
+      expect(all).not.toMatch(/Not started|This call started nothing/u)
+      expect([...run.operations.held.keys()]).toEqual([GENERATED])
+    }
+  })
+
   test('under an operation the person named, a cause stated at once leaves the outcome unknown', async () => {
     const named = { operation: RETRY }
     const resend = `astrale domain install ${A} --operation ${RETRY}`
-    // This send started nothing, but a request sent before under the same operation may have.
+    // Whatever this send did, a request sent before under the same operation may have started.
     for (const cause of ['RECORD_UNAVAILABLE', 'DEPLOYMENT_UNREACHABLE']) {
       const failure = await answered(backend(5001, { cause }), named)
       expect(failure).toMatchObject({ operation: RETRY, resend })
@@ -2105,7 +2123,7 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       )
     })
     expect(all).toContain(`Outcome unknown: the install may have started under operation ${RETRY}.`)
-    expect(all).not.toContain('Not started')
+    expect(all).not.toMatch(/Not started|This call started nothing/u)
     // A refusal its code alone shows did not start, as before.
     const busy = new ResponseError(4001 as never, 'Busy.', INVOCATION, {
       code: 'SCHEMA_CHANGE_ACTIVE',

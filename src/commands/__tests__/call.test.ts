@@ -559,7 +559,7 @@ describe('call command durable answer', () => {
       }
     })
 
-    test('an install operation refused at once with a cause may have run: the caller chose its operation', async () => {
+    test('an install operation refused at once may have run: only a proof says this call started nothing', async () => {
       const details = { cause: 'RECORD_UNAVAILABLE' }
       const store = 'The system store of this Instance did not answer: try again later.'
       const unknown = 'It may have run: check before repeating it.'
@@ -568,17 +568,22 @@ describe('call command durable answer', () => {
       for (const target of [INSTALL, UNINSTALL]) {
         // A request sent before under the same operation may have started it.
         for (const [code, stated, said] of [
-          [5001, details, before],
+          [5001, { cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' }, before],
           [5001, { path: '/domains/0' }, before],
+          [5001, details, unknown],
+          [5001, { cause: 'CAUSE_OF_A_LATER_KERNEL' }, unknown],
           [5001, {}, unknown],
           [5002, details, unknown],
         ] as const) {
           const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', stated, code)
-          expect(refused.text, `${target} ${code}`).toContain(said)
+          expect(refused.text, `${target} ${code} ${JSON.stringify(stated)}`).toContain(said)
+          expect(refused.text).not.toContain(
+            said === before ? unknown : 'This call started nothing',
+          )
         }
         const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', details, 5001)
         expect(refused.text).toContain(store)
-        expect(refused.json.hint).toBe(`${store} ${before}`)
+        expect(refused.json.hint).toBe(`${store} ${unknown}`)
       }
       const other = await atOnce(OTHER, 'SCHEMA_BACKEND_FAILED', details, 5001)
       expect(other.text).toContain(unknown)

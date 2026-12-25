@@ -471,29 +471,57 @@ describe('an install or uninstall refused before its Execution was recorded', ()
     new ResponseError(code as never, 'Refused.', INVOCATION, reason as never)
   const backend = (details: object) => ({ code: 'SCHEMA_BACKEND_FAILED', details })
 
-  test('did not start when its refusal states a cause: the Kernel states none once it recorded one', () => {
-    for (const code of [5001, 5000, 4004, 4005]) {
-      for (const reason of [
-        backend({ cause: 'RECORD_UNAVAILABLE' }),
-        backend({ cause: 'CAUSE_OF_A_LATER_KERNEL' }),
-        { code: 'SCHEMA_OF_A_LATER_KERNEL', details: { cause: 'RECORD_UNAVAILABLE' } },
-        // The storage of the Kernel did not answer for an entry of the request: no cause names it.
-        backend({ path: '/domains/0' }),
-      ]) {
-        expect(requestState(answer(code, reason), { installation: 'fresh' }).kind).toBe('refused')
+  /** What the Kernel states only of a call that recorded nothing. */
+  const PROOFS = [
+    backend({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' }),
+    // The storage of the Kernel did not answer for an entry of the request: no cause names it.
+    backend({ path: '/domains/0' }),
+  ]
+
+  test('did not start on an answer the Kernel gives only when it recorded nothing', () => {
+    for (const reason of PROOFS) {
+      expect(requestState(answer(5001, reason), { installation: 'fresh' }).kind).toBe('refused')
+      // Under an operation the person named, one sent before may have started.
+      expect(requestState(answer(5001, reason), { installation: 'named' })).toEqual({
+        kind: 'unknown',
+        startedNothing: true,
+      })
+      // Another code states no proof, whatever its details.
+      for (const code of [5002, 5000, 4004, 4005]) {
+        const state = requestState(answer(code, reason), { installation: 'fresh' })
+        expect(state).toEqual({ kind: 'unknown' })
       }
     }
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-STARTED-NOTHING-CLOSED-LIST */
+  test('may have started on any other cause, one this CLI does not know included', () => {
+    const causes = [...CAUSES, 'CAUSE_OF_A_LATER_KERNEL'].filter(
+      (cause) => cause !== 'DEPLOYMENT_UNREACHABLE',
+    )
+    for (const installation of ['fresh', 'named'] as const) {
+      for (const cause of causes) {
+        for (const details of [{ cause }, { cause, path: '/domains/0' }]) {
+          for (const code of ['SCHEMA_BACKEND_FAILED', 'SCHEMA_OF_A_LATER_KERNEL']) {
+            const state = requestState(answer(5001, { code, details }), { installation })
+            expect(state, `${code} ${cause}`).toEqual({ kind: 'unknown' })
+          }
+        }
+      }
+    }
+    // Another schema change holds the Instance: its code alone says that this one recorded nothing.
+    const busy = { code: 'SCHEMA_CHANGE_ACTIVE', details: { cause: 'CHANGE_ACTIVE' } }
+    expect(requestState(answer(4001, busy), { installation: 'fresh' }).kind).toBe('refused')
   })
 
   test('may have started on every other answer', () => {
     for (const error of [
       answer(5001, backend({})),
       answer(5001),
-      // OUTCOME_UNKNOWN: the Kernel recorded an Execution, and states no cause after.
-      answer(5002, backend({ cause: 'RECORD_UNAVAILABLE' })),
-      // A cause outside Schema changes, or not in the shape of one.
-      answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { cause: 'RECORD_UNAVAILABLE' } }),
+      // A cause outside a backend failure of a Schema change, or not in the shape of one.
+      answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { cause: 'DEPLOYMENT_UNREACHABLE' } }),
       answer(5001, backend({ cause: 7 })),
+      answer(5001, backend({ cause: 7, path: '/domains/0' })),
       answer(5001, backend({ path: '/domains' })),
       answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { path: '/domains/0' } }),
       transportFailure('The connection closed.', 'receive', {
@@ -504,12 +532,13 @@ describe('an install or uninstall refused before its Execution was recorded', ()
       expect(requestState(error, { installation: 'fresh' }).kind).toBe('unknown')
     }
     // Sent again under an operation sent before: the Execution may stem from the first.
-    const resent = answer(5001, backend({ cause: 'RECORD_UNAVAILABLE' }))
+    const resent = answer(5001, PROOFS[0])
     expect(requestState(resent, { installation: 'fresh', sentBefore: true }).kind).toBe('unknown')
   })
 
   test('another call is not read so: its 5001 may have run whatever it states', () => {
-    const stated = answer(5001, backend({ cause: 'RECORD_UNAVAILABLE' }))
-    expect(requestState(stated).kind).toBe('unknown')
+    for (const reason of PROOFS) {
+      expect(requestState(answer(5001, reason))).toEqual({ kind: 'unknown' })
+    }
   })
 })

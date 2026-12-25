@@ -392,7 +392,7 @@ export const CLI_CONNECTION_CALLABLE_ISSUER_REMEMBERED = defineLaw({
 export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
   id: 'CLI-CONNECTION-REQUEST-STATE',
   statement:
-    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. An install or uninstall that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition; and an Execution already answered, or named by an unknown outcome, stays named.',
+    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call started nothing: any other cause, one this CLI does not know included, leaves it unknown. An install or uninstall that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition; and an Execution already answered, or named by an unknown outcome, stays named.',
   tests: [
     {
       file: '__tests__/installation-result.test.ts',
@@ -401,6 +401,10 @@ export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
     {
       file: '__tests__/installation-result.test.ts',
       id: 'TEST-CLI-CONNECTION-NOT-STARTED-NEEDS-REFUSAL',
+    },
+    {
+      file: '__tests__/reasons.test.ts',
+      id: 'TEST-CLI-CONNECTION-STARTED-NOTHING-CLOSED-LIST',
     },
     {
       file: '../commands/domain/__tests__/install.test.ts',

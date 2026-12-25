@@ -97,21 +97,40 @@ function failedSend(error: unknown, installation: boolean): 'unsent' | 'refused'
 /** OUTCOME_UNKNOWN: the Kernel cannot say whether the call had its effect. */
 const OUTCOME_UNKNOWN = 5002
 
+/** BACKEND_UNAVAILABLE: a backend of the Kernel, or a deployment it reads, did not answer. */
+const BACKEND_UNAVAILABLE = 5001
+
 /**
- * Whether the answer to an install or uninstall, the Execution it started not yet answered, is a
- * refusal its code alone does not show: a Schema refusal that states its cause, or a backend failure
- * that names the entry of the request it was met on. The Kernel states either only of a refusal it
- * raised before this send recorded an Execution. Once it recorded one, it answers any failure
- * OUTCOME_UNKNOWN, without them. It says nothing of another send under the same operation, nor does a
- * cause such as RECORD_UNAVAILABLE, which says only that the operation's record could not be read.
+ * The causes that show an install or uninstall call started nothing although its code leaves the
+ * outcome unknown: a closed list. A cause belongs here only while the Kernel holds the rule that it
+ * answers a call with it before it writes the Execution, and never once that write was sent. Any
+ * other cause, one of a later Kernel included, proves nothing:
+ * - `DEPLOYMENT_UNREACHABLE`: a call that carries a delivery token reads each deployment before it
+ *   records anything. Read later, by the run, it is the recorded end of an Execution, never the
+ *   answer to the call.
+ *
+ * `RECORD_UNAVAILABLE` is not one: a Kernel can also answer it after a write whose own answer was
+ * lost, and that Execution may still be recorded. `CHANGE_ACTIVE` needs no entry: its code alone is
+ * a refusal.
+ */
+const STARTED_NOTHING_CAUSES: ReadonlySet<unknown> = new Set<InstallCause>([
+  'DEPLOYMENT_UNREACHABLE',
+])
+
+/**
+ * Whether the answer to an install or uninstall call, the Execution it started not yet answered,
+ * proves that this send started nothing where its code does not: a backend failure with a cause of
+ * {@link STARTED_NOTHING_CAUSES}, or with no cause and the entry of the request it was met on. The
+ * Kernel names an entry alone when its storage did not answer while it read or kept what the
+ * request names, before it writes the Execution. It says nothing of another send under the same
+ * operation.
  */
 function installRefused({ code, reason }: ResponseError): boolean {
-  if (code === OUTCOME_UNKNOWN || !record(reason) || !record(reason.details)) return false
-  const { cause, path } = reason.details
-  return (
-    (typeof cause === 'string' && statesCause(reasonCode(reason))) ||
-    (reasonCode(reason) === 'SCHEMA_BACKEND_FAILED' && requestEntry(path) !== undefined)
-  )
+  if (code !== BACKEND_UNAVAILABLE || reasonCode(reason) !== 'SCHEMA_BACKEND_FAILED') return false
+  const details = record(reason) && record(reason.details) ? reason.details : {}
+  return details.cause === undefined
+    ? requestEntry(details.path) !== undefined
+    : STARTED_NOTHING_CAUSES.has(details.cause)
 }
 
 /**
