@@ -11,6 +11,7 @@ import { ClientSession } from '@astrale-os/sdk/client/session'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { describe, expect, test } from 'bun:test'
 
+import { requestState } from '../reasons'
 import { type ResendClock, resendingRefusals } from '../resend'
 import { createClientSessionOptions } from '../session'
 
@@ -198,6 +199,78 @@ describe('refusal resends', () => {
       ).rejects.toBe(failure)
       expect(sent).toHaveLength(1)
       expect(clock.slept).toEqual([])
+    }
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-RESENT-IS-SENT-BEFORE */
+  test('what ends a request the transport sent again says nothing of the sends before it', async () => {
+    const data = (code: string, details: object) => ({ code, details }) as never
+    const answer = (code: number, reason: string, details: object = {}) =>
+      new ResponseError(code as never, 'Refused.', INVOCATION, data(reason, details))
+    const dispatched = async (answers: readonly unknown[]) => {
+      const clock = fakeClock()
+      const { transport, sent } = scripted(clock, answers)
+      const failure = await resendingRefusals(transport, 30_000, clock)
+        .dispatch(CALL as never)
+        .catch((error: unknown) => error)
+      expect(sent).toHaveLength(answers.length)
+      return failure
+    }
+    // Each ends a request sent once without its effect: by its code, by a proof, or never sent.
+    const ends = () => [
+      answer(4001, 'SCHEMA_CHANGE_ACTIVE', { cause: 'CHANGE_ACTIVE' }),
+      answer(2004, 'FUNCTION_DENIED'),
+      answer(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'DEPLOYMENT_UNREACHABLE' }),
+      answer(5001, 'SCHEMA_BACKEND_FAILED', { path: '/domains/0' }),
+      TransportError.invocation('unsent', { phase: 'send', delivery: 'not-sent' }),
+    ]
+    for (const error of ends()) {
+      const state = requestState(await dispatched([error]), { installation: 'fresh' })
+      expect(['refused', 'unsent']).toContain(state.kind)
+    }
+    for (const reason of ['SERVER_DRAINING', 'CAPACITY_EXHAUSTED', 'INSTANCE_MAINTENANCE']) {
+      for (const error of ends()) {
+        const failure = await dispatched([answer(5001, reason, { retryAfterMs: 1_000 }), error])
+        // The failure surfaces as it is: only what it proves changed.
+        expect(failure).toBe(error)
+        for (const known of [{ installation: 'fresh' }, { installation: 'named' }, {}] as const) {
+          expect(requestState(failure, known)).toEqual({ kind: 'unknown' })
+        }
+      }
+    }
+  })
+
+  test('a CLI Session keeps that a request was sent again', async () => {
+    let sends = 0
+    const fetch: Fetch = async (_input, init) => {
+      sends += 1
+      if (sends === 1) return hostRefusal(10)
+      const { requestId } = JSON.parse(String(init?.body)) as { requestId: number }
+      const error = {
+        code: 4001,
+        message: 'Another schema change is active.',
+        data: { code: 'SCHEMA_CHANGE_ACTIVE', details: {} },
+      }
+      return new Response(JSON.stringify({ requestId, invocation: INVOCATION, error }), {
+        headers: { 'cache-control': 'no-store', 'content-type': 'application/vnd.astrale+json' },
+      })
+    }
+    const session = new ClientSession(
+      createClientSessionOptions(
+        { url: `${KERNEL}/invoke`, kernelIssuer: KERNEL },
+        fetch,
+        undefined,
+        5_000,
+        { read: () => undefined, write: () => undefined },
+      ),
+    )
+    try {
+      const failure = await session.call(CALL).catch((error: unknown) => error)
+      expect(failure).toMatchObject({ code: 4001 })
+      expect(sends).toBe(2)
+      expect(requestState(failure, { installation: 'fresh' })).toEqual({ kind: 'unknown' })
+    } finally {
+      session.close()
     }
   })
 

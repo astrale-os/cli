@@ -30,7 +30,8 @@ declare const established: unique symbol
 /**
  * What became of one request that can change something, once the command that sent it failed:
  * - `unsent`: it never left this machine;
- * - `refused`: the Kernel answered that it ran nothing of it;
+ * - `refused`: the Kernel answered that it ran nothing of it, and nothing of it will run by itself.
+ *   Only `recordedNothing` also says that no Execution was recorded under its operation;
  * - `unknown`: it may have had its effect, or still may: the `execution` the Kernel recorded for it,
  *   when its answer names one, or `startedNothing`, when only the same request sent before this one
  *   can have;
@@ -38,7 +39,7 @@ declare const established: unique symbol
  */
 export type RequestState =
   | { readonly kind: 'unsent'; readonly [established]: true }
-  | { readonly kind: 'refused'; readonly [established]: true }
+  | { readonly kind: 'refused'; readonly recordedNothing?: true; readonly [established]: true }
   | { readonly kind: 'unknown'; readonly execution?: NodeId; readonly startedNothing?: true }
   | { readonly kind: 'started'; readonly execution: NodeId }
 
@@ -51,8 +52,7 @@ export interface RequestKnowledge {
   /**
    * It is an install or uninstall, so an answer {@link installRefused} reads shows that this send
    * started nothing. Under a `fresh` operation, one its command made, no other request used that
-   * operation, so nothing started; a request sent before may use a `named` one. The Client never
-   * sends a request again once it may have been dispatched.
+   * operation, so nothing started; a request sent before may use a `named` one.
    */
   readonly installation?: 'fresh' | 'named'
 }
@@ -60,11 +60,16 @@ export interface RequestKnowledge {
 /**
  * The one place that decides what a failure says of the request it ended. Only a failure known to
  * precede the send, or a Kernel answer that is a refusal, says that nothing started: every other
- * one, an interrupt or an answer this CLI cannot read included, leaves the outcome unknown.
+ * one, an interrupt or an answer this CLI cannot read included, leaves the outcome unknown. So does
+ * any failure of a request the CLI's transport sent again: it speaks of the last send alone.
+ *
+ * A refusal its code alone shows is `refused` for an install or uninstall too, although an Execution
+ * may be recorded that no run follows: nothing of it runs unless that operation is sent again. This
+ * is the one place to change for such a refusal to leave the outcome unknown instead.
  */
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
-  const kind = failedSend(error, known.installation !== undefined)
+  const kind = sentAgain(error) ? 'unknown' : failedSend(error, known.installation !== undefined)
   if (kind === 'unknown') {
     const execution = known.installation === undefined ? undefined : recordedExecution(error)
     return { kind, ...(execution === undefined ? {} : { execution }) }
@@ -72,7 +77,22 @@ export function requestState(error: unknown, known: RequestKnowledge = {}): Requ
   const alone =
     known.sentBefore !== true &&
     (known.installation !== 'named' || failedSend(error, false) !== 'unknown')
-  return alone ? ({ kind } as RequestState) : { kind: 'unknown', startedNothing: true }
+  if (!alone) return { kind: 'unknown', startedNothing: true }
+  const recordedNothing =
+    known.installation !== undefined && error instanceof ResponseError && installRefused(error)
+  return { kind, ...(recordedNothing ? { recordedNothing } : {}) } as RequestState
+}
+
+/** The failures of requests sent more than once by the transport, each as it surfaced. */
+const SENT_AGAIN = new WeakSet<object>()
+
+/** Keep that `failure` ended a request the transport had already sent before. */
+export function markSentAgain(failure: unknown): void {
+  if (typeof failure === 'object' && failure !== null) SENT_AGAIN.add(failure)
+}
+
+function sentAgain(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && SENT_AGAIN.has(failure)
 }
 
 function failedSend(error: unknown, installation: boolean): 'unsent' | 'refused' | 'unknown' {
@@ -101,36 +121,36 @@ const OUTCOME_UNKNOWN = 5002
 const BACKEND_UNAVAILABLE = 5001
 
 /**
- * The causes that show an install or uninstall call started nothing although its code leaves the
- * outcome unknown: a closed list. A cause belongs here only while the Kernel holds the rule that it
- * answers a call with it before it writes the Execution, and never once that write was sent. Any
- * other cause, one of a later Kernel included, proves nothing:
+ * The causes that show an install or uninstall call recorded nothing, so started nothing, although
+ * its code leaves the outcome unknown: a closed list. A cause belongs here only while every Kernel
+ * that states it holds the rule that it answers a call with it before it writes the Execution, and
+ * never once that write was sent. Any other cause, one of a later Kernel included, proves nothing:
  * - `DEPLOYMENT_UNREACHABLE`: a call that carries a delivery token reads each deployment before it
  *   records anything. Read later, by the run, it is the recorded end of an Execution, never the
  *   answer to the call.
  *
  * `RECORD_UNAVAILABLE` is not one: a Kernel can also answer it after a write whose own answer was
- * lost, and that Execution may still be recorded. `CHANGE_ACTIVE` needs no entry: its code alone is
- * a refusal.
+ * lost, and that Execution may still be recorded. Nor is `CHANGE_ACTIVE`, for the same reason: its
+ * code alone shows that the call ran nothing, not that it recorded nothing.
  */
-const STARTED_NOTHING_CAUSES: ReadonlySet<unknown> = new Set<InstallCause>([
+const RECORDED_NOTHING_CAUSES: ReadonlySet<unknown> = new Set<InstallCause>([
   'DEPLOYMENT_UNREACHABLE',
 ])
 
 /**
  * Whether the answer to an install or uninstall call, the Execution it started not yet answered,
- * proves that this send started nothing where its code does not: a backend failure with a cause of
- * {@link STARTED_NOTHING_CAUSES}, or with no cause and the entry of the request it was met on. The
- * Kernel names an entry alone when its storage did not answer while it read or kept what the
- * request names, before it writes the Execution. It says nothing of another send under the same
- * operation.
+ * proves that this send recorded nothing, where its code does not even say that it ran nothing: a
+ * backend failure with a cause of {@link RECORDED_NOTHING_CAUSES}, or with no cause and the entry
+ * of the request it was met on. The Kernel names an entry alone when its storage did not answer
+ * while it read or kept what the request names, before it writes the Execution. It says nothing of
+ * another send under the same operation.
  */
 function installRefused({ code, reason }: ResponseError): boolean {
   if (code !== BACKEND_UNAVAILABLE || reasonCode(reason) !== 'SCHEMA_BACKEND_FAILED') return false
   const details = record(reason) && record(reason.details) ? reason.details : {}
   return details.cause === undefined
     ? requestEntry(details.path) !== undefined
-    : STARTED_NOTHING_CAUSES.has(details.cause)
+    : RECORDED_NOTHING_CAUSES.has(details.cause)
 }
 
 /**

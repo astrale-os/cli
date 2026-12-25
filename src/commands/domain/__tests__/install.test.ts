@@ -1254,7 +1254,7 @@ describe('durable installations', () => {
     })
   })
 
-  test('a refusal before any Execution leaves the operation unused: run it again fresh', async () => {
+  test('a refusal its code alone shows ran nothing: run it again fresh, with no claim on a record', async () => {
     const run = harness({
       served: { [A]: served(AGENCIES, A, '1') },
       install: async () => {
@@ -1264,12 +1264,13 @@ describe('durable installations', () => {
         })
       },
     })
-    expect(await refused([A], JSON_OUTPUT, run)).toMatchObject({
+    const failure = await refused([A], JSON_OUTPUT, run)
+    expect(failure).toMatchObject({
       reason: { code: 'SCHEMA_CHANGE_ACTIVE' },
-      execution: null,
       operation: GENERATED,
       fresh: `astrale domain install ${A}`,
     })
+    expect(failure).not.toHaveProperty('execution')
   })
 
   test('a human sees the failed execution, never already current', async () => {
@@ -2129,7 +2130,9 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       code: 'SCHEMA_CHANGE_ACTIVE',
       details: {},
     })
-    expect(await answered(busy, named)).toMatchObject({ execution: null, operation: RETRY, resend })
+    const refusedNamed = await answered(busy, named)
+    expect(refusedNamed).toMatchObject({ operation: RETRY, resend })
+    expect(refusedNamed).not.toHaveProperty('execution')
   })
 
   test('an issuer change refused under the consent this install sent: none covers the issuer of this Kernel', async () => {

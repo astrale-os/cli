@@ -480,7 +480,10 @@ describe('an install or uninstall refused before its Execution was recorded', ()
 
   test('did not start on an answer the Kernel gives only when it recorded nothing', () => {
     for (const reason of PROOFS) {
-      expect(requestState(answer(5001, reason), { installation: 'fresh' }).kind).toBe('refused')
+      expect(requestState(answer(5001, reason), { installation: 'fresh' })).toEqual({
+        kind: 'refused',
+        recordedNothing: true,
+      } as never)
       // Under an operation the person named, one sent before may have started.
       expect(requestState(answer(5001, reason), { installation: 'named' })).toEqual({
         kind: 'unknown',
@@ -494,7 +497,7 @@ describe('an install or uninstall refused before its Execution was recorded', ()
     }
   })
 
-  /** @evidence TEST-CLI-CONNECTION-STARTED-NOTHING-CLOSED-LIST */
+  /** @evidence TEST-CLI-CONNECTION-RECORDED-NOTHING-CLOSED-LIST */
   test('may have started on any other cause, one this CLI does not know included', () => {
     const causes = [...CAUSES, 'CAUSE_OF_A_LATER_KERNEL'].filter(
       (cause) => cause !== 'DEPLOYMENT_UNREACHABLE',
@@ -509,9 +512,18 @@ describe('an install or uninstall refused before its Execution was recorded', ()
         }
       }
     }
-    // Another schema change holds the Instance: its code alone says that this one recorded nothing.
-    const busy = { code: 'SCHEMA_CHANGE_ACTIVE', details: { cause: 'CHANGE_ACTIVE' } }
-    expect(requestState(answer(4001, busy), { installation: 'fresh' }).kind).toBe('refused')
+  })
+
+  test('ran nothing on a refusal its code alone shows, which does not prove it recorded nothing', () => {
+    for (const [code, reason] of [
+      [4001, { code: 'SCHEMA_CHANGE_ACTIVE', details: { cause: 'CHANGE_ACTIVE' } }],
+      [2004, { code: 'FUNCTION_DENIED', details: {} }],
+      [1003, { code: 'SCHEMA_INPUT_INVALID', details: { cause: 'REQUEST_INVALID' } }],
+    ] as const) {
+      expect(requestState(answer(code, reason), { installation: 'fresh' })).toEqual({
+        kind: 'refused',
+      } as never)
+    }
   })
 
   test('may have started on every other answer', () => {

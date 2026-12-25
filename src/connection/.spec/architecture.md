@@ -109,10 +109,12 @@ Client still owns route keying, admission, expiry, and one safe stale/miss recov
 not reproduce routing or add an Admin-only bypass.
 
 Every ClientSession also pools its HTTP Clients through `resend`. An invocation the Kernel refused
-before admitting any work, with a Protocol retry delay (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`,
+with a Protocol retry delay (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`,
 `INSTANCE_MAINTENANCE`), is sent again after that delay while the next attempt can still end within
 the request timeout, so a command outlives a Host upgrade that keeps its Instance closed for less
-than `--timeout`. Nothing ran on a refused attempt, so a Mutation is resent as safely as a read.
+than `--timeout`. Such a refusal can follow a write whose own answer the Kernel lost, so what ends a
+request sent again says nothing of the sends before it. Sent again it is the same request: an install
+under its operation starts once.
 Transport failures whose outcome is unknown and OUTCOME_UNKNOWN are never resent; streaming and
 binary calls keep the Session's own Client.
 
@@ -121,9 +123,10 @@ it was refused, it may have had its effect, or it started. The last two never re
 the refused state is a type only that module makes. An install or uninstall that may have started is
 sent again under its own operation, as the saved request `commands/domain/saved-operation` keeps, or
 followed by the Execution an unknown outcome names. Where a code leaves the outcome unknown, what
-proves that an install or uninstall call started nothing is a closed list `reasons` holds, each entry
+proves that an install or uninstall call recorded nothing is a closed list `reasons` holds, each entry
 there on a rule the Kernel holds; a cause outside it, one this CLI does not know included, leaves the
-outcome unknown. When the Kernel says that a call started nothing
+outcome unknown. A refusal its code alone shows proves less: nothing ran, but an Execution no run
+follows may be recorded, so nothing is said of it or of the operation. When the Kernel says that a call started nothing
 but its operation may have been sent before, only that earlier send is said to be able to have;
 `effect` carries what any other command knows of the call it sent.
 

@@ -251,24 +251,24 @@ describe('a failure before any outcome says whether an Execution exists', () => 
       { code: 'SCHEMA_CHANGE_ACTIVE', details: {} } as never,
     )
 
-  test('a refusal at dispatch started nothing and left the operation unused', async () => {
+  /** @evidence TEST-CLI-CONNECTION-RAN-NOTHING-IS-NOT-RECORDED-NOTHING */
+  test('a refusal at dispatch ran nothing: run it again fresh, and nothing is said of a record', async () => {
     const { text, json } = await shown((machine) =>
       formatKernelError(active(), machine, undefined, false, { lifecycle: CONTEXT }),
     )
     expect(text).toContain('reason: SCHEMA_CHANGE_ACTIVE')
-    expect(text).toContain(
-      `Not started: the Kernel refused this install before creating an Execution, so operation ${CONTEXT.recovery.operation} was not used.`,
-    )
+    expect(text).toContain('Not started: the Kernel refused this install and ran nothing of it.')
+    expect(text).not.toMatch(/Execution|not used/u)
     expect(text).toContain(`Run it again once that is resolved: ${CONTEXT.recovery.fresh}`)
     // Another schema change holds the Instance: the client spec's conflict code.
     expect(failureExitCode(active())).toBe(5)
     expect(json).toMatchObject({
       error: 'RESPONSE_ERROR',
       reason: { code: 'SCHEMA_CHANGE_ACTIVE' },
-      execution: null,
       operation: CONTEXT.recovery.operation,
       fresh: CONTEXT.recovery.fresh,
     })
+    expect(json).not.toHaveProperty('execution')
   })
 
   test('a conflict over the operation is never called an unused operation', async () => {

@@ -619,7 +619,7 @@ function lifecycleState(context: LifecycleContext, error: unknown): RequestState
 
 /**
  * Whether a failure leaves nothing to learn of its operation: its Execution ended, the operation is
- * recorded with another request, or nothing of this one was ever recorded.
+ * recorded with another request, or nothing of this one ran, nor will unless it is sent again.
  */
 export function outcomeKnown(context: LifecycleContext, error: unknown): boolean {
   if (error instanceof OperationConflict) return true
@@ -633,26 +633,27 @@ export function outcomeKnown(context: LifecycleContext, error: unknown): boolean
 
 /**
  * The one sentence that says an install or uninstall did not start: only a `refused` state, which
- * {@link requestState} alone makes, lets it be said. An operation id this command made is then
- * unused. One the operator named may already name a request sent elsewhere, so it is kept.
+ * {@link requestState} alone makes, lets it be said. That no Execution exists and that an operation
+ * this command made is unused is said only of one that recorded nothing. An operation the operator
+ * named may already name a request sent elsewhere, so it is kept.
  */
 export function notStarted(
   { lifecycle, recovery }: LifecycleContext,
-  _refused: Extract<RequestState, { readonly kind: 'refused' }>,
+  { recordedNothing }: Extract<RequestState, { readonly kind: 'refused' }>,
 ): FailureNotes {
   const { operation, named } = recovery
   const again = named === true ? recovery.resend : recovery.fresh
   return {
     fields: {
-      execution: null,
+      ...(recordedNothing === true ? { execution: null } : {}),
       lifecycle,
       operation,
       ...(named === true ? { resend: again } : { fresh: again }),
     },
     lines: [
-      `Not started: the Kernel refused this ${lifecycle} before creating an Execution${
-        named === true ? '' : `, so operation ${operation} was not used`
-      }.`,
+      recordedNothing === true
+        ? `Not started: the Kernel refused this ${lifecycle} before creating an Execution, so operation ${operation} was not used.`
+        : `Not started: the Kernel refused this ${lifecycle} and ran nothing of it.`,
       `Run it again once that is resolved: ${again}`,
     ],
   }

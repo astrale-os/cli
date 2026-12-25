@@ -22,9 +22,9 @@ Behavior:
   An operation names one request and its outcome is final. Follow an
   installation by its execution ("observe": execution status, "follow":
   execution result --wait); once it ended (failed or cancelled), try
-  again without --operation ("fresh"). A refusal before any execution exists
-  (--json: "execution": null) starts nothing. --no-wait returns without
-  waiting. Ctrl-C stops waiting, never the installation: the CLI names the
+  again without --operation ("fresh"). An installation the Kernel refused
+  outright runs nothing; --json adds "execution": null only when the refusal
+  proves that no execution was recorded. --no-wait returns without waiting. Ctrl-C stops waiting, never the installation: the CLI names the
   execution that continues and exits 130.
   When the outcome is unknown (no answer, or an answer that cannot tell), the
   installation may have started: run the command the CLI prints ("resend"),
