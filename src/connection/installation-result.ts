@@ -8,7 +8,7 @@ import type {
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
-import { ResponseError } from '@astrale-os/sdk/client'
+import { ResponseError, TransportError } from '@astrale-os/sdk/client'
 import { createSchema } from '@astrale-os/sdk/client/schema'
 
 import type { OperationRecovery } from './command'
@@ -17,7 +17,14 @@ import type { FailureNotes } from './effect'
 import { shellCommand } from '../lib/shell-command'
 import { log } from '../lib/terminal/log'
 import { executionResultCommand, executionStatusCommand } from './execution'
-import { askUntilEnded, notStartedYet, runLost, WAIT_ENDED } from './outcome'
+import {
+  askUntilEnded,
+  boundedReads,
+  notStartedYet,
+  ReadEnded,
+  runLost,
+  WAIT_ENDED,
+} from './outcome'
 import {
   conflictDetails,
   migrationRequirements,
@@ -33,6 +40,7 @@ import {
   type RequestState,
   type SchemaRefusal,
 } from './reasons'
+import { DEFAULT_TIMEOUT_MS } from './timeouts'
 
 /** A successful call can still describe an unfinished or rejected installation. */
 export class IncompleteInstallation extends Error {
@@ -91,6 +99,7 @@ export function announcingLifecycle(
   session: Pick<ClientSession, 'dispatch'>,
   started: (execution: NodeId, replayed?: boolean) => void,
 ): Lifecycle {
+  const dispatch = boundedReads((call, options) => session.dispatch(call, options))
   const schema = createSchema(
     async (call, options) => {
       // Of the calls the lifecycle sends, only the read of an outcome asks for a wait.
@@ -98,12 +107,12 @@ export function announcingLifecycle(
       const result =
         typeof waitMs === 'number'
           ? await askUntilEnded(waitMs, options?.timeoutMs, (left, timeoutMs) =>
-              session.dispatch(
+              dispatch(
                 { ...call, input: { waitMs: left } } as typeof call,
                 timeoutMs === undefined ? options : { ...options, timeoutMs },
               ),
             )
-          : await session.dispatch(call, options)
+          : await dispatch(call, options)
       if (result.kind === 'execution') started(result.execution, result.replayed)
       return result
     },
@@ -111,9 +120,14 @@ export function announcingLifecycle(
     { maximumReleaseBytes: 1, maximumBundleBytes: 1 },
   )
   return Object.freeze({
-    install: (request, options) => schema.install(request, options),
-    uninstall: (request, options) => schema.uninstall(request, options),
+    install: (request, options) => schema.install(request, options).catch(readFailure),
+    uninstall: (request, options) => schema.uninstall(request, options).catch(readFailure),
   })
+}
+
+/** The failure of a read whose time passed is what the Kernel, or its silence, last said. */
+function readFailure(error: unknown): never {
+  throw error instanceof ReadEnded ? error.last : error
 }
 
 /** What an install or uninstall command knows of its operation beside how it ended. */
@@ -481,25 +495,38 @@ export class OperationConflict extends Error {
 /**
  * The failure an install or uninstall call ended with, an operation conflict made an
  * {@link OperationConflict} that reads the Execution it names: an install names its mode, an
- * uninstall none, unless its node was deleted. Any other failure is returned as it is.
+ * uninstall none, unless its node was deleted. Each read may take the time of --timeout, in `options`.
+ * Any other failure is returned as it is.
  */
 export async function conflictFailure(
   error: unknown,
   schema: Pick<SchemaApi, 'installation' | 'uninstallation'>,
+  options?: { readonly timeoutMs: number },
 ): Promise<unknown> {
   if (!(error instanceof ResponseError) || !operationConflict(error.reason)) return error
   const named = conflictDetails(error.reason)
   if (named.execution === undefined) return new OperationConflict(error)
   const execution = named.execution as NodeId
+  // Without --timeout, a lost answer is asked again once, in half the time.
+  const times =
+    options === undefined ? [DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS / 2] : [options.timeoutMs]
+  let silent = false
   const read = async (reads: {
-    readonly status: (execution: NodeId) => Promise<Pick<ConflictingRequest, 'outcome' | 'state'>>
+    readonly status: (
+      execution: NodeId,
+      options: { readonly timeoutMs: number },
+    ) => Promise<Pick<ConflictingRequest, 'outcome' | 'state'>>
   }) => {
-    try {
-      const { state, outcome } = await reads.status(execution)
-      return { state, ...(outcome === undefined ? {} : { outcome }) }
-    } catch {
-      return undefined
+    for (const timeoutMs of silent ? [] : times) {
+      try {
+        const { state, outcome } = await reads.status(execution, { timeoutMs })
+        return { state, ...(outcome === undefined ? {} : { outcome }) }
+      } catch (error) {
+        if (!(error instanceof TransportError)) return undefined
+      }
     }
+    silent = true
+    return undefined
   }
   if (named.mode !== undefined) {
     return new OperationConflict(error, {

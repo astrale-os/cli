@@ -396,7 +396,7 @@ export const CLI_CONNECTION_CALLABLE_ISSUER_REMEMBERED = defineLaw({
 export const CLI_CONNECTION_OUTCOME_WAIT = defineLaw({
   id: 'CLI-CONNECTION-OUTCOME-WAIT',
   statement:
-    'A command that waits for the end of an Execution goes on asking until the wait it was given passed, whatever the Kernel answers before: an Execution recorded whose run does not exist yet is answered at once. Once the wait passed without an outcome, the command reads the state and says that the Execution runs only when it does, or that it has not started yet. That status is read within the time of the command, and a command that does not wait never waits for it: one the Kernel does not answer leaves the state unknown.',
+    'A command that waits for the end of an Execution goes on asking until the wait it was given passed, whatever the Kernel answers before: an Execution recorded whose run does not exist yet is answered at once. Once the wait passed without an outcome, the command reads the state and says that the Execution runs only when it does, or that it has not started yet. That status is read within the time of the command, and a command that does not wait never waits for it: one the Kernel does not answer leaves the state unknown. Each read that follows a recorded install or uninstall ends, whatever the Kernel does: with --timeout, no sooner than that time asks; without it, once its wait passed and a lost answer was asked again. It then fails with what the Kernel last answered, and is said silent only when it answered nothing.',
   tests: [
     {
       file: '../commands/__tests__/execution-observation.test.ts',
@@ -409,6 +409,10 @@ export const CLI_CONNECTION_OUTCOME_WAIT = defineLaw({
     {
       file: '__tests__/installation-result.test.ts',
       id: 'TEST-CLI-CONNECTION-INSTALL-WAIT-BEFORE-THE-RUN',
+    },
+    {
+      file: '__tests__/installation-result.test.ts',
+      id: 'TEST-CLI-CONNECTION-INSTALL-READS-ARE-BOUNDED',
     },
   ],
 })
