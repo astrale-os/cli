@@ -248,6 +248,8 @@ export interface RequestGuards {
   readonly releases: readonly string[]
   /** The origins whose issuer change the request consented to. */
   readonly consents: readonly string[]
+  /** The deployment URL of each Domain, in the order the Kernel counts them; absent when unsure. */
+  readonly addresses?: readonly string[]
 }
 
 export const ADDRESS_NOT_PUBLIC_HINT =
@@ -287,7 +289,7 @@ export function schemaRefusal(
     : {
         facts: [
           ...(typeof cause === 'string' && stableCode(cause) ? [`cause: ${cause}`] : []),
-          ...stated(details),
+          ...stated(details, guards),
         ],
       }
 }
@@ -340,7 +342,7 @@ type Wording = (details: Details, guards: RequestGuards | undefined) => SchemaRe
 /** What the details state, then `hint`: what happened, and the next step when there is one. */
 const said =
   (hint?: string): Wording =>
-  (details) => ({ facts: stated(details), ...(hint === undefined ? {} : { hint }) })
+  (details, guards) => ({ facts: stated(details, guards), ...(hint === undefined ? {} : { hint }) })
 
 /**
  * A cause raised in several phases of reading a release, the phase its details state: `phases` holds
@@ -360,16 +362,16 @@ const composed = said()
 /** A Kernel defect, of no Domain: the person reports it. */
 const defect =
   (cause: InstallCause): Wording =>
-  (details) => ({
-    facts: stated(details),
+  (details, guards) => ({
+    facts: stated(details, guards),
     hint: `This is a fault of the Kernel, not of a Domain: report it with its cause, ${cause}.`,
   })
 
 /** What the store answered outside its contract. */
 const storeDefect =
   (cause: InstallCause): Wording =>
-  (details) => ({
-    facts: stated(details),
+  (details, guards) => ({
+    facts: stated(details, guards),
     hint: `The store of this Instance answered outside its contract: report it with its cause, ${cause}.`,
   })
 
@@ -470,11 +472,11 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   RELEASE_INVALID: said(
     'The release is not a valid release of this Domain: its publisher must build and deploy it again.',
   ),
-  RELEASE_NOT_EXPECTED: (details) => {
+  RELEASE_NOT_EXPECTED: (details, guards) => {
     const moved = guardMoved(details)
     return moved === undefined
       ? {
-          facts: stated(details),
+          facts: stated(details, guards),
           hint: 'The deployment serves another release than the one this install was planned from: nothing was installed. Run the install again to plan it from what is served now.',
         }
       : releaseMoved(moved)
@@ -484,12 +486,12 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   ),
 
   // ─── Dependencies and dependents ───
-  DEPENDENCY_CYCLE: (details) => {
+  DEPENDENCY_CYCLE: (details, guards) => {
     const { origin, dependency } = printed(details)
     return {
       facts:
         origin === undefined || dependency === undefined
-          ? stated(details)
+          ? stated(details, guards)
           : [
               origin === dependency
                 ? `${origin} requires itself`
@@ -498,11 +500,11 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
       hint: 'These Domains depend on each other in a cycle: remove one of these dependencies, then install again.',
     }
   },
-  DEPENDENCY_NOT_INSTALLED: (details) => {
+  DEPENDENCY_NOT_INSTALLED: (details, guards) => {
     const { origin, dependency } = printed(details)
     return origin === undefined || dependency === undefined
       ? {
-          facts: stated(details),
+          facts: stated(details, guards),
           hint: 'A Domain requires another that is not installed and ready: install that one first, or in the same command.',
         }
       : {
@@ -510,12 +512,12 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
           hint: `Install ${dependency} first, or in the same command.`,
         }
   },
-  DEPENDENCY_LOST: (details) => ({
-    facts: dependencyFacts(details),
+  DEPENDENCY_LOST: (details, guards) => ({
+    facts: dependencyFacts(details, guards),
     hint: 'This change would leave a Domain without a Domain it requires: install both in the same command.',
   }),
-  STORED_DEPENDENCY_MISSING: (details) => ({
-    facts: dependencyFacts(details),
+  STORED_DEPENDENCY_MISSING: (details, guards) => ({
+    facts: dependencyFacts(details, guards),
     hint: "This Instance's record of a Domain's dependencies is not coherent: report it with its cause, STORED_DEPENDENCY_MISSING.",
   }),
   RELEASE_BREAKS_RULES: said(
@@ -545,20 +547,20 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
       guards?.consents.includes(origin)
     ) {
       return {
-        facts: issuerRefusal(details)?.facts ?? stated(details),
+        facts: issuerRefusal(details)?.facts ?? stated(details, guards),
         hint: `Installing it changes the issuer of ${origin}, and no consent covers a change to or from the issuer of this Kernel: install ${origin} from a deployment of its installed issuer.`,
       }
     }
     return (
       issuerRefusal(details) ?? {
-        facts: stated(details),
+        facts: stated(details, guards),
         hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
       }
     )
   },
-  TOO_MANY_ISSUERS: (details) =>
+  TOO_MANY_ISSUERS: (details, guards) =>
     inFlightRefusal(details) ?? {
-      facts: stated(details),
+      facts: stated(details, guards),
       hint: 'This Domain already keeps the most replaced issuers in flight. Wait until their durable runs end, or install again with --revoke-previous to cut the replaced issuer at the activation instead of draining it.',
     },
   CLASS_NO_LONGER_IDENTITY: said(
@@ -616,7 +618,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     return {
       facts:
         moved === undefined
-          ? stated(details)
+          ? stated(details, guards)
           : [`${moved.origin}: expected ${moved.expected}, found ${moved.actual ?? 'none'}`],
       hint: 'This Domain is installed or served at another revision than the one this install named: nothing was installed. Run the install again to plan it from what is there now.',
     }
@@ -637,8 +639,8 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   RECORD_INCOHERENT: sealed,
 
   // ─── Activation and validation ───
-  INSTANCE_TOO_LARGE: (details) => ({
-    facts: [...stated(details), ...proposedSize(details.proposedOpeningDocument)],
+  INSTANCE_TOO_LARGE: (details, guards) => ({
+    facts: [...stated(details, guards), ...proposedSize(details.proposedOpeningDocument)],
   }),
   ACTIVATION_REFUSED: said('The store refused the activation: nothing was changed.'),
   ACTIVATION_STEP_FAILED: said(
@@ -698,24 +700,38 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
 
 /**
  * What a refusal states of whom and where: its Domain (`origin`, or the entry of the request while
- * the Domain is not known), its deployment, and the elements it concerns.
+ * the Domain is not known, by its address when the command that sent it knows it), its deployment,
+ * and the elements it concerns.
  */
-function stated(details: Details): readonly string[] {
-  const { origin, path, deployment } = printed(details)
-  const entry = path !== undefined && REQUEST_ENTRY.test(path) ? path : undefined
+function stated(details: Details, guards: RequestGuards | undefined): readonly string[] {
+  const { origin, deployment } = printed(details)
+  const entry = requestEntry(details.path)
   return [
     ...(origin !== undefined
       ? [`Domain: ${origin}`]
       : entry === undefined
         ? []
-        : [`Domain: ${entry} in the request`]),
+        : [`Domain: ${entryLabel(entry, guards?.addresses)}`]),
     ...(deployment === undefined ? [] : [`deployment: ${deployment}`]),
     ...concerned(details),
   ]
 }
 
-/** The entry of an install request a refusal names while its Domain is not known. */
-const REQUEST_ENTRY = /^\/domains\/(?:0|[1-9][0-9]{0,8})$/u
+/** One entry of a request, counted from one as the Kernel's own sentences count it. */
+function entryLabel(entry: number, addresses: readonly string[] = []): string {
+  const address = addresses[entry]
+  return printable(address)
+    ? `${address} (domain ${entry + 1} of the request)`
+    : `/domains/${entry} in the request`
+}
+
+const REQUEST_ENTRY = /^\/domains\/(0|[1-9][0-9]{0,8})$/u
+
+/** The position of the request entry a refusal names while its Domain is not known. */
+function requestEntry(path: unknown): number | undefined {
+  const entry = typeof path === 'string' ? REQUEST_ENTRY.exec(path)?.[1] : undefined
+  return entry === undefined ? undefined : Number(entry)
+}
 
 /** One line per element a refusal concerns, then how many more it did not list. */
 function concerned(details: Details): readonly string[] {
@@ -777,10 +793,10 @@ function found(details: Details): string {
 }
 
 /** Which Domain requires which, when the details name both; else what they state. */
-function dependencyFacts(details: Details): readonly string[] {
+function dependencyFacts(details: Details, guards: RequestGuards | undefined): readonly string[] {
   const { origin, dependency } = printed(details)
   return origin === undefined || dependency === undefined
-    ? stated(details)
+    ? stated(details, guards)
     : [`${requirement(details)}${found(details)}`]
 }
 

@@ -94,9 +94,8 @@ import {
 
 /**
  * How long the CLI's read of a deployment that answers 503 (not serving yet) is retried. Only that
- * read is retried: the Kernel refuses its own failed read as SCHEMA_BACKEND_FAILED with empty
- * details, the code it also gives backend failures, so a refused install is never sent again
- * (AM-97).
+ * read is retried: the Kernel refuses its own failed read as SCHEMA_BACKEND_FAILED, the code it also
+ * gives backend failures, so a refused install is never sent again (AM-97).
  */
 const NOT_YET_ACTIVE_WINDOW_MS = 60_000
 
@@ -560,6 +559,7 @@ async function sendInstall(
       revisions: request.domains.flatMap(({ currentRevision }) => currentRevision ?? []),
       releases: request.domains.flatMap(({ release }) => release.digest ?? []),
       consents: consentedOrigins(references),
+      addresses: request.domains.map(({ release }) => release.url),
     },
     // A version is named again by the exact one it resolved to: a line could resolve to a newer
     // version meanwhile.

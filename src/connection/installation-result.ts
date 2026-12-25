@@ -365,7 +365,8 @@ export function renderIncompleteInstallation(
   const ended = outcome !== undefined
   const fresh = ended ? recovery?.fresh : undefined
   const replayed = context === undefined ? undefined : replayLine(context, status)
-  const refusal = schemaRefusal('installation', failure?.code, failure?.details, context?.guards)
+  const guards = context === undefined ? undefined : recordedGuards(context)
+  const refusal = schemaRefusal('installation', failure?.code, failure?.details, guards)
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
@@ -479,6 +480,18 @@ export async function conflictFailure(
       : { lifecycle: 'uninstall' as const }),
     ...status,
   })
+}
+
+/**
+ * What the request an Execution recorded expected. The Kernel takes a request under a used operation
+ * for the recorded one whatever the order of its Domains, and counts them in the recorded order: the
+ * address of one among several is known only when this request is the recorded one.
+ */
+function recordedGuards({ guards, recovery, replayed }: LifecycleContext) {
+  if (guards?.addresses === undefined) return guards
+  const { addresses, ...expected } = guards
+  const own = recovery.named !== true || replayed === false || addresses.length === 1
+  return own ? guards : expected
 }
 
 /** The request an operation names: its Execution, then what it is, when known. */

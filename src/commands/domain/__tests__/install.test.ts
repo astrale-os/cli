@@ -2181,7 +2181,7 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     }
 
     const known = await atOnce({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' })
-    expect(known.text).toContain('  Domain: /domains/0 in the request')
+    expect(known.text).toContain(`  Domain: ${A} (domain 1 of the request)`)
     expect(known.text).toContain(
       "The deployment or its issuer did not answer, or answered with an error, or this Instance could not check the release's signature: check that the deployment is up and install again; if it persists, report it with its cause, DEPLOYMENT_UNREACHABLE.",
     )
@@ -2205,5 +2205,110 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
         details: { cause: 'SOMETHING_LATER', origin: 'crm.test', concerns },
       },
     })
+  })
+})
+
+describe('what the Kernel answers of an install it could not start or finish', () => {
+  const failedRun = (code: string, message: string, details: object) => ({
+    installation: {
+      execution: EXECUTION,
+      status: {
+        id: EXECUTION,
+        state: 'failed',
+        detail: { phase: 'rejected' },
+        outcome: { kind: 'failed', error: { code, message, details } },
+      },
+    } as unknown as Installation,
+  })
+
+  /** What a person reads, and what `--json` keeps, of an install the Kernel answers so. */
+  async function answered(
+    answer: Parameters<typeof harness>[0],
+    exit: number,
+    opts: Parameters<typeof installByReference>[1] = {},
+    references: readonly [string, ...string[]] = [A],
+  ) {
+    const run = () =>
+      harness({
+        served: { [A]: served(AGENCIES, A, '1'), [B]: served('employees.test', B, '2') },
+        ...answer,
+      })
+    const { all } = await human(async () => {
+      await expect(
+        asBinary(() => installByReference(references, opts, run().deps)),
+      ).rejects.toEqual(new ExitError(exit))
+    })
+    const machine = { ...opts, ...JSON_OUTPUT }
+    return { text: all, json: await refused(references, machine, run()) }
+  }
+
+  test('a move refused for the authority the Domain keeps shows the sentence and the link as they are', async () => {
+    const message = 'Domain installation requirements are not satisfied.'
+    const denials = [
+      {
+        kind: 'create',
+        edges: [
+          {
+            class: 'kernel.astrale.ai:class.extends_with',
+            target: 'kernel.astrale.ai:core.identity.registrar',
+          },
+        ],
+      },
+    ]
+    for (const cause of [{ cause: 'REQUIREMENTS_UNSATISFIED' }, {}]) {
+      const details = { ...cause, denials }
+      const run = failedRun('SCHEMA_REQUIREMENTS_UNSATISFIED', message, details)
+      const { text, json } = await answered(run, 2)
+      expect(text).toContain(`✖ SCHEMA_REQUIREMENTS_UNSATISFIED: ${message}`)
+      expect(text).toContain(
+        'denied: create kernel.astrale.ai:class.extends_with toward kernel.astrale.ai:core.identity.registrar',
+      )
+      expect(json).toMatchObject({ message, status: { outcome: { error: { details } } } })
+    }
+  })
+
+  test('a maintenance install whose deployment does not answer ran and failed: it names the address', async () => {
+    const message =
+      'Domain 1 of the request could not be read. Nothing was applied. Check that its address is right and that it answers, then send a new request.'
+    const run = failedRun('SCHEMA_BACKEND_FAILED', message, {
+      cause: 'DEPLOYMENT_UNREACHABLE',
+      path: '/domains/0',
+    })
+    const { text } = await answered(run, 2, { mode: 'maintenance' })
+    expect(text).toContain(`✖ SCHEMA_BACKEND_FAILED: ${message}`)
+    expect(text).toContain(`  Domain: ${A} (domain 1 of the request)`)
+    expect(text).toContain(`execution: ${EXECUTION} (failed; rejected)`)
+    expect(text).toContain(
+      `Try again with a fresh operation: astrale domain install ${A} --mode maintenance`,
+    )
+    expect(text).not.toMatch(/Not started|Outcome unknown/u)
+  })
+
+  test('a release that is not valid names the address it was read from', async () => {
+    const run = failedRun('SCHEMA_ARTIFACT_INVALID', 'Domain schema is invalid.', {
+      phase: 'release',
+      cause: 'RESPONSE_INVALID',
+      path: '/domains/1',
+    })
+    const { text } = await answered(run, 2, {}, [A, B])
+    expect(text).toContain('✖ SCHEMA_ARTIFACT_INVALID: Domain schema is invalid.')
+    expect(text).toContain(`  Domain: ${B} (domain 2 of the request)`)
+  })
+
+  test('the recorded end of an operation counts the Domains as its first request did', async () => {
+    const run = failedRun('SCHEMA_ARTIFACT_INVALID', 'Domain schema is invalid.', {
+      phase: 'release',
+      cause: 'RESPONSE_INVALID',
+      path: '/domains/1',
+    })
+    const named = { operation: RETRY }
+    // The Kernel compares the Domains whatever their order, so another order may be recorded.
+    for (const replayed of [{ replayed: true }, {}]) {
+      const { text } = await answered({ ...run, ...replayed }, 2, named, [A, B])
+      expect(text).toContain('  Domain: /domains/1 in the request')
+      expect(text).not.toContain('of the request)')
+    }
+    const first = await answered({ ...run, replayed: false }, 2, named, [A, B])
+    expect(first.text).toContain(`  Domain: ${B} (domain 2 of the request)`)
   })
 })
