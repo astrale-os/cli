@@ -57,7 +57,9 @@ Examples:
         if (invitation.expiresAt) log.dim(`  expires: ${invitation.expiresAt}`)
         if (invitation.acceptedAt) log.dim(`  accepted: ${invitation.acceptedAt}`)
       } catch (error) {
-        await formatKernelError(error, isMachine(opts), undefined, opts.debug)
+        await formatKernelError(error, isMachine(opts), undefined, opts.debug, {
+          sent: { reads: true },
+        })
         process.exit(1)
       }
     },

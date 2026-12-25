@@ -137,7 +137,9 @@ Execution no run follows may be recorded, so nothing is said of it or of the ope
 steps written for a refusal are those of a request that ended: while the outcome is unknown its
 cause is named without them. When the Kernel says that a call started nothing but its operation may
 have been sent before, only that earlier send is said to be able to have; `effect` carries what any
-other command knows of the call it sent.
+other command knows of the call it sent. A refusal that a Function of a Domain can have passed on is
+worded there once for every command, also one that said nothing of its call: a command adds only what
+it knows beyond that, such as the operation of a creation or that repeating the call is safe.
 
 `outcome` alone waits for the end of an Execution, for a result read, a waited call, an install and
 an uninstall. The Kernel holds a wait only on a run: while a recorded Execution has none yet, it

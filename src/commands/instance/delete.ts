@@ -82,7 +82,12 @@ Behavior:
         log.dim(`  hint: it's a local bookmark — drop it with: astrale instance forget ${id}`)
         process.exit(1)
       }
-      await formatKernelError(e, isMachine(opts), undefined, opts.debug)
+      await formatKernelError(e, isMachine(opts), undefined, opts.debug, {
+        sent: {
+          again:
+            'Run the same command again: it continues a deletion under way, and finds no Instance once it is deleted.',
+        },
+      })
       process.exit(1)
     }
   },

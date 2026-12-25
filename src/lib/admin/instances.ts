@@ -89,6 +89,8 @@ export function createOwnedInstance(
   slug: string,
   operationId?: string,
   onFleetSelected?: (fleet: string) => void,
+  /** Called right before the creation is sent: every failure before it left nothing behind. */
+  onSending?: () => void,
 ) {
   return withAdminClientSession(options, async (context) => {
     const fleet = (await resolveAdminFleet({ ...context, fleet: options.fleet })).raw
@@ -97,6 +99,7 @@ export function createOwnedInstance(
     const plan = planInstanceCreate(await instances.list(), slug, operationId)
     // Inventory is caller-visible, not proof of creation ownership. Even ready
     // Instances must replay their receipt so Admin verifies its actor and input.
+    onSending?.()
     return instances.create(slug, plan.operationId, options.organization)
   })
 }

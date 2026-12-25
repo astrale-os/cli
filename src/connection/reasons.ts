@@ -108,6 +108,19 @@ export function markUndispatched(refusal: ResponseError): void {
   UNDISPATCHED.add(refusal)
 }
 
+/** The refusals for now of a Domain whose response declared nothing: a Function can pass them on. */
+const PASSED_ON = new WeakSet<object>()
+
+/** Keep that a Domain answered with `refusal`, for now, without declaring that nothing ran. */
+export function markPassedOn(refusal: ResponseError): void {
+  PASSED_ON.add(refusal)
+}
+
+/** Whether `failure` can be the refusal a Function of a Domain met after it wrote, and passed on. */
+export function passedOn(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && PASSED_ON.has(failure)
+}
+
 /** Whether a Domain's address refused the request before any of it ran, and declared it. */
 export function undispatched(failure: unknown): boolean {
   return typeof failure === 'object' && failure !== null && UNDISPATCHED.has(failure)
@@ -200,6 +213,9 @@ function executionId(input: unknown): NodeId | undefined {
     ? NodeId(input)
     : undefined
 }
+
+/** What is known of a call that can have run. */
+export const MAY_HAVE_RUN = 'It may have run.'
 
 /** What to do about a call that may have run, when nothing identifies it to the Kernel. */
 export const MAY_HAVE_RUN_HINT = 'It may have run: check before repeating it.'

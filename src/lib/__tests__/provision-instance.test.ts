@@ -4,6 +4,14 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import type { IdentityStore } from '../../identity/index'
 
+import {
+  refusedForNow,
+  routedDomain,
+  type WireAnswer,
+} from '../../__tests__/fixtures/routed-domain'
+import { human } from '../../commands/__tests__/fixtures/process'
+import { createPathCall } from '../../connection'
+import { formatKernelError } from '../../connection/errors'
 import { AstraleError, AuthError } from '../../errors'
 import { provisionInstance, selectInstanceCreateIdentity } from '../instance/provision'
 
@@ -147,6 +155,7 @@ describe('instance creation journey', () => {
       'demo',
       'lab:instance.create.recovery-01',
       expect.any(Function),
+      expect.any(Function),
     )
 
     for (const operation of ['contains spaces', '-leading', `a${'b'.repeat(256)}`]) {
@@ -155,6 +164,78 @@ describe('instance creation journey', () => {
         code: 'INVALID_INPUT',
       })
       expect(refused.dependencies.createOwnedInstance).not.toHaveBeenCalled()
+    }
+  })
+
+  /** A creation whose every send reaches `answers` over a real Session, as a person and --json read it. */
+  async function failedCreate(
+    answers: readonly WireAnswer[],
+    { opts = {}, before }: { opts?: object; before?: () => void } = {},
+  ) {
+    const wire = routedDomain({ timeoutMs: 100, domain: (send) => answers[send - 1]! })
+    let now = 0
+    const run = journey({
+      now: () => now,
+      sleep: async () => {},
+      createOwnedInstance: mock(async (_opts, _slug, _operation, selected, sending) => {
+        selected?.('@shared')
+        before?.()
+        sending?.()
+        if (wire.sends.domain === answers.length - 1) now = Number.MAX_SAFE_INTEGER
+        return (await wire.session.call(
+          createPathCall('/:admin.example:function.create', {}),
+        )) as never
+      }),
+    })
+    const error = await provision(opts, run).catch((thrown: unknown) => thrown)
+    wire.session.close()
+    const { all } = await human(() => formatKernelError(error, false))
+    const written: string[] = []
+    const write = process.stderr.write
+    process.stderr.write = ((chunk: string) => written.push(chunk) > 0) as typeof write
+    try {
+      await formatKernelError(error, true)
+    } finally {
+      process.stderr.write = write
+    }
+    return { text: all, json: JSON.parse(written.join('')), sends: wire.sends.domain }
+  }
+  const resend = `astrale instance create demo --operation ${OPERATION} --admin eu --fleet @shared --organization @org --creds '<credential>'`
+  const denied = { error: { code: 2004, message: 'Access denied.' } }
+  const internal = { error: { code: 5000, message: 'Internal error.' } }
+
+  /** @evidence TEST-CLI-INSTANCE-CREATE-KEEPS-ITS-OPERATION */
+  test('a creation that may have started names its operation and the command that repeats it', async () => {
+    const opts = { admin: 'eu', organization: '@org' }
+    for (const answers of [
+      // A refusal Admin passed on: it is never sent again by itself.
+      [refusedForNow('SERVER_DRAINING')],
+      [internal],
+      // The last answer is definite, the send before it was not.
+      [internal, denied],
+    ]) {
+      const { text, json, sends } = await failedCreate(answers, { opts })
+      expect(sends).toBe(answers.length)
+      expect(text).toContain(
+        `Outcome unknown: the creation may have started under operation ${OPERATION}.`,
+      )
+      expect(text).toContain(`Get its outcome, or start it once if it never did: ${resend}`)
+      expect(json).toMatchObject({ operation: OPERATION, resend })
+    }
+  })
+
+  test('a creation that started nothing names no operation to repeat', async () => {
+    const readFailed = () => {
+      throw refusal(5002)
+    }
+    for (const [answers, before] of [
+      [[refusedForNow('SERVER_DRAINING', true, 1_000)], undefined],
+      [[denied], undefined],
+      [[denied], readFailed],
+    ] as const) {
+      const { text, json } = await failedCreate(answers, before === undefined ? {} : { before })
+      expect(text).not.toContain('Outcome unknown')
+      expect(json).not.toHaveProperty('operation')
     }
   })
 

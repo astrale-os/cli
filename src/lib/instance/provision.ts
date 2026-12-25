@@ -6,13 +6,16 @@ import type { KernelCommandOpts } from '../../connection'
 import type { AdminTargetCommandOpts } from '../admin/target'
 import type { ImportedInstanceRootIdentity } from './root-identity'
 
+import { EffectFailure } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
-import { reasonCode } from '../../connection/reasons'
+import { reasonCode, requestState } from '../../connection/reasons'
+import { targetFlags } from '../../connection/target'
 import { AstraleError, AuthError } from '../../errors'
 import { findIdentity, readIdentities, type IdentityStore } from '../../identity/index'
 import { activateInstance, type InstanceActivation } from '../admin/activation'
 import { createOwnedInstance } from '../admin/instances'
 import { randomOperationId } from '../idempotency'
+import { shellCommand } from '../shell-command'
 import { withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
 import { validateSlug } from '../validation'
@@ -110,13 +113,25 @@ export async function provisionInstance(
       async () => {
         let pending: InstanceInfo | undefined
         let created: InstanceInfo
+        // Whether a send so far may have started the creation, whatever a later one answers.
+        let maybeStarted = false
         while (true) {
           if (pending !== undefined && deps.now() >= deadline) return pending
+          let sending = false
           try {
-            created = await deps.createOwnedInstance(createOpts, slug, operationId, (fleet) => {
-              createOpts = { ...createOpts, fleet }
-            })
+            created = await deps.createOwnedInstance(
+              createOpts,
+              slug,
+              operationId,
+              (fleet) => {
+                createOpts = { ...createOpts, fleet }
+              },
+              () => {
+                sending = true
+              },
+            )
           } catch (error) {
+            maybeStarted ||= sending && requestState(error).kind === 'unknown'
             const refused = refusedCreate(error, {
               slug,
               operationId,
@@ -126,7 +141,14 @@ export async function provisionInstance(
             if (refused !== undefined) throw refused
             if (!retryableCreate(error) || deps.now() >= deadline) {
               if (pending !== undefined) return pending
-              throw error
+              if (!maybeStarted) throw error
+              throw new EffectFailure(error, {
+                sentBefore: true,
+                operation: {
+                  id: operationId,
+                  resend: createCommand(slug, operationId, createOpts),
+                },
+              })
             }
             await deps.sleep(RETRY_DELAY_MS)
             continue
@@ -267,6 +289,21 @@ function acceptInstanceCreateOperationId(input: unknown): string {
 
 function instanceCreateOptions(opts: ProvisionOpts): ProvisionOpts {
   return { ...opts, timeout: opts.timeout ?? SAGA_TIMEOUT_MS }
+}
+
+/** The command that sends the same creation again: its operation, target, Fleet and identity. */
+function createCommand(slug: string, operationId: string, opts: ProvisionOpts): string {
+  const flag = (name: string, value: string | undefined) =>
+    value === undefined ? [] : [name, value]
+  return shellCommand([
+    ...['astrale', 'instance', 'create', slug, '--operation', operationId],
+    ...flag('--admin', opts.admin),
+    ...flag('--admin-url', opts.adminUrl),
+    ...flag('--domain-issuer', opts.domainIssuer),
+    ...flag('--fleet', opts.fleet),
+    ...flag('--organization', opts.organization),
+    ...targetFlags({ as: opts.as, creds: opts.creds }),
+  ])
 }
 
 /**

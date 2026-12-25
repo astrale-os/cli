@@ -9,7 +9,7 @@ import type { ClientSessionOptions } from '@astrale-os/sdk/client/session'
 
 import { Client, HttpTransport, ResponseError, retryAfterOf } from '@astrale-os/sdk/client'
 
-import { markSentAgain, markUndispatched, undispatched } from './reasons'
+import { markPassedOn, markSentAgain, markUndispatched, undispatched } from './reasons'
 
 /**
  * The pause the Kernel's refusals ask for (`Retry-After: 1`). An invocation is resent at most once
@@ -125,8 +125,8 @@ const UNDISPATCHED_FIELD = 'x-astrale-undispatched'
 const UNDISPATCHED = '?1'
 
 /**
- * HTTP to one address, which keeps beside each refusal of a Domain whether the response that carried
- * it declared that nothing was dispatched. The Client's own transport reads the same field but does
+ * HTTP to one address, which keeps beside each refusal for now of a Domain whether the response that
+ * carried it declared that nothing was dispatched, or can be one that a Function passed on. The Client's own transport reads the same field but does
  * not tell it, so each send reads it from its own response, through a transport of its own.
  */
 function declaringHttp(url: string, fetch: Fetch, timeoutMs: number): Transport {
@@ -145,8 +145,9 @@ function declaringHttp(url: string, fetch: Fetch, timeoutMs: number): Transport 
       try {
         return await http.dispatch(input, options)
       } catch (failure) {
-        if (declared && toDomain(input) && failure instanceof ResponseError) {
-          markUndispatched(failure)
+        if (toDomain(input) && failure instanceof ResponseError) {
+          if (declared) markUndispatched(failure)
+          else if (retryAfterOf(failure) !== undefined) markPassedOn(failure)
         }
         throw failure
       }
