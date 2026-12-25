@@ -54,13 +54,13 @@ function words(code: string, details: unknown, guards: RequestGuards | undefined
 }
 
 /** Sentences written for one cause, by the cause they were written for. */
-const WRITTEN_FOR: readonly (readonly [string, ...InstallCause[]])[] = [
+const WRITTEN_FOR: readonly (readonly [string, InstallCause])[] = [
   ['installed and ready', 'DEPENDENCY_NOT_INSTALLED'],
   ['depend on each other in a cycle', 'DEPENDENCY_CYCLE'],
   ['changed on this Instance since this install was planned', 'REVISION_NOT_EXPECTED'],
   ['serves another release than the one this install was planned from', 'RELEASE_NOT_EXPECTED'],
   ['Another schema change was activated first', 'CHANGED_MEANWHILE'],
-  ['installed issuer:', 'ISSUER_CHANGED', 'ISSUER_UNCONFIRMED'],
+  ['installed issuer:', 'ISSUER_CHANGED'],
   ['--allow-issuer-change', 'ISSUER_CHANGED'],
   ['replaced issuers in flight', 'TOO_MANY_ISSUERS'],
   ['Uninstall its dependents first', 'DEPENDENTS_PRESENT'],
@@ -79,8 +79,8 @@ describe('a refusal that states its cause is worded by that cause', () => {
 
   test.each(CAUSES)('%s is never given the sentence of another cause', (cause) => {
     const said = words(INSTALL_CAUSES[cause], { ...EVERYTHING, cause }, GUARDS)
-    for (const [sentence, ...owners] of WRITTEN_FOR) {
-      if (!owners.includes(cause)) expect(said).not.toContain(sentence)
+    for (const [sentence, owner] of WRITTEN_FOR) {
+      if (owner !== cause) expect(said).not.toContain(sentence)
     }
   })
 
@@ -447,77 +447,6 @@ describe('a cause raised on several branches is worded true on each', () => {
       expect(refusal).toEqual(schemaRefusal('installation', code, withoutCause))
       expect(refusal.hint).toContain('the installation changed after it was read')
       expect(refusal.hint).not.toContain('issuer of this Kernel')
-    })
-  })
-
-  describe('an issuer change the installed version does not confirm', () => {
-    const code = 'SCHEMA_UPGRADE_INCOMPATIBLE'
-    const details = {
-      phase: 'upgrade',
-      issue: 'issuer-unconfirmed',
-      cause: 'ISSUER_UNCONFIRMED',
-      origin: 'crm.test',
-      installedIssuer: 'https://old.test',
-      replacementIssuer: 'https://new.test',
-    }
-    const issuers = ['installed issuer: https://old.test', 'replacement issuer: https://new.test']
-    const guards: RequestGuards = { ...GUARDS, consents: ['crm.test'] }
-
-    test.each([
-      [
-        'no',
-        'The installed version of crm.test does not know the replacement issuer. Only Root may move it there (`--as root`).',
-      ],
-      [
-        'none',
-        'The installed version of crm.test did not answer. Nothing was installed, so trying again is safe; or install it as Root (`--as root`).',
-      ],
-      [
-        'withdrawn',
-        'The installed version of crm.test was withdrawn, so it can confirm nothing. Root must update it (`--as root`).',
-      ],
-    ])('answered %s: both issuers, and who may do it', (answer, hint) => {
-      // The person gave the consent already: the same words with and without it.
-      for (const expected of [guards, undefined]) {
-        expect(schemaRefusal('installation', code, { ...details, answer }, expected)).toEqual({
-          facts: issuers,
-          hint,
-        })
-      }
-    })
-
-    test('an answer this CLI does not know is shown, and claims no case', () => {
-      for (const answer of ['later', 'constructor']) {
-        expect(schemaRefusal('installation', code, { ...details, answer }, guards)).toEqual({
-          facts: ['cause: ISSUER_UNCONFIRMED', 'Domain: crm.test', ...issuers, `answer: ${answer}`],
-        })
-      }
-    })
-
-    test('incomplete details show what they state, and claim no case', () => {
-      const whole = { ...details, answer: 'no' }
-      const shown = {
-        origin: 'Domain: crm.test',
-        installedIssuer: issuers[0]!,
-        replacementIssuer: issuers[1]!,
-        answer: 'answer: no',
-      }
-      for (const missing of Object.keys(shown)) {
-        for (const value of [undefined, 7, 'bad\u0007']) {
-          expect(
-            schemaRefusal('installation', code, { ...whole, [missing]: value }, guards),
-            `${missing}: ${value}`,
-          ).toEqual({
-            facts: [
-              'cause: ISSUER_UNCONFIRMED',
-              ...Object.entries(shown).flatMap(([name, line]) => (name === missing ? [] : [line])),
-            ],
-          })
-        }
-      }
-      expect(
-        schemaRefusal('installation', code, { ...whole, issue: 'of-a-later-kernel' }).hint,
-      ).toBeUndefined()
     })
   })
 })
