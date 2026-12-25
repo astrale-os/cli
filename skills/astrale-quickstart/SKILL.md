@@ -206,6 +206,8 @@ they enjoy opening within about fifteen minutes, then grow it with them.
 - Give it a real icon from the start: follow "Drawing a first icon" in astrale-domain's `references/icons.md`
   (one symbol for the main object, a colored tile, all three sizes). It is what they see first in
   their Dock.
+- Ask whether people will use it on a phone. If so, load astrale-frontend-design and its
+  `references/mobile.md` before the first View, and declare `mobile` on the frontend.
 - Make it look native: load astrale-frontend-design before the first View; use the Shell's
   components, spacing and type, and design the loading, empty and error states.
 - Do not open on an empty screen: after the first install, create a handful of realistic records
