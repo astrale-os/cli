@@ -34,6 +34,7 @@ type ListOpts = KernelCommandOpts &
     bookmarked?: boolean
     adminOnly?: boolean
     includeRetired?: boolean
+    details?: boolean
   }
 
 export type Bookmark = {
@@ -61,6 +62,11 @@ export default {
     ...ADMIN_TARGET_OPTIONS,
     FLEET_OPTION,
     { flags: '--bookmarked', description: 'Only show locally bookmarked kernel connections' },
+    {
+      flags: '--details',
+      description:
+        'Also show each instance permanent address, region and organization, besides the name people read and the URL they open',
+    },
     {
       flags: '--admin-only',
       description:
@@ -227,21 +233,32 @@ export async function listDirectory(
     )
     return
   }
-  process.stdout.write(renderTable(rows, { columns: DIRECTORY_COLUMNS }) + '\n')
+  const columns = opts.details ? DIRECTORY_DETAIL_COLUMNS : DIRECTORY_COLUMNS
+  process.stdout.write(renderTable(rows, { columns }) + '\n')
 }
 
+/** What people read and open: the name its owners chose, its slug to type, the URL by its name. */
 const DIRECTORY_COLUMNS: Column[] = [
   { key: 'name', header: 'NAME', color: chalk.bold },
-  { key: 'region', header: 'REGION', color: chalk.dim },
+  { key: 'slug', header: 'SLUG' },
   { key: 'url', header: 'URL', color: chalk.dim },
-  { key: 'organization', header: 'ORGANIZATION' },
   { key: 'source', header: 'SOURCE', color: chalk.dim },
 ]
 
+/** Everything (`--details`): also the permanent address, the region and the organization. */
+const DIRECTORY_DETAIL_COLUMNS: Column[] = [
+  ...DIRECTORY_COLUMNS.slice(0, 3),
+  { key: 'address', header: 'ADDRESS', color: chalk.dim },
+  { key: 'region', header: 'REGION', color: chalk.dim },
+  { key: 'organization', header: 'ORGANIZATION' },
+  DIRECTORY_COLUMNS[3]!,
+]
+
 /**
- * One row per instance. A bookmark whose kernel URL is a directory instance's merges into that
- * row: the directory's slug names it, the bookmark adds its active marker, and its own name when
- * it differs. Every other bookmark gets its own row.
+ * One row per instance, named as people read it (the name its owners chose, else its slug) at the
+ * URL they open (by its chosen name, else its permanent address). A bookmark whose kernel URL is
+ * one of a directory instance's merges into that row: the bookmark adds its active marker, and its
+ * own name when it differs. Every other bookmark gets its own row.
  */
 export function buildDirectoryRows(
   instances: readonly DirectoryInstance[],
@@ -256,16 +273,24 @@ export function buildDirectoryRows(
   }
   const merged = new Set<Bookmark>()
   const rows: Array<Record<string, string>> = instances.map((instance) => {
-    const twin = byUrl.get(normalizeInstanceKernelUrl(instance.url))
+    // A bookmark may name the instance by its permanent address or by its chosen name.
+    const twin =
+      byUrl.get(normalizeInstanceKernelUrl(instance.url)) ??
+      (instance.homeUrl === undefined
+        ? undefined
+        : byUrl.get(normalizeInstanceKernelUrl(instance.homeUrl)))
     if (twin !== undefined) merged.add(twin)
+    const label = instance.label ?? instance.slug
     const name =
-      twin !== undefined && twin.name !== instance.slug
-        ? `${instance.slug} (bookmark ${twin.name})`
-        : instance.slug
+      twin !== undefined && twin.name !== instance.slug && twin.name !== label
+        ? `${label} (bookmark ${twin.name})`
+        : label
     return {
       name: twin?.active ? `${name} ${chalk.green('*')}` : name,
+      slug: instance.slug,
+      url: instance.homeUrl ?? instance.url,
+      address: instance.url,
       region: instance.region ?? '',
-      url: instance.url,
       organization: instance.name,
       source: 'workos',
     }
@@ -274,8 +299,10 @@ export function buildDirectoryRows(
     if (merged.has(bookmark)) continue
     rows.push({
       name: bookmark.active ? `${bookmark.name} ${chalk.green('*')}` : bookmark.name,
-      region: '',
+      slug: bookmark.name,
       url: bookmark.url ?? '',
+      address: bookmark.url ?? '',
+      region: '',
       organization: '',
       source: 'bookmark',
     })

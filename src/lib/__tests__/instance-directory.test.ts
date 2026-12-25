@@ -135,4 +135,29 @@ describe('instance directory', () => {
       expect.objectContaining({ code: 'INSTANCE_AMBIGUOUS' }),
     )
   })
+
+  test('reads the name people read and the URL they open, and finds an instance by that name', async () => {
+    const acme = {
+      organizationId: 'org_01ACME',
+      name: 'acme',
+      url: 'https://brave-otter-lunar-mint.astrale.cloud',
+      slug: 'acme',
+      label: 'Atelier Acme',
+      homeUrl: 'https://acme.on.astrale.cloud',
+      region: 'eu',
+    }
+    const directory = await readInstanceDirectory(
+      {},
+      dependencies(() =>
+        json(200, {
+          instances: [acme, { ...PACE, label: '', homeUrl: 'http://pace.example' }],
+          truncated: false,
+        }),
+      ),
+    )
+    // A malformed name or URL is left out; the instance is listed still.
+    expect(directory.instances).toEqual([acme, PACE])
+    expect(findDirectoryInstance(directory, 'atelier acme')).toEqual(acme)
+    expect(findDirectoryInstance(directory, 'brave-otter-lunar-mint')).toEqual(acme)
+  })
 })

@@ -39,6 +39,8 @@ const CacheSchema = z.object({
       name: z.string(),
       url: z.string(),
       slug: z.string(),
+      label: z.string().optional(),
+      homeUrl: z.string().optional(),
       region: z.string().optional(),
     }),
   ),
@@ -189,6 +191,8 @@ async function writeLastListing(
       name: instance.name,
       url: instance.url,
       slug: instance.slug,
+      ...(instance.label === undefined ? {} : { label: instance.label }),
+      ...(instance.homeUrl === undefined ? {} : { homeUrl: instance.homeUrl }),
       ...(instance.region === undefined ? {} : { region: instance.region }),
     })),
   }

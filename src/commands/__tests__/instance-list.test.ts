@@ -149,8 +149,10 @@ describe('directory rows', () => {
     expect(buildDirectoryRows([pace], [bookmark({ name: 'work', active: true })])).toEqual([
       {
         name: expect.stringMatching(/^pace \(bookmark work\) .*\*/u),
-        region: 'eu',
+        slug: 'pace',
         url: 'https://pace.eu.astrale.ai',
+        address: 'https://pace.eu.astrale.ai',
+        region: 'eu',
         organization: 'Pace Logistique',
         source: 'workos',
       },
@@ -161,6 +163,30 @@ describe('directory rows', () => {
     ).toEqual([
       ['pace', 'workos'],
       ['local', 'bookmark'],
+    ])
+  })
+
+  test('an instance is named as people read it, at the URL they open by its chosen name', () => {
+    const acme = {
+      organizationId: 'org_01ACME',
+      name: 'acme',
+      url: 'https://brave-otter-lunar-mint.astrale.cloud',
+      slug: 'acme',
+      label: 'Atelier Acme',
+      homeUrl: 'https://acme.on.astrale.cloud',
+      region: 'eu',
+    }
+    const byName = bookmark({ name: 'work', url: 'https://acme.on.astrale.cloud/api' })
+    expect(buildDirectoryRows([acme], [byName])).toEqual([
+      {
+        name: 'Atelier Acme (bookmark work)',
+        slug: 'acme',
+        url: 'https://acme.on.astrale.cloud',
+        address: 'https://brave-otter-lunar-mint.astrale.cloud',
+        region: 'eu',
+        organization: 'acme',
+        source: 'workos',
+      },
     ])
   })
 

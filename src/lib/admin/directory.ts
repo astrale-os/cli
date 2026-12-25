@@ -20,9 +20,17 @@ export interface DirectoryInstance {
   readonly organizationId: string
   /** The organization's name in the identity provider. */
   readonly name: string
-  /** The instance's public origin, e.g. https://pace.eu.astrale.ai. */
+  /**
+   * The instance's permanent origin, e.g. https://pace.eu.astrale.ai or four random words under
+   * astrale.cloud: what its Kernel and its tokens are named after.
+   */
   readonly url: string
+  /** The name chosen for its address (`acme`), else the first label of its permanent address. */
   readonly slug: string
+  /** The name people read, which its owners set in the Console (`Atelier Acme`); absent without one. */
+  readonly label?: string
+  /** The origin people open, by the chosen name (https://acme.on.astrale.cloud); absent without one. */
+  readonly homeUrl?: string
   readonly region?: string
 }
 
@@ -60,6 +68,9 @@ const ListingSchema = z.object({
       name: z.string(),
       url: z.string().refine(isHttpsOrigin, 'expected an https origin'),
       slug: z.string().min(1).max(63),
+      // Read loosely: an Admin without them, or a malformed one, hides nothing else.
+      label: z.string().min(1).max(256).optional().catch(undefined),
+      homeUrl: z.string().refine(isHttpsOrigin).optional().catch(undefined),
       region: z.string().min(1).optional(),
     }),
   ),
@@ -130,6 +141,8 @@ export async function readInstanceDirectory(
           name: entry.name,
           url: entry.url,
           slug: entry.slug,
+          ...(entry.label === undefined ? {} : { label: entry.label }),
+          ...(entry.homeUrl === undefined ? {} : { homeUrl: entry.homeUrl }),
           ...(entry.region === undefined ? {} : { region: entry.region }),
         }),
       ),
@@ -139,20 +152,25 @@ export async function readInstanceDirectory(
 }
 
 /**
- * The instance `slug` names in the directory: by the name people chose, else by the first label of
- * its permanent address, which a Domain project's adapter prints. Two matches are refused.
+ * The instance `slug` names in the directory: by the name chosen for its address, else by the name
+ * people read, else by the first label of its permanent address, which a Domain project's adapter
+ * prints. Two matches are refused.
  */
 export function findDirectoryInstance(
   directory: InstanceDirectory,
   slug: string,
 ): DirectoryInstance | undefined {
-  const named = directory.instances.filter((instance) => instance.slug === slug)
-  const matches =
-    named.length > 0
-      ? named
-      : directory.instances.filter(
-          (instance) => new URL(instance.url).hostname.split('.')[0] === slug,
-        )
+  const tests: ReadonlyArray<(instance: DirectoryInstance) => boolean> = [
+    (instance) => instance.slug === slug,
+    // The name people read, as they would type it: `Atelier Acme`.
+    (instance) => instance.label?.toLocaleLowerCase() === slug.toLocaleLowerCase(),
+    (instance) => new URL(instance.url).hostname.split('.')[0] === slug,
+  ]
+  let matches: readonly DirectoryInstance[] = []
+  for (const test of tests) {
+    matches = directory.instances.filter(test)
+    if (matches.length > 0) break
+  }
   if (matches.length > 1) {
     throw new AstraleError(
       'INSTANCE_AMBIGUOUS',
