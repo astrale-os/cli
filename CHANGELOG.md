@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.239](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.238...cli/v1.0.0-beta.239) (2026-12-25)
+
+
+### Bug Fixes
+
+* **commands:** bound the wait of an install and say only what is known of its end ([#1275](https://github.com/astrale-os/cli/issues/1275)) ([67c27b6](https://github.com/astrale-os/cli/commit/67c27b6fc4ae0f80b3603b7ed816b4b4b8980b4c))
+* **commands:** say of an install only what the Kernel proves ([#1269](https://github.com/astrale-os/cli/issues/1269)) ([1c65707](https://github.com/astrale-os/cli/commit/1c65707f79066c6f17a33985290ef1d16bb60422))
+
 ## [1.0.0-beta.238](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.237...cli/v1.0.0-beta.238) (2026-12-25)
 
 
