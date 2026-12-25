@@ -11,7 +11,8 @@ import { ClientSession } from '@astrale-os/sdk/client/session'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { describe, expect, test } from 'bun:test'
 
-import { requestState } from '../reasons'
+import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
+import { requestState, undispatched } from '../reasons'
 import { type ResendClock, resendingRefusals } from '../resend'
 import { createClientSessionOptions } from '../session'
 
@@ -316,5 +317,96 @@ describe('refusal resends', () => {
       }),
     ).rejects.toBe(refusal)
     expect(once.sent).toHaveLength(1)
+  })
+})
+
+const RETRY_REASONS = ['SERVER_DRAINING', 'CAPACITY_EXHAUSTED', 'INSTANCE_MAINTENANCE']
+
+describe('refusals of a Domain on its own server', () => {
+  /** @evidence TEST-CLI-CONNECTION-NEVER-RUNS-A-FUNCTION-TWICE */
+  test.each(RETRY_REASONS)(
+    'a Function refused %s after its write is not run again, and may have run',
+    async (reason) => {
+      let written = 0
+      const { session, sends } = routedDomain({
+        domain: () => (++written === 1 ? refusedForNow(reason) : { value: 'done' }),
+      })
+      try {
+        const failure = await session.call(CALL).catch((error: unknown) => error)
+        expect(written).toBe(1)
+        expect(sends).toEqual({ kernel: 1, domain: 1 })
+        expect(failure).toMatchObject({ code: 5001, reason: { code: reason } })
+        expect(requestState(failure)).toEqual({ kind: 'unknown' })
+      } finally {
+        session.close()
+      }
+    },
+  )
+
+  /** @evidence TEST-CLI-CONNECTION-RESENDS-UNDISPATCHED */
+  test.each(RETRY_REASONS)(
+    'a send its hop declares undispatched (%s) is sent again until it answers',
+    async (reason) => {
+      const { session, sends } = routedDomain({
+        domain: (send) => (send <= 2 ? refusedForNow(reason, true) : { value: 'done' }),
+      })
+      try {
+        expect(await session.call(CALL)).toBe('done')
+        expect(sends).toEqual({ kernel: 1, domain: 3 })
+      } finally {
+        session.close()
+      }
+    },
+  )
+
+  test('what ends a request declared undispatched so far is the answer to all of it', async () => {
+    const denied = { error: { code: 2004, message: 'Access denied.' } }
+    const ends = [
+      [denied, 'refused'],
+      [refusedForNow('SERVER_DRAINING'), 'unknown'],
+    ] as const
+    for (const [end, kind] of ends) {
+      const { session, sends } = routedDomain({
+        domain: (send) => (send === 1 ? refusedForNow('SERVER_DRAINING', true) : end),
+      })
+      const failure = await session.call(CALL).catch((error: unknown) => error)
+      expect(sends.domain).toBe(2)
+      expect(requestState(failure).kind).toBe(kind)
+      session.close()
+    }
+  })
+
+  test('a request declared undispatched until its deadline ran nothing', async () => {
+    const { session, sends } = routedDomain({
+      timeoutMs: 400,
+      domain: () => refusedForNow('SERVER_DRAINING', true, 100),
+    })
+    const failure = await session.call(CALL).catch((error: unknown) => error)
+    expect(sends.domain).toBe(2)
+    expect(undispatched(failure)).toBe(true)
+    expect(requestState(failure).kind).toBe('refused')
+    session.close()
+  })
+
+  test('concurrent calls each keep the declaration of their own answer', async () => {
+    const { session } = routedDomain({
+      timeoutMs: 100,
+      domain: (send) => refusedForNow('SERVER_DRAINING', send % 2 === 1 || undefined, 1_000),
+    })
+    const failures = await Promise.all(
+      Array.from({ length: 6 }, () => session.call(CALL).catch((error: unknown) => error)),
+    )
+    expect(failures.filter(undispatched)).toHaveLength(3)
+    session.close()
+  })
+
+  test('the Kernel does not declare each refusal: a request it refused is still sent again', async () => {
+    const { session, sends } = routedDomain({
+      kernel: (send) => (send === 1 ? refusedForNow('INSTANCE_MAINTENANCE') : undefined),
+      domain: () => ({ value: 'done' }),
+    })
+    expect(await session.call(CALL)).toBe('done')
+    expect(sends).toEqual({ kernel: 2, domain: 1 })
+    session.close()
   })
 })

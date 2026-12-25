@@ -7,9 +7,9 @@ import type {
 } from '@astrale-os/sdk/client'
 import type { ClientSessionOptions } from '@astrale-os/sdk/client/session'
 
-import { Client, HttpTransport, retryAfterOf } from '@astrale-os/sdk/client'
+import { Client, HttpTransport, ResponseError, retryAfterOf } from '@astrale-os/sdk/client'
 
-import { markSentAgain } from './reasons'
+import { markSentAgain, markUndispatched, undispatched } from './reasons'
 
 /**
  * The pause the Kernel's refusals ask for (`Retry-After: 1`). An invocation is resent at most once
@@ -40,18 +40,42 @@ const SYSTEM_CLOCK: ResendClock = Object.freeze({
 })
 
 /**
- * A Transport that sends an invocation again when the Kernel refused it for now and asks for it
- * again: a Protocol retry reason (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`),
- * whose advertised delay `retryAfterOf` returns. It waits that delay, then resends the same request
- * with what is left of its timeout. It stops when the next attempt could not end before the
- * request's deadline, judging by the attempt just refused, when the request is cancelled, or when
- * the resends reach their bound; the last refusal then surfaces unchanged. Every other failure
- * surfaces at once: a transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every
- * refusal without a retry delay.
+ * Whether the refusal that ended a send of `input` proves that nothing of it ran. Only a Protocol
+ * retry reason (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`) is asked about, and
+ * who answered decides:
+ * - a Domain, the destination of a routed request: only when the hop that answered declared that it
+ *   dispatched none of it. Without that declaration the refusal can be the one a dependency gave the
+ *   Function after it wrote, passed on as its own answer;
+ * - the Kernel: always. It runs no Function of a Domain served elsewhere, and its own refusals
+ *   precede what they refuse, but it does not declare each of them.
+ */
+function ranNothing(input: TransportRequest, refusal: unknown): boolean {
+  return !toDomain(input) || undispatched(refusal)
+}
+
+/** Whether a request goes to the Domain the Kernel routed it to, and not to the Kernel itself. */
+function toDomain({ routing }: TransportRequest): boolean {
+  return routing?.kind === 'via'
+}
+
+/**
+ * A Transport that sends an invocation again when it was refused for now, with a delay that
+ * `retryAfterOf` returns, and that refusal proves that nothing of it ran ({@link ranNothing}). It
+ * waits that delay, then resends the same request with what is left of its timeout. It stops when
+ * the next attempt could not end before the request's deadline, judging by the attempt just refused,
+ * when the request is cancelled, or when the resends reach their bound; the last refusal then
+ * surfaces unchanged. Every other failure surfaces at once: a transport failure whose outcome is
+ * unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay or without that proof.
  *
- * Such a refusal does not prove that its send had no effect, as it can follow a write whose own
- * answer the Kernel lost. The failure that ends a request sent again is marked as one, so that it is
- * never read as the answer to every send.
+ * The Kernel Client has a rule of its own, above this one: it resends only what the hop declared it
+ * did not dispatch. It cannot serve alone. It never sends again a refusal the Kernel does not declare,
+ * such as its maintenance, and it gives up once less than a whole Host hold is left of the deadline,
+ * which a command's `--timeout` often is from the start.
+ *
+ * That the Kernel ran nothing does not prove that it recorded nothing: its refusal can follow the
+ * write of an Execution whose own answer it lost. The failure that ends a request sent again to the
+ * Kernel is marked as one, so that it is never read as the answer to every send. One sent again to a
+ * Domain needs no mark: each send before the last was declared undispatched.
  */
 export function resendingRefusals(
   transport: Transport,
@@ -77,6 +101,7 @@ export function resendingRefusals(
           const refused = clock.now()
           if (
             delayMs === undefined ||
+            !ranNothing(input, refusal) ||
             resent >= resends ||
             cancelled() ||
             refused + delayMs + (refused - sent) >= deadline
@@ -87,11 +112,45 @@ export function resendingRefusals(
           const remainingMs = deadline - clock.now()
           if (cancelled() || remainingMs <= 0) throw refusal
           sending = { ...options, timeoutMs: remainingMs }
-          again.add(input)
+          if (!toDomain(input)) again.add(input)
         }
       }
     },
     ...(transport.close === undefined ? {} : { close: () => transport.close?.() }),
+  })
+}
+
+/** The response field, and its one value, in which a hop declares that it dispatched nothing. */
+const UNDISPATCHED_FIELD = 'x-astrale-undispatched'
+const UNDISPATCHED = '?1'
+
+/**
+ * HTTP to one address, which keeps beside each refusal of a Domain whether the response that carried
+ * it declared that nothing was dispatched. The Client's own transport reads the same field but does
+ * not tell it, so each send reads it from its own response, through a transport of its own.
+ */
+function declaringHttp(url: string, fetch: Fetch, timeoutMs: number): Transport {
+  return Object.freeze({
+    async dispatch(input: TransportRequest, options?: RequestOptions): Promise<TransportResult> {
+      let declared = false
+      const http = new HttpTransport({
+        url,
+        timeoutMs,
+        fetch: async (...request) => {
+          const response = await fetch(...request)
+          declared = response.headers.get(UNDISPATCHED_FIELD) === UNDISPATCHED
+          return response
+        },
+      })
+      try {
+        return await http.dispatch(input, options)
+      } catch (failure) {
+        if (declared && toDomain(input) && failure instanceof ResponseError) {
+          markUndispatched(failure)
+        }
+        throw failure
+      }
+    },
   })
 }
 
@@ -110,11 +169,7 @@ export function resendingClients(
       throw new TypeError('A CLI Session sends its envelopes over HTTP only.')
     }
     return new Client({
-      transport: resendingRefusals(
-        new HttpTransport({ url: target.url, fetch, timeoutMs }),
-        timeoutMs,
-        clock,
-      ),
+      transport: resendingRefusals(declaringHttp(target.url, fetch, timeoutMs), timeoutMs, clock),
     })
   }
 }

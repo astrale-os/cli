@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 
 import type { InstanceInfo } from '../../admin/instance'
 
+import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
+import { createPathCall } from '../../connection'
 import { AstraleError } from '../../errors'
 import {
   buildDirectoryRows,
@@ -113,16 +115,22 @@ describe('Admin inventory failures', () => {
     expect(denied.attempts()).toBe(1)
     expect(delays).toEqual([])
 
-    // The Session's transport already resent a refusal with a retry delay until its deadline.
-    const draining = failing(
-      new ResponseError(5001, 'Instance is unavailable; retry later.', INVOCATION, {
-        code: 'SERVER_DRAINING',
-        details: { retryAfterMs: 1_000 },
-      }),
-    )
-    await expect(readAdminInventory(draining, { sleep })).rejects.toThrow('retry later')
-    expect(draining.attempts()).toBe(1)
-    expect(delays).toEqual([])
+    // Over a real Session: its transport resends until its deadline what was declared undispatched,
+    // and leaves to this read a refusal a Function passed on.
+    for (const [declared, sends] of [
+      [true, 2],
+      [undefined, 5],
+    ] as const) {
+      const wire = routedDomain({
+        timeoutMs: 400,
+        domain: () => refusedForNow('SERVER_DRAINING', declared, 100),
+      })
+      const read = () => wire.session.call(createPathCall('/:admin.example:function.list', {}))
+      await expect(readAdminInventory(read, { sleep })).rejects.toMatchObject({ code: 5001 })
+      expect(wire.sends.domain).toBe(sends)
+      expect(delays.splice(0)).toHaveLength(sends === 5 ? 4 : 0)
+      wire.session.close()
+    }
   })
 })
 

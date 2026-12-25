@@ -108,13 +108,20 @@ Every ClientSession receives the CLI-owned `state/session-routes` representation
 Client still owns route keying, admission, expiry, and one safe stale/miss recovery; Connection does
 not reproduce routing or add an Admin-only bypass.
 
-Every ClientSession also pools its HTTP Clients through `resend`. An invocation the Kernel refused
-with a Protocol retry delay (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`,
-`INSTANCE_MAINTENANCE`), is sent again after that delay while the next attempt can still end within
-the request timeout, so a command outlives a Host upgrade that keeps its Instance closed for less
-than `--timeout`. Such a refusal can follow a write whose own answer the Kernel lost, so what ends a
-request sent again says nothing of the sends before it. Sent again it is the same request: an install
-under its operation starts once.
+Every ClientSession also pools its HTTP Clients through `resend`. An invocation refused with a
+Protocol retry delay (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`) is sent again
+after that delay when the refusal proves that nothing of it ran, while the next attempt can still end
+within the request timeout, so a command outlives a Host upgrade that keeps its Instance closed for
+less than `--timeout`. Who answered decides what the refusal proves. The Kernel runs no Function of a
+Domain served elsewhere, so its refusal always does. A Domain's address can answer with the refusal
+one of its Functions met after it wrote, so its refusal does only when the hop that answered declared,
+in the undispatched response field, that it dispatched nothing; any other one surfaces at once.
+The Kernel Client has the same rule for that field. The CLI keeps its own beneath it because the
+Client never sends again what the Kernel refuses without declaring it, and gives up once less than a
+whole Host hold is left of the deadline, which a short `--timeout` is from the start.
+A refusal of the Kernel can follow the record of an Execution whose own answer it lost, so what ends a
+request sent to it again says nothing of the sends before it. Sent again it is the same request: an
+install under its operation starts once.
 Transport failures whose outcome is unknown and OUTCOME_UNKNOWN are never resent; streaming and
 binary calls keep the Session's own Client.
 

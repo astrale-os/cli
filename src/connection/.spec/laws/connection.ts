@@ -191,7 +191,7 @@ export const CLI_CONNECTION_TIMEOUT = defineLaw({
 export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
   id: 'CLI-CONNECTION-REFUSAL-RESEND',
   statement:
-    'When the Kernel refuses an invocation with a Protocol retry delay, a CLI Session waits that delay and sends it again within the request timeout. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. Whatever ends a request sent again says nothing of the sends before it: its outcome is unknown unless an Execution is named. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
+    'When an invocation is refused with a Protocol retry delay and the refusal proves that nothing of it ran, a CLI Session waits that delay and sends it again within the request timeout. A refusal of the Kernel proves it; one from the address of a Domain proves it only when its response declares the request undispatched, and otherwise surfaces at once, its outcome unknown. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. Whatever ends a request sent to the Kernel again says nothing of the sends before it: its outcome is unknown unless an Execution is named. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
   tests: [
     {
       file: '__tests__/resend.test.ts',
@@ -212,6 +212,18 @@ export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
     {
       file: '__tests__/resend.test.ts',
       id: 'TEST-CLI-CONNECTION-BOUNDS-REFUSAL-RESENDS',
+    },
+    {
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-NEVER-RUNS-A-FUNCTION-TWICE',
+    },
+    {
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-RESENDS-UNDISPATCHED',
+    },
+    {
+      file: '../commands/__tests__/call.test.ts',
+      id: 'TEST-CLI-CALL-RUNS-A-REFUSED-FUNCTION-ONCE',
     },
   ],
 })

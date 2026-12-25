@@ -61,9 +61,10 @@ export interface RequestKnowledge {
 
 /**
  * The one place that decides what a failure says of the request it ended. Only a failure known to
- * precede the send, or a Kernel answer that is a refusal, says that nothing started: every other
- * one, an interrupt or an answer this CLI cannot read included, leaves the outcome unknown. So does
- * any failure of a request the CLI's transport sent again: it speaks of the last send alone.
+ * precede the send, a Kernel answer that is a refusal, or one declared undispatched, says that
+ * nothing started: every other one, an interrupt or an answer this CLI cannot read included, leaves
+ * the outcome unknown. So does any failure of a request the CLI's transport sent to the Kernel
+ * again: it speaks of the last send alone.
  *
  * A refusal its code alone shows is `refused` for an install or uninstall too, although an Execution
  * may be recorded that no run follows: nothing of it runs unless that operation is sent again. This
@@ -86,7 +87,7 @@ export function requestState(error: unknown, known: RequestKnowledge = {}): Requ
   return { kind, ...(recordedNothing ? { recordedNothing } : {}) } as RequestState
 }
 
-/** The failures of requests sent more than once by the transport, each as it surfaced. */
+/** The failures of requests the transport sent to the Kernel more than once, as each surfaced. */
 const SENT_AGAIN = new WeakSet<object>()
 
 /** Keep that `failure` ended a request the transport had already sent before. */
@@ -94,8 +95,22 @@ export function markSentAgain(failure: unknown): void {
   if (typeof failure === 'object' && failure !== null) SENT_AGAIN.add(failure)
 }
 
-function sentAgain(failure: unknown): boolean {
+/** Whether `failure` ended a request sent before, by a send that may have left something behind. */
+export function sentAgain(failure: unknown): boolean {
   return typeof failure === 'object' && failure !== null && SENT_AGAIN.has(failure)
+}
+
+/** The refusals of a Domain whose response declared that nothing of the request was dispatched. */
+const UNDISPATCHED = new WeakSet<object>()
+
+/** Keep that the hop that answered with `refusal` declared that it dispatched none of the request. */
+export function markUndispatched(refusal: ResponseError): void {
+  UNDISPATCHED.add(refusal)
+}
+
+/** Whether a Domain's address refused the request before any of it ran, and declared it. */
+export function undispatched(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && UNDISPATCHED.has(failure)
 }
 
 function failedSend(
@@ -104,6 +119,7 @@ function failedSend(
 ): 'unsent' | 'refused' | 'unknown' {
   if (error instanceof ResponseError) {
     return outcomeUnknown(error.code) &&
+      !undispatched(error) &&
       !(installation !== undefined && installRefused(error, entries))
       ? 'unknown'
       : 'refused'

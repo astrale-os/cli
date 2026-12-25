@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import type { ConnectionContext } from '../../connection'
 
+import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
 import { transportFailure } from '../../connection/__tests__/failure-fixtures'
 import { formatKernelError } from '../../connection/errors'
 import { INSTALL_CAUSES } from '../../connection/install-causes'
@@ -452,6 +453,34 @@ describe('call command durable answer', () => {
     )
     expect(refused.text).not.toContain('It may have run')
     expect(refused.json).not.toHaveProperty('hint')
+  })
+
+  /** @evidence TEST-CLI-CALL-RUNS-A-REFUSED-FUNCTION-ONCE */
+  test('a Function refused after its write is run once, and the command does not say success', async () => {
+    let runs = 0
+    const wire = routedDomain({
+      domain: () => (++runs === 1 ? refusedForNow('SERVER_DRAINING') : { value: 'published' }),
+    })
+    const answered: unknown[] = []
+    const { text, json } = await failure(() =>
+      callCommand(
+        '/:jobs.example:function.publish',
+        [],
+        { json: true },
+        {
+          runKernelCommand: async (input) =>
+            void answered.push(
+              await input.fn({ session: wire.session } as unknown as ConnectionContext),
+            ),
+          output: () => {},
+        },
+      ),
+    )
+    expect(answered).toEqual([])
+    expect(json).toMatchObject({ code: 5001, reason: { code: 'SERVER_DRAINING' } })
+    expect(text).toContain('It may have run: check before repeating it.')
+    expect(runs).toBe(1)
+    wire.session.close()
   })
 
   /** `call` through a real Client session, whose transport alone is replaced by one refusal. */

@@ -1,4 +1,4 @@
-import { ResponseError, retryAfterOf } from '@astrale-os/sdk/client'
+import { ResponseError } from '@astrale-os/sdk/client'
 import chalk from 'chalk'
 
 import type { KernelCommandOpts } from '../../connection'
@@ -7,6 +7,7 @@ import type { Column } from '../../lib/terminal/table'
 import type { CommandDefinition } from '../../program/index'
 
 import { formatInstanceState, type InstanceInfo } from '../../admin/instance'
+import { sentAgain, undispatched } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import {
   describeAge,
@@ -388,8 +389,8 @@ type AdminInventoryRetryDependencies = Readonly<{
 
 /**
  * Retry the idempotent inventory read through a short, bounded backend recovery window. A refusal
- * with a retry delay was already resent until its request deadline by the Session's transport, so
- * it is not read again.
+ * the Session's transport already resent until its request deadline is not read again. The transport
+ * does not resend one that can follow an effect: a read has none, so it is retried here.
  */
 export async function readAdminInventory<Value>(
   read: () => Promise<Value>,
@@ -406,7 +407,8 @@ export async function readAdminInventory<Value>(
       if (
         !(cause instanceof ResponseError) ||
         cause.code !== BACKEND_UNAVAILABLE ||
-        retryAfterOf(cause) !== undefined ||
+        sentAgain(cause) ||
+        undispatched(cause) ||
         retryDelayMs === undefined
       ) {
         throw cause
