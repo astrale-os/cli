@@ -9,7 +9,7 @@ import type { ClientSessionOptions } from '@astrale-os/sdk/client/session'
 
 import { Client, HttpTransport, ResponseError, retryAfterOf } from '@astrale-os/sdk/client'
 
-import { markPassedOn, markSentAgain, markUndispatched, undispatched } from './reasons'
+import { markPassedOn, markSentAgain, markUndispatched, passedOn, undispatchedBy } from './reasons'
 
 /**
  * The pause the Kernel's refusals ask for (`Retry-After: 1`). An invocation is resent at most once
@@ -41,16 +41,19 @@ const SYSTEM_CLOCK: ResendClock = Object.freeze({
 
 /**
  * Whether the refusal that ended a send of `input` proves that nothing of it ran. Only a Protocol
- * retry reason (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`) is asked about, and
- * who answered decides:
- * - a Domain, the destination of a routed request: only when the hop that answered declared that it
- *   dispatched none of it. Without that declaration the refusal can be the one a dependency gave the
- *   Function after it wrote, passed on as its own answer;
- * - the Kernel: always. It runs no Function of a Domain served elsewhere, and its own refusals
+ * retry reason (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`) is asked about. One
+ * whose hop declared that it dispatched none of the request proves it, whoever answered. Without
+ * that declaration, who answered decides:
+ * - a Domain, the destination of a routed request: it proves nothing. It can be the refusal a
+ *   dependency gave the Function after it wrote, passed on as its own answer;
+ * - the Kernel: it proves it. It runs no Function of a Domain served elsewhere, and its own refusals
  *   precede what they refuse, but it does not declare each of them.
+ *
+ * One call is sent again without that proof, by the command that made it and not here: one that
+ * carries its own request id and is found by it, as an issue report is ({@link repeatDelay}).
  */
 function ranNothing(input: TransportRequest, refusal: unknown): boolean {
-  return !toDomain(input) || undispatched(refusal)
+  return !toDomain(input) || undispatchedBy(refusal) !== undefined
 }
 
 /** Whether a request goes to the Domain the Kernel routed it to, and not to the Kernel itself. */
@@ -74,8 +77,8 @@ function toDomain({ routing }: TransportRequest): boolean {
  *
  * That the Kernel ran nothing does not prove that it recorded nothing: its refusal can follow the
  * write of an Execution whose own answer it lost. The failure that ends a request sent again to the
- * Kernel is marked as one, so that it is never read as the answer to every send. One sent again to a
- * Domain needs no mark: each send before the last was declared undispatched.
+ * Kernel is marked as one, so that it is never read as the answer to every send where it is not. One
+ * sent again to a Domain needs no mark: each send before the last was declared undispatched.
  */
 export function resendingRefusals(
   transport: Transport,
@@ -83,7 +86,7 @@ export function resendingRefusals(
   clock: ResendClock = SYSTEM_CLOCK,
 ): Transport {
   // The Client can dispatch one request again itself, after this transport gave up on it.
-  const again = new WeakSet<TransportRequest>()
+  const refusedBefore = new WeakMap<TransportRequest, { readonly declared: boolean }>()
   return Object.freeze({
     async dispatch(input: TransportRequest, options?: RequestOptions): Promise<TransportResult> {
       const budgetMs = options?.timeoutMs ?? timeoutMs
@@ -96,7 +99,8 @@ export function resendingRefusals(
         try {
           return await transport.dispatch(input, sending)
         } catch (refusal) {
-          if (again.has(input)) markSentAgain(refusal)
+          const before = refusedBefore.get(input)
+          if (before !== undefined) markSentAgain(refusal, before)
           const delayMs = retryAfterOf(refusal)
           const refused = clock.now()
           if (
@@ -104,7 +108,7 @@ export function resendingRefusals(
             !ranNothing(input, refusal) ||
             resent >= resends ||
             cancelled() ||
-            refused + delayMs + (refused - sent) >= deadline
+            !repeatFits(delayMs, sent, refused, deadline)
           ) {
             throw refusal
           }
@@ -112,7 +116,10 @@ export function resendingRefusals(
           const remainingMs = deadline - clock.now()
           if (cancelled() || remainingMs <= 0) throw refusal
           sending = { ...options, timeoutMs: remainingMs }
-          if (!toDomain(input)) again.add(input)
+          if (!toDomain(input)) {
+            const declared = undispatchedBy(refusal) !== undefined && before?.declared !== false
+            refusedBefore.set(input, { declared })
+          }
         }
       }
     },
@@ -120,14 +127,48 @@ export function resendingRefusals(
   })
 }
 
+/** Whether another attempt can end before `deadline`, judging by the one just refused. */
+function repeatFits(delayMs: number, sent: number, refused: number, deadline: number): boolean {
+  return refused + delayMs + (refused - sent) < deadline
+}
+
+/**
+ * How long a command waits before it sends again itself a call that is safe to repeat: a read, or a
+ * call found again by the request id it carries. It is the delay the refusal asks for, at least
+ * `leastMs`, and undefined when the command does not send it again: the next attempt could not end
+ * before its deadline, or the transport already sent the call again for as long as it could. The
+ * transport leaves to the command only a refusal that asks for no delay, or that a Function can have
+ * passed on.
+ */
+export function repeatDelay(
+  failure: unknown,
+  {
+    sent,
+    refused,
+    deadline,
+    leastMs = 0,
+  }: {
+    readonly sent: number
+    readonly refused: number
+    readonly deadline: number
+    readonly leastMs?: number
+  },
+): number | undefined {
+  const asked = retryAfterOf(failure)
+  if (asked !== undefined && !passedOn(failure)) return undefined
+  const delayMs = Math.max(asked ?? 0, leastMs)
+  return repeatFits(delayMs, sent, refused, deadline) ? delayMs : undefined
+}
+
 /** The response field, and its one value, in which a hop declares that it dispatched nothing. */
 const UNDISPATCHED_FIELD = 'x-astrale-undispatched'
 const UNDISPATCHED = '?1'
 
 /**
- * HTTP to one address, which keeps beside each refusal for now of a Domain whether the response that
- * carried it declared that nothing was dispatched, or can be one that a Function passed on. The Client's own transport reads the same field but does
- * not tell it, so each send reads it from its own response, through a transport of its own.
+ * HTTP to one address. Beside each refusal that carries a retry delay, it keeps what its response
+ * proves: declared, nothing was dispatched; not declared by a Domain, a Function can have passed it
+ * on. A declaration beside any other failure means nothing. The Client reads the same field but does
+ * not tell it, so each send has a transport of its own, which reads the field of its own response.
  */
 function declaringHttp(url: string, fetch: Fetch, timeoutMs: number): Transport {
   return Object.freeze({
@@ -145,9 +186,9 @@ function declaringHttp(url: string, fetch: Fetch, timeoutMs: number): Transport 
       try {
         return await http.dispatch(input, options)
       } catch (failure) {
-        if (toDomain(input) && failure instanceof ResponseError) {
-          if (declared) markUndispatched(failure)
-          else if (retryAfterOf(failure) !== undefined) markPassedOn(failure)
+        if (failure instanceof ResponseError && retryAfterOf(failure) !== undefined) {
+          if (declared) markUndispatched(failure, toDomain(input) ? 'domain' : 'kernel')
+          else if (toDomain(input)) markPassedOn(failure)
         }
         throw failure
       }

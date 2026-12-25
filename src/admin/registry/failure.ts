@@ -30,6 +30,9 @@ const BACKEND_UNAVAILABLE = 5001
 /** What a registry command does: a claim is a change with its own refusals. */
 type RegistryAction = 'read' | 'change' | 'claim'
 
+/** What is known of the Functions of Admin a registry command calls. */
+const REGISTRY_FUNCTION = { plain: true } as const
+
 const MAY_HAVE_APPLIED = 'the change may have applied. Rerun the same command: it is idempotent.'
 
 /**
@@ -43,7 +46,7 @@ export function registryFailure(error: unknown, action: RegistryAction): Astrale
   if (error instanceof AstraleError) return error
   if (error instanceof TransportError) {
     const last = error.context.kind === 'invocation' ? error.context.delivery : undefined
-    const delivery = action !== 'read' && sentAgain(error) ? 'unknown' : last
+    const delivery = action !== 'read' && sentAgain(error, REGISTRY_FUNCTION) ? 'unknown' : last
     return new RegistryError(
       'REGISTRY_UNAVAILABLE',
       action !== 'read' && delivery === 'unknown'
@@ -61,7 +64,9 @@ export function registryFailure(error: unknown, action: RegistryAction): Astrale
   if (error instanceof ResponseError) {
     const failure = responseFailure(error, action)
     // Another send came before this answer: what it refuses says nothing of that one.
-    return action === 'read' || !sentAgain(error) || failure.details?.delivery === 'unknown'
+    return action === 'read' ||
+      !sentAgain(error, REGISTRY_FUNCTION) ||
+      failure.details?.delivery === 'unknown'
       ? failure
       : new RegistryError(
           failure.code as RegistryErrorCode,
@@ -208,8 +213,8 @@ function serverFailure(error: ResponseError, action: RegistryAction): RegistryEr
       : unavailable(error)
   }
   if (
-    undispatched(error) ||
-    (!sentAgain(error) &&
+    undispatched(error, REGISTRY_FUNCTION) ||
+    (!sentAgain(error, REGISTRY_FUNCTION) &&
       error.code === BACKEND_UNAVAILABLE &&
       NOT_SUBMITTED_REASONS.has(reason ?? ''))
   ) {

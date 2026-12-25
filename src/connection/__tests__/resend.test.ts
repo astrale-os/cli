@@ -11,8 +11,12 @@ import { ClientSession } from '@astrale-os/sdk/client/session'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { describe, expect, test } from 'bun:test'
 
-import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
-import { requestState, undispatched } from '../reasons'
+import {
+  refusedForNow,
+  routedDomain,
+  type WireAnswer,
+} from '../../__tests__/fixtures/routed-domain'
+import { passedOn, requestState, undispatched } from '../reasons'
 import { type ResendClock, resendingRefusals } from '../resend'
 import { createClientSessionOptions } from '../session'
 
@@ -182,6 +186,17 @@ describe('refusal resends', () => {
     expect(clock.slept).toEqual([1_000, 1_000, 1_000])
     expect(sent.map((options) => options?.timeoutMs)).toEqual([3_500, 2_495, 1_490, 485])
     expect(retryAfterOf(refusals[3])).toBe(1_000)
+  })
+
+  test('counts how long the last attempt took before it sends another', async () => {
+    const clock = fakeClock()
+    const { transport, sent } = scripted(clock, [draining(1_000), ANSWER], 600)
+    // Refused at 600: another attempt would start at 1600 and, as long, end past the deadline.
+    await expect(
+      resendingRefusals(transport, 2_100, clock).dispatch(CALL as never),
+    ).rejects.toBeInstanceOf(ResponseError)
+    expect(sent).toHaveLength(1)
+    expect(clock.slept).toEqual([])
   })
 
   /** @evidence TEST-CLI-CONNECTION-NEVER-RESENDS-UNSETTLED-OUTCOMES */
@@ -396,8 +411,75 @@ describe('refusals of a Domain on its own server', () => {
     const failures = await Promise.all(
       Array.from({ length: 6 }, () => session.call(CALL).catch((error: unknown) => error)),
     )
-    expect(failures.filter(undispatched)).toHaveLength(3)
+    expect(failures.filter((failure) => undispatched(failure))).toHaveLength(3)
     session.close()
+  })
+
+  test('only the one value of the declaration counts, and only beside a retry delay', async () => {
+    const ended = async (answer: WireAnswer) => {
+      const { session, sends } = routedDomain({ timeoutMs: 100, domain: () => answer })
+      const failure = await session.call(CALL).catch((error: unknown) => error)
+      session.close()
+      return { failure, sends: sends.domain }
+    }
+    for (const declaration of ['?0', '1', 'true', '?1;a=1', '?1, ?1', '']) {
+      const { failure, sends } = await ended({ ...refusedForNow('SERVER_DRAINING'), declaration })
+      expect([declaration, sends, undispatched(failure)]).toEqual([declaration, 1, false])
+      expect(requestState(failure).kind).toBe('unknown')
+    }
+    for (const error of [
+      { code: 5000, message: 'Internal error.' },
+      { code: 5001, message: 'Unavailable.' },
+      { code: 5002, message: 'Unknown.' },
+    ]) {
+      const { failure } = await ended({ error, declaration: '?1' })
+      expect([undispatched(failure), passedOn(failure)]).toEqual([false, false])
+      expect(requestState(failure).kind).toBe('unknown')
+    }
+  })
+
+  test('only a refusal for now of a Domain can be one a Function passed on', async () => {
+    const refusal = refusedForNow('SERVER_DRAINING', undefined, 1_000)
+    const denied = { error: { code: 2004, message: 'Access denied.' } }
+    for (const [script, expected] of [
+      [{ domain: () => refusal }, true],
+      [{ domain: () => denied }, false],
+      [{ domain: () => denied, kernel: () => refusal }, false],
+    ] as const) {
+      const { session } = routedDomain({ timeoutMs: 100, ...script })
+      expect(passedOn(await session.call(CALL).catch((error: unknown) => error))).toBe(expected)
+      session.close()
+    }
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-KERNEL-DECLARATION-NEEDS-PLAIN */
+  test('a declaration of the Kernel proves that nothing is left behind only for a plain Function', async () => {
+    const denied = { error: { code: 2004, message: 'Access denied.' } }
+    const refusal = (declared?: true) => refusedForNow('SERVER_DRAINING', declared)
+    const last = (declared?: true) => refusedForNow('SERVER_DRAINING', declared, 5_000)
+    for (const [answers, plain] of [
+      [[last(true)], 'refused'],
+      [[refusal(true), denied], 'refused'],
+      [[refusal(true), last(true)], 'refused'],
+      [[last()], 'unknown'],
+      [[refusal(), denied], 'unknown'],
+      // One send that proves nothing is enough, whatever was declared before and after it.
+      [[refusal(true), refusal(), last(true)], 'unknown'],
+      [[refusal(), refusal(true), denied], 'unknown'],
+    ] as const) {
+      const { session, sends } = routedDomain({
+        kernel: (send) => answers[send - 1],
+        domain: () => ({ value: null }),
+      })
+      const failure = await session.call(CALL).catch((error: unknown) => error)
+      session.close()
+      expect(sends).toEqual({ kernel: answers.length, domain: 0 })
+      expect(requestState(failure, { plain: true }).kind).toBe(plain)
+      // An install, an uninstall, and a callable the command does not know: the Kernel may record.
+      for (const known of [{}, { installation: 'fresh' }, { installation: 'named' }] as const) {
+        expect(requestState(failure, known).kind).toBe('unknown')
+      }
+    }
   })
 
   test('the Kernel does not declare each refusal: a request it refused is still sent again', async () => {

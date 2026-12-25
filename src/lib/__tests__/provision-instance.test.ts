@@ -1,6 +1,6 @@
 import { ResponseError } from '@astrale-os/sdk/client'
 import { invocation } from '@astrale-os/sdk/invocation'
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import type { IdentityStore } from '../../identity/index'
 
@@ -170,10 +170,15 @@ describe('instance creation journey', () => {
   /** A creation whose every send reaches `answers` over a real Session, as a person and --json read it. */
   async function failedCreate(
     answers: readonly WireAnswer[],
-    { opts = {}, before }: { opts?: object; before?: () => void } = {},
+    { opts = {}, before, kernel }: { opts?: object; before?: () => void; kernel?: WireAnswer } = {},
   ) {
-    const wire = routedDomain({ timeoutMs: 100, domain: (send) => answers[send - 1]! })
+    const wire = routedDomain({
+      timeoutMs: 100,
+      domain: (send) => answers[send - 1]!,
+      ...(kernel === undefined ? {} : { kernel: () => kernel }),
+    })
     let now = 0
+    let attempts = 0
     const run = journey({
       now: () => now,
       sleep: async () => {},
@@ -181,6 +186,8 @@ describe('instance creation journey', () => {
         selected?.('@shared')
         before?.()
         sending?.()
+        attempts += 1
+        if (attempts > answers.length + 1) throw new Error('A creation is sent again without end.')
         if (wire.sends.domain === answers.length - 1) now = Number.MAX_SAFE_INTEGER
         return (await wire.session.call(
           createPathCall('/:admin.example:function.create', {}),
@@ -198,7 +205,7 @@ describe('instance creation journey', () => {
     } finally {
       process.stderr.write = write
     }
-    return { text: all, json: JSON.parse(written.join('')), sends: wire.sends.domain }
+    return { text: all, json: JSON.parse(written.join('')), sends: wire.sends.domain, attempts }
   }
   const resend = `astrale instance create demo --operation ${OPERATION} --admin eu --fleet @shared --organization @org --creds '<credential>'`
   const denied = { error: { code: 2004, message: 'Access denied.' } }
@@ -222,6 +229,112 @@ describe('instance creation journey', () => {
       expect(text).toContain(`Get its outcome, or start it once if it never did: ${resend}`)
       expect(json).toMatchObject({ operation: OPERATION, resend })
     }
+  })
+
+  test('a creation the Kernel declared undispatched started nothing; else it may have', async () => {
+    for (const declared of [true, undefined] as const) {
+      const kernel = refusedForNow('SERVER_DRAINING', declared, 1_000)
+      const { text, attempts } = await failedCreate([], { kernel })
+      expect(attempts).toBe(1)
+      expect(text).toContain('Retry later.')
+      expect(text.includes('Outcome unknown')).toBe(declared === undefined)
+    }
+  })
+
+  test('a refusal Admin passed on is not sent again, whatever time is left', async () => {
+    const { sends, text } = await failedCreate([
+      refusedForNow('SERVER_DRAINING'),
+      { value: 'a second send' },
+    ])
+    expect(sends).toBe(1)
+    expect(text).toContain('Outcome unknown')
+  })
+
+  test('the printed command keeps the Admin target and the identity of the creation', async () => {
+    const { json } = await failedCreate([internal], {
+      opts: {
+        adminUrl: 'https://admin.example/api',
+        domainIssuer: 'https://domain.example',
+        as: 'ada',
+      },
+    })
+    expect(json.resend).toBe(
+      `astrale instance create demo --operation ${OPERATION} --admin-url https://admin.example/api --domain-issuer https://domain.example --fleet @shared --as ada --creds '<credential>'`,
+    )
+  })
+
+  /** What an interrupt says while the step `at` of a creation runs, to a person and in --json. */
+  async function interruptedAt(at: 'read' | 'create' | 'pending' | 'activate') {
+    const never = new Promise<never>(() => {})
+    const said = async (machine: boolean) => {
+      const exit = spyOn(process, 'exit').mockImplementation(() => undefined as never)
+      const written: string[] = []
+      const write = process.stderr.write
+      process.stderr.write = ((chunk: string) => written.push(chunk) > 0) as typeof write
+      const before = process.listeners('SIGINT')
+      try {
+        let reached = () => {}
+        const there = new Promise<void>((resolve) => (reached = resolve))
+        const stop = () => {
+          reached()
+          return never
+        }
+        const run = journey({
+          createOwnedInstance: mock(async (_opts, _slug, _operation, selected, sending) => {
+            selected?.('@shared')
+            if (at === 'read') return stop()
+            sending?.()
+            return at === 'create' ? stop() : at === 'pending' ? pending : ready
+          }),
+          ...(at === 'pending' ? { sleep: mock(stop) } : {}),
+          ...(at === 'activate' ? { activateInstance: stop } : {}),
+        })
+        const { all } = await human(async () => {
+          void provision(machine ? { json: true } : { ci: false }, run)
+          await there
+          for (const listener of process.listeners('SIGINT'))
+            if (!before.includes(listener)) (listener as () => void)()
+        })
+        expect(exit.mock.calls).toEqual([[130]])
+        return machine ? JSON.parse(written.join('')) : all
+      } finally {
+        for (const listener of process.listeners('SIGINT'))
+          if (!before.includes(listener)) process.off('SIGINT', listener)
+        process.stderr.write = write
+        exit.mockRestore()
+      }
+    }
+    return { text: (await said(false)) as string, json: await said(true) }
+  }
+
+  test('an interrupt after the creation was sent names its operation and the command that repeats it', async () => {
+    const command = `astrale instance create demo --operation ${OPERATION} --fleet @shared --creds '<credential>'`
+    const sent = await interruptedAt('create')
+    expect(sent.text).toContain('Interrupted before Admin answered the creation.')
+    expect(sent.text).toContain(
+      `Outcome unknown: the creation may have started under operation ${OPERATION}.`,
+    )
+    expect(sent.text).toContain(`Get its outcome, or start it once if it never did: ${command}`)
+    expect(sent.json).toEqual({
+      error: 'INTERRUPTED',
+      message: 'Interrupted before Admin answered the creation.',
+      operation: OPERATION,
+      resend: command,
+    })
+    for (const at of ['pending', 'activate'] as const) {
+      const { text, json } = await interruptedAt(at)
+      expect(text).toContain(
+        'Interrupted: Admin accepted the creation, and stopping here does not cancel it.',
+      )
+      expect(text).toContain(`Continue it: ${command}`)
+      expect(json).toMatchObject({ error: 'INTERRUPTED', operation: OPERATION, resend: command })
+    }
+    const unsent = await interruptedAt('read')
+    expect(unsent.text).toContain('Interrupted before the creation was sent.')
+    expect(unsent.json).toEqual({
+      error: 'INTERRUPTED',
+      message: 'Interrupted before the creation was sent.',
+    })
   })
 
   test('a creation that started nothing names no operation to repeat', async () => {

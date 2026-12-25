@@ -5,9 +5,15 @@ import { open, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { refusedForNow, routedDomain } from '../../../__tests__/fixtures/routed-domain'
+import {
+  refusedForNow,
+  routedDomain,
+  type WireAnswer,
+} from '../../../__tests__/fixtures/routed-domain'
+import { markSentAgain } from '../../../connection/reasons'
 import { AstraleError } from '../../../errors'
 import { connectAdminRegistry } from '../client'
+import { registryFailure } from '../failure'
 import { RegistryError } from '../model'
 import {
   BUNDLE_MEDIA_TYPE,
@@ -562,6 +568,60 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
     )
     expect(once.message).not.toContain('may have applied')
     expect(once.details).toEqual({ status: 2004 })
+  })
+
+  test('a declaration of the Kernel is worth that of a Domain', async () => {
+    const denied = { error: { code: 2004, message: 'Access denied.' } }
+    const kernel = (later: WireAnswer) =>
+      publishOver(
+        routedDomain({
+          timeoutMs: 400,
+          kernel: (send) => (send === 1 ? refusedForNow('SERVER_DRAINING', true, 100) : later),
+          domain: () => ({ value: null }),
+        }),
+      )
+    expect((await kernel(refusedForNow('SERVER_DRAINING', true, 1_000))).message).toBe(
+      'Admin could not make the change now; nothing changed. Rerun the same command.',
+    )
+    const refused = await kernel(denied)
+    expect(refused.message).toBe(
+      'Admin refused this caller: the change needs domain_admin on the Domain.',
+    )
+    expect(refused.details).toEqual({ status: 2004 })
+  })
+
+  test('no answer to the last send speaks for one before it', async () => {
+    const after = (last: () => WireAnswer) =>
+      publishOver(
+        routedDomain({
+          kernel: (send) => (send === 1 ? refusedForNow('INSTANCE_MAINTENANCE') : last()),
+          domain: () => ({ value: null }),
+        }),
+      )
+    const notSubmitted = {
+      error: {
+        code: 5001,
+        message: 'Unavailable.',
+        data: { code: 'MUTATION_BACKEND_UNAVAILABLE', details: {} },
+      },
+    }
+    const refusedConnection = Object.assign(new Error('refused'), { code: 'ConnectionRefused' })
+    for (const last of [
+      () => notSubmitted,
+      () => {
+        throw refusedConnection
+      },
+    ]) {
+      const { message, details } = await after(last)
+      expect(message).toContain('the change may have applied')
+      expect(message).not.toContain('nothing changed')
+      expect(details).toMatchObject({ delivery: 'unknown', retryable: true })
+    }
+    // A failure known to precede its own send still says nothing of an earlier one.
+    const unsent = TransportError.invocation('refused', { phase: 'connect', delivery: 'not-sent' })
+    expect(registryFailure(unsent, 'change').message).toBe('Admin did not answer.')
+    markSentAgain(unsent)
+    expect(registryFailure(unsent, 'change').message).toContain('the change may have applied')
   })
 
   test('a change whose first read is refused sent nothing that could apply', async () => {

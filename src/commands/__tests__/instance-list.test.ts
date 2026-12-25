@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test'
 
 import type { InstanceInfo } from '../../admin/instance'
 
-import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
+import {
+  refusedForNow,
+  routedDomain,
+  type WireAnswer,
+} from '../../__tests__/fixtures/routed-domain'
 import { createPathCall } from '../../connection'
 import { AstraleError } from '../../errors'
 import {
@@ -114,22 +118,64 @@ describe('Admin inventory failures', () => {
     await expect(readAdminInventory(denied, { sleep })).rejects.toThrow('Access denied.')
     expect(denied.attempts()).toBe(1)
     expect(delays).toEqual([])
+  })
 
-    // Over a real Session: its transport resends until its deadline what was declared undispatched,
-    // and leaves to this read a refusal a Function passed on.
-    for (const [declared, sends] of [
-      [true, 2],
-      [undefined, 5],
+  /** One inventory read over a real Session within `timeoutMs`: its sends, its pauses, its time. */
+  async function read(answer: WireAnswer, timeoutMs: number, from: 'kernel' | 'domain' = 'domain') {
+    const wire = routedDomain({
+      timeoutMs,
+      domain: () => answer,
+      ...(from === 'kernel' ? { kernel: () => answer } : {}),
+    })
+    const pauses: number[] = []
+    const began = performance.now()
+    const call = createPathCall('/:admin.example:function.list', {})
+    await expect(
+      readAdminInventory((left) => wire.session.call(call, { timeoutMs: left }), {
+        timeoutMs,
+        sleep: async (ms) => {
+          pauses.push(ms)
+          await Bun.sleep(ms)
+        },
+      }),
+    ).rejects.toMatchObject({ code: 5001 })
+    wire.session.close()
+    return { sends: wire.sends[from], pauses, elapsed: performance.now() - began }
+  }
+
+  test('ends within --timeout and never before the delay a refusal asks for', async () => {
+    for (const [from, declared] of [
+      ['kernel', undefined],
+      ['kernel', true],
+      ['domain', undefined],
+      ['domain', true],
     ] as const) {
-      const wire = routedDomain({
-        timeoutMs: 400,
-        domain: () => refusedForNow('SERVER_DRAINING', declared, 100),
-      })
-      const read = () => wire.session.call(createPathCall('/:admin.example:function.list', {}))
-      await expect(readAdminInventory(read, { sleep })).rejects.toMatchObject({ code: 5001 })
-      expect(wire.sends.domain).toBe(sends)
-      expect(delays.splice(0)).toHaveLength(sends === 5 ? 4 : 0)
-      wire.session.close()
+      const refusal = refusedForNow('SERVER_DRAINING', declared, 1_000)
+      const { sends, pauses, elapsed } = await read(refusal, 500, from)
+      expect([from, sends, pauses]).toEqual([from, 1, []])
+      expect(elapsed).toBeLessThan(500)
+    }
+    const passedOn = await read(refusedForNow('SERVER_DRAINING', undefined, 250), 700)
+    expect(passedOn.pauses).toEqual([250, 300])
+    expect(passedOn.elapsed).toBeLessThan(700)
+    // Without a delay of its own, a backend failure is still read again, within the same time.
+    const down = await read({ error: { code: 5001, message: 'Unavailable.' } }, 300)
+    expect(down.pauses).toEqual([100])
+    expect(down.elapsed).toBeLessThan(300)
+  })
+
+  test('does not read again what the transport already sent again', async () => {
+    for (const [from, declared] of [
+      ['kernel', undefined],
+      ['kernel', true],
+      ['domain', true],
+    ] as const) {
+      const { sends, pauses } = await read(
+        refusedForNow('SERVER_DRAINING', declared, 100),
+        400,
+        from,
+      )
+      expect([from, sends, pauses]).toEqual([from, 2, []])
     }
   })
 })

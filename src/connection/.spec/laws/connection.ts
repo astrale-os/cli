@@ -191,7 +191,7 @@ export const CLI_CONNECTION_TIMEOUT = defineLaw({
 export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
   id: 'CLI-CONNECTION-REFUSAL-RESEND',
   statement:
-    'When an invocation is refused with a Protocol retry delay and the refusal proves that nothing of it ran, a CLI Session waits that delay and sends it again within the request timeout. A refusal of the Kernel proves it; one from the address of a Domain proves it only when its response declares the request undispatched, and otherwise surfaces at once, its outcome unknown. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. Whatever ends a request sent to the Kernel again says nothing of the sends before it: its outcome is unknown unless an Execution is named. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
+    'When an invocation is refused with a Protocol retry delay and the refusal proves that nothing of it ran, a CLI Session waits that delay and sends it again within the request timeout. A refusal of the Kernel proves it; one from the address of a Domain proves it only when its response declares the request undispatched, and otherwise surfaces at once, its outcome unknown. A declaration beside a failure without a retry delay means nothing. One call may be sent again without that proof, by its own command: one that carries its own request id and is found by it, as an issue report is. That command, and one that only reads, repeats its call after the delay asked for and within the time of the command, and never repeats what the Session already sent again. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. That nothing ran does not prove that nothing was recorded: whatever ends a request sent to the Kernel again says nothing of the sends before it, and its outcome is unknown unless an Execution is named. One function decides when a declaration proves that nothing was left behind either: always from the address of a Domain, and from the Kernel only for a call its command knows to be of a plain Function of a Domain on its own server, never for an install, an uninstall, a durable Function or a callable the command does not know. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
   tests: [
     {
       file: '__tests__/resend.test.ts',
@@ -220,6 +220,10 @@ export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
     {
       file: '__tests__/resend.test.ts',
       id: 'TEST-CLI-CONNECTION-RESENDS-UNDISPATCHED',
+    },
+    {
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-KERNEL-DECLARATION-NEEDS-PLAIN',
     },
     {
       file: '../commands/__tests__/call.test.ts',

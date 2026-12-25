@@ -182,7 +182,10 @@ export class ShellCannotInvite extends Error {
   }
 }
 
-/** `User.create` writes nothing when the Kernel refuses it, so an older Shell's refusal is a clean fallback. */
+/**
+ * `User.create` is a plain Function. It writes nothing when the Kernel refuses it, so an older
+ * Shell's refusal is a clean fallback.
+ */
 async function creatingUser<Value>(create: () => Promise<Value>): Promise<Value> {
   try {
     return await create()
@@ -193,7 +196,7 @@ async function creatingUser<Value>(create: () => Promise<Value>): Promise<Value>
     if (cause instanceof ResponseError && refusesOlderUserCreate(cause)) {
       throw new ShellCannotInvite('its User.create takes another input')
     }
-    if (requestState(cause).kind === 'unknown') {
+    if (requestState(cause, { plain: true }).kind === 'unknown') {
       throw new EffectFailure(cause, {
         again:
           'Run the same command again: it finds the account by its email and finishes the invitation.',
@@ -278,9 +281,10 @@ function invitationStatus(output: unknown): string {
 }
 
 /**
- * `Invitation.send` runs once the account exists and holds its profile, so a failure here says what
- * already happened. A Shell older than `expiresInDays` has a strict input that refuses the field: the
- * CLI says so rather than dropping the lifetime the caller asked for.
+ * `Invitation.send` is durable, so a refusal of the Kernel, a declared one included, does not prove
+ * that no run was recorded. It runs once the account exists and holds its profile, so a failure here
+ * says what already happened. A Shell older than `expiresInDays` has a strict input that refuses the
+ * field: the CLI says so rather than dropping the lifetime the caller asked for.
  */
 async function sendingInvitation<Value>(
   request: InstanceInvitationRequest,

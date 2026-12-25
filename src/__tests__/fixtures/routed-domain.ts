@@ -20,6 +20,8 @@ export type WireAnswer =
       }
       /** The hop that answered declares that it dispatched nothing of the request. */
       readonly undispatched?: true
+      /** Another value of the field that declares it. */
+      readonly declaration?: string
     }
 
 /** A refusal for now, as a hop gives it itself or as a Function passes on the one it met. */
@@ -59,7 +61,10 @@ export function routedDomain(input: {
     }
     return 'value' in answer
       ? reply({ requestId, invocation, result: answer.value })
-      : reply({ requestId, invocation, error: answer.error }, answer.undispatched)
+      : reply(
+          { requestId, invocation, error: answer.error },
+          answer.declaration ?? (answer.undispatched ? '?1' : undefined),
+        )
   }
   const session = new ClientSession(
     createClientSessionOptions(
@@ -73,13 +78,13 @@ export function routedDomain(input: {
   return { session, sends }
 }
 
-function reply(body: object, undispatched?: true): Response {
+function reply(body: object, declaration?: string): Response {
   return new Response(JSON.stringify(body), {
     status: 'error' in body ? 503 : 200,
     headers: {
       'cache-control': 'no-store',
       'content-type': 'application/vnd.astrale+json',
-      ...(undispatched === undefined ? {} : { 'x-astrale-undispatched': '?1' }),
+      ...(declaration === undefined ? {} : { 'x-astrale-undispatched': declaration }),
     },
   })
 }

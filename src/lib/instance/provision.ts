@@ -6,7 +6,7 @@ import type { KernelCommandOpts } from '../../connection'
 import type { AdminTargetCommandOpts } from '../admin/target'
 import type { ImportedInstanceRootIdentity } from './root-identity'
 
-import { EffectFailure } from '../../connection/effect'
+import { EffectFailure, operationUnknown, type FailureNotes } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
 import { reasonCode, requestState } from '../../connection/reasons'
 import { targetFlags } from '../../connection/target'
@@ -16,7 +16,7 @@ import { activateInstance, type InstanceActivation } from '../admin/activation'
 import { createOwnedInstance } from '../admin/instances'
 import { randomOperationId } from '../idempotency'
 import { shellCommand } from '../shell-command'
-import { withSpinner } from '../terminal/log'
+import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
 import { validateSlug } from '../validation'
 import { bookmarkCreatedInstance } from './bookmarks'
@@ -56,6 +56,8 @@ export type ProvisionResult = {
 const SAGA_TIMEOUT_MS = '120000'
 const PROVISION_WINDOW_MS = 10 * 60_000
 const RETRY_DELAY_MS = 1_000
+/** What is known of Admin's `Fleet.createInstance`. */
+const CREATE_INSTANCE = { plain: true } as const
 const INSTANCE_CREATE_OPERATION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u
 
 interface ProvisionDependencies {
@@ -105,6 +107,14 @@ export async function provisionInstance(
       ? deps.operationId()
       : acceptInstanceCreateOperationId(opts.operation)
   const deadline = deps.now() + PROVISION_WINDOW_MS
+  // What Ctrl-C can say of the creation, from its first send until the command ends.
+  let progress: CreateProgress = 'unsent'
+  const onInterrupt = () =>
+    renderInterruptedCreate(
+      progress,
+      { id: operationId, resend: createCommand(slug, operationId, createOpts) },
+      machine,
+    )
 
   const runProvision = () =>
     withSpinner(
@@ -128,10 +138,12 @@ export async function provisionInstance(
               },
               () => {
                 sending = true
+                if (progress === 'unsent') progress = 'sent'
               },
             )
           } catch (error) {
-            maybeStarted ||= sending && requestState(error).kind === 'unknown'
+            maybeStarted ||= sending && requestState(error, CREATE_INSTANCE).kind === 'unknown'
+            if (!maybeStarted && progress === 'sent') progress = 'unsent'
             const refused = refusedCreate(error, {
               slug,
               operationId,
@@ -153,6 +165,7 @@ export async function provisionInstance(
             await deps.sleep(RETRY_DELAY_MS)
             continue
           }
+          progress = 'accepted'
           if (created.state === 'ready') break
           if (created.state !== 'provisioning') {
             throw new AstraleError(
@@ -168,6 +181,7 @@ export async function provisionInstance(
         return created
       },
       {
+        onInterrupt,
         success: (created) =>
           created.state === 'ready'
             ? `Instance provisioned: ${slug} ${chalk.dim(`(${created.url})`)}`
@@ -186,7 +200,9 @@ export async function provisionInstance(
   }
   let access: NonNullable<ProvisionResult['access']>
   try {
-    access = await deps.activateInstance(created, opts)
+    access = await withSpinner('', false, () => deps.activateInstance(created, opts), {
+      onInterrupt,
+    })
   } catch (cause) {
     access = {
       status: 'pending',
@@ -243,7 +259,7 @@ export async function provisionInstance(
             bookmark: false,
             replace: 'same-issuer',
           }),
-        { success: (result) => `Root identity imported: ${result.name}` },
+        { onInterrupt, success: (result) => `Root identity imported: ${result.name}` },
       )
     } catch (error) {
       rootIdentityError = error
@@ -291,12 +307,57 @@ function instanceCreateOptions(opts: ProvisionOpts): ProvisionOpts {
   return { ...opts, timeout: opts.timeout ?? SAGA_TIMEOUT_MS }
 }
 
+/** Whether Admin was sent the creation, and whether it answered that it accepted it. */
+type CreateProgress = 'unsent' | 'sent' | 'accepted'
+
+/** What stopping `instance create` leaves behind: it cancels nothing at Admin. */
+function renderInterruptedCreate(
+  progress: CreateProgress,
+  operation: { readonly id: string; readonly resend: string },
+  machine: boolean,
+): void {
+  const { message, fields, lines } = interruptedCreate(progress, operation)
+  if (machine) {
+    process.stderr.write(`${JSON.stringify({ error: 'INTERRUPTED', message, ...fields })}\n`)
+    return
+  }
+  log.warn(message)
+  for (const line of lines) log.dim(`  ${line}`)
+}
+
+function interruptedCreate(
+  progress: CreateProgress,
+  operation: { readonly id: string; readonly resend: string },
+): { readonly message: string } & Pick<FailureNotes, 'fields' | 'lines'> {
+  const { id, resend } = operation
+  switch (progress) {
+    case 'unsent':
+      return { message: 'Interrupted before the creation was sent.', fields: {}, lines: [] }
+    case 'sent':
+      return {
+        message: 'Interrupted before Admin answered the creation.',
+        ...operationUnknown(operation),
+      }
+    case 'accepted':
+      return {
+        message: 'Interrupted: Admin accepted the creation, and stopping here does not cancel it.',
+        fields: { operation: id, resend },
+        lines: [`operation: ${id}`, `Continue it: ${resend}`],
+      }
+  }
+}
+
 /** The command that sends the same creation again: its operation, target, Fleet and identity. */
 function createCommand(slug: string, operationId: string, opts: ProvisionOpts): string {
   const flag = (name: string, value: string | undefined) =>
     value === undefined ? [] : [name, value]
   return shellCommand([
-    ...['astrale', 'instance', 'create', slug, '--operation', operationId],
+    'astrale',
+    'instance',
+    'create',
+    slug,
+    '--operation',
+    operationId,
     ...flag('--admin', opts.admin),
     ...flag('--admin-url', opts.adminUrl),
     ...flag('--domain-issuer', opts.domainIssuer),

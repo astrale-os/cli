@@ -148,7 +148,7 @@ export function passedOnNotes(
  * A creation whose outcome is unknown. Only its own operation can tell, and starts it once if it
  * never did; a new one can be refused for the name the first one took, or take it in its place.
  */
-function operationUnknown({ id, resend }: NonNullable<SentCall['operation']>): FailureNotes {
+export function operationUnknown({ id, resend }: NonNullable<SentCall['operation']>): FailureNotes {
   return {
     fields: { operation: id, resend },
     lines: [

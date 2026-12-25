@@ -112,15 +112,21 @@ Every ClientSession also pools its HTTP Clients through `resend`. An invocation 
 Protocol retry delay (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`, `INSTANCE_MAINTENANCE`) is sent again
 after that delay when the refusal proves that nothing of it ran, while the next attempt can still end
 within the request timeout, so a command outlives a Host upgrade that keeps its Instance closed for
-less than `--timeout`. Who answered decides what the refusal proves. The Kernel runs no Function of a
-Domain served elsewhere, so its refusal always does. A Domain's address can answer with the refusal
-one of its Functions met after it wrote, so its refusal does only when the hop that answered declared,
-in the undispatched response field, that it dispatched nothing; any other one surfaces at once.
+less than `--timeout`. A refusal proves it when the hop that answered declared, in the undispatched
+response field, that it dispatched nothing, whichever address answered. Without that field, who
+answered decides. The Kernel runs no Function of a Domain served elsewhere, so its refusal does. A
+Domain's address can answer with the refusal one of its Functions met after it wrote, so its refusal
+does not, and surfaces at once. A call that carries its own request id and is found by it, an issue
+report, may be sent again without that proof: its command does it, not `resend`, as a command that
+only reads does.
 The Kernel Client has the same rule for that field. The CLI keeps its own beneath it because the
 Client never sends again what the Kernel refuses without declaring it, and gives up once less than a
 whole Host hold is left of the deadline, which a short `--timeout` is from the start.
-A refusal of the Kernel can follow the record of an Execution whose own answer it lost, so what ends a
-request sent to it again says nothing of the sends before it. Sent again it is the same request: an
+A refusal of the Kernel can follow the record of an Execution whose own answer it lost, and some
+released Kernels declare one of those undispatched. So what ends a request sent to it again says
+nothing of the sends before it, unless each was declared and the command knows that it calls a plain
+Function of a Domain on its own server, for which the Kernel records nothing. `reasons` decides that
+in one place, `declarationProves`. Sent again it is the same request: an
 install under its operation starts once.
 Transport failures whose outcome is unknown and OUTCOME_UNKNOWN are never resent; streaming and
 binary calls keep the Session's own Client.

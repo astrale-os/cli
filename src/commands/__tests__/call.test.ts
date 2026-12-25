@@ -466,7 +466,7 @@ describe('call command durable answer', () => {
       callCommand(
         '/:jobs.example:function.publish',
         [],
-        { json: true },
+        { json: true, data: '{}' },
         {
           runKernelCommand: async (input) =>
             void answered.push(
@@ -481,6 +481,35 @@ describe('call command durable answer', () => {
     expect(text).toContain('It may have run: check before repeating it.')
     expect(runs).toBe(1)
     wire.session.close()
+  })
+
+  test('a call the Kernel refused may have run, declared or not: it can be a durable one', async () => {
+    for (const [from, declared, said] of [
+      ['kernel', true, true],
+      ['kernel', undefined, true],
+      ['domain', true, false],
+    ] as const) {
+      const refusal = refusedForNow('SERVER_DRAINING', declared, 1_000)
+      const wire = routedDomain({
+        timeoutMs: 100,
+        domain: () => refusal,
+        ...(from === 'kernel' ? { kernel: () => refusal } : {}),
+      })
+      const { text } = await failure(() =>
+        callCommand(
+          '/:jobs.example:function.publish',
+          [],
+          { data: '{}' },
+          {
+            runKernelCommand: async (input) =>
+              void (await input.fn({ session: wire.session } as unknown as ConnectionContext)),
+            output: () => {},
+          },
+        ),
+      )
+      wire.session.close()
+      expect([from, declared, text.includes('It may have run')]).toEqual([from, declared, said])
+    }
   })
 
   /** `call` through a real Client session, whose transport alone is replaced by one refusal. */

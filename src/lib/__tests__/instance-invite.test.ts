@@ -382,6 +382,45 @@ describe('instance invite through the Instance Shell', () => {
     })
   })
 
+  /** An invitation whose Shell answers the step `refused` over a real Session. */
+  async function invitedOver(refused: 'call' | 'dispatch', from: 'kernel' | 'domain') {
+    const { shell, caller } = fixture()
+    const refusal = refusedForNow('SERVER_DRAINING', true, 1_000)
+    const wire = routedDomain({
+      timeoutMs: 100,
+      domain: () => refusal,
+      ...(from === 'kernel' ? { kernel: () => refusal } : {}),
+    })
+    const { session } = shell
+    const failure = await inviteThroughShell(
+      {
+        ...shell,
+        session: {
+          call: session.call.bind(session),
+          dispatch: session.dispatch.bind(session),
+          [refused]: wire.session[refused].bind(wire.session),
+        } as never,
+      },
+      caller,
+      { email: 'person@example.com', profile: 'member' },
+    ).catch((error: unknown) => error)
+    wire.session.close()
+    return (await human(() => formatKernelError(failure, false))).all
+  }
+
+  test('a declaration of the Kernel proves nothing of the durable Invitation.send', async () => {
+    expect(await invitedOver('dispatch', 'domain')).toContain(
+      'The account of person@example.com is ready in the Instance, but its Shell could not start the invitation.',
+    )
+    expect(await invitedOver('dispatch', 'kernel')).toContain(
+      'its Shell did not confirm that the invitation started.',
+    )
+    // User.create is a plain Function: declared by either, it did not run.
+    for (const from of ['kernel', 'domain'] as const) {
+      expect(await invitedOver('call', from)).not.toContain('may have run')
+    }
+  })
+
   test('refuses an account that is not an exact Node', async () => {
     const { shell, caller } = fixture({ created: { user: '/:shell.astrale.ai', created: true } })
     await expect(

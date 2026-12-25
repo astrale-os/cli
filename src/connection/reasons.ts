@@ -50,6 +50,11 @@ export interface RequestKnowledge {
   /** The same request was sent before: what happens to this send says nothing of that one. */
   readonly sentBefore?: boolean
   /**
+   * It calls a plain Function, not a durable one, of a Domain on its own server: the Kernel records
+   * nothing for it. Absent, the command cannot tell.
+   */
+  readonly plain?: boolean
+  /**
    * It is an install or uninstall, so an answer {@link installRefused} reads shows that this send
    * started nothing. Under a `fresh` operation, one its command made, no other request used that
    * operation, so nothing started; a request sent before may use a `named` one.
@@ -63,8 +68,9 @@ export interface RequestKnowledge {
  * The one place that decides what a failure says of the request it ended. Only a failure known to
  * precede the send, a Kernel answer that is a refusal, or one declared undispatched, says that
  * nothing started: every other one, an interrupt or an answer this CLI cannot read included, leaves
- * the outcome unknown. So does any failure of a request the CLI's transport sent to the Kernel
- * again: it speaks of the last send alone.
+ * the outcome unknown. So does any failure of a request the CLI's transport sent again after a
+ * refusal of the Kernel, unless that one proves that nothing was left behind ({@link
+ * declarationProves}): it speaks of the last send alone.
  *
  * A refusal its code alone shows is `refused` for an install or uninstall too, although an Execution
  * may be recorded that no run follows: nothing of it runs unless that operation is sent again. This
@@ -72,7 +78,7 @@ export interface RequestKnowledge {
  */
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
-  const kind = sentAgain(error) ? 'unknown' : failedSend(error, known)
+  const kind = sentAgain(error, known) ? 'unknown' : failedSend(error, known)
   if (kind === 'unknown') {
     const execution = known.installation === undefined ? undefined : recordedExecution(error)
     return { kind, ...(execution === undefined ? {} : { execution }) }
@@ -87,25 +93,59 @@ export function requestState(error: unknown, known: RequestKnowledge = {}): Requ
   return { kind, ...(recordedNothing ? { recordedNothing } : {}) } as RequestState
 }
 
-/** The failures of requests the transport sent to the Kernel more than once, as each surfaced. */
-const SENT_AGAIN = new WeakSet<object>()
+/** Whose address answered: the Kernel itself, or the Domain it routed the request to. */
+export type Hop = 'kernel' | 'domain'
 
-/** Keep that `failure` ended a request the transport had already sent before. */
-export function markSentAgain(failure: unknown): void {
-  if (typeof failure === 'object' && failure !== null) SENT_AGAIN.add(failure)
+/**
+ * Whether a refusal by which `hop` declared that it dispatched nothing of a request proves that the
+ * request left nothing behind. This is the one place that decides it. From the address of a Domain it
+ * does. From the Kernel's it does only for a `plain` Function of a Domain on its own server, which
+ * the Kernel only redirects to. Where the Kernel records an Execution, for an install, an uninstall
+ * or a durable Function, some released Kernels can declare it after a record whose own answer was
+ * lost. Once every Host runs a Kernel that no longer does, it is always a proof.
+ */
+function declarationProves(hop: Hop, plain: boolean | undefined): boolean {
+  return hop === 'domain' || plain === true
+}
+
+/** The declared refusals, each with the hop whose response declared it. */
+const UNDISPATCHED = new WeakMap<object, Hop>()
+
+/** Keep that `hop` declared, with this refusal, that it dispatched none of the request. */
+export function markUndispatched(refusal: ResponseError, hop: Hop): void {
+  UNDISPATCHED.set(refusal, hop)
+}
+
+/** The hop that declared, with this refusal, that it dispatched none of the request. */
+export function undispatchedBy(failure: unknown): Hop | undefined {
+  return typeof failure === 'object' && failure !== null ? UNDISPATCHED.get(failure) : undefined
+}
+
+/** Whether `failure` is a declared refusal that proves that its send left nothing behind. */
+export function undispatched(failure: unknown, { plain }: RequestKnowledge = {}): boolean {
+  const hop = undispatchedBy(failure)
+  return hop !== undefined && declarationProves(hop, plain)
+}
+
+/**
+ * The failures of requests the Kernel was sent more than once, as each surfaced: whether it declared
+ * each refusal before the last send undispatched. What a Domain is sent again it always declared.
+ */
+const SENT_AGAIN = new WeakMap<object, { readonly declared: boolean }>()
+
+/** Keep that `failure` ended a request the Kernel had refused before, and how. */
+export function markSentAgain(
+  failure: unknown,
+  before: { readonly declared: boolean } = { declared: false },
+): void {
+  if (typeof failure === 'object' && failure !== null) SENT_AGAIN.set(failure, before)
 }
 
 /** Whether `failure` ended a request sent before, by a send that may have left something behind. */
-export function sentAgain(failure: unknown): boolean {
-  return typeof failure === 'object' && failure !== null && SENT_AGAIN.has(failure)
-}
-
-/** The refusals of a Domain whose response declared that nothing of the request was dispatched. */
-const UNDISPATCHED = new WeakSet<object>()
-
-/** Keep that the hop that answered with `refusal` declared that it dispatched none of the request. */
-export function markUndispatched(refusal: ResponseError): void {
-  UNDISPATCHED.add(refusal)
+export function sentAgain(failure: unknown, { plain }: RequestKnowledge = {}): boolean {
+  if (typeof failure !== 'object' || failure === null) return false
+  const before = SENT_AGAIN.get(failure)
+  return before !== undefined && !(before.declared && declarationProves('kernel', plain))
 }
 
 /** The refusals for now of a Domain whose response declared nothing: a Function can pass them on. */
@@ -121,18 +161,14 @@ export function passedOn(failure: unknown): boolean {
   return typeof failure === 'object' && failure !== null && PASSED_ON.has(failure)
 }
 
-/** Whether a Domain's address refused the request before any of it ran, and declared it. */
-export function undispatched(failure: unknown): boolean {
-  return typeof failure === 'object' && failure !== null && UNDISPATCHED.has(failure)
-}
-
 function failedSend(
   error: unknown,
-  { installation, entries }: RequestKnowledge = {},
+  known: RequestKnowledge = {},
 ): 'unsent' | 'refused' | 'unknown' {
+  const { installation, entries } = known
   if (error instanceof ResponseError) {
     return outcomeUnknown(error.code) &&
-      !undispatched(error) &&
+      !undispatched(error, known) &&
       !(installation !== undefined && installRefused(error, entries))
       ? 'unknown'
       : 'refused'
