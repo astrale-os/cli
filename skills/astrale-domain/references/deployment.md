@@ -65,6 +65,9 @@ The replaced issuer keeps serving its in-flight work while it drains; `--revoke-
 the activation. Without consent: ISSUER_CHANGE_NOT_CONSENTED before anything is sent;
 `details.origins` lists every change.
 
+Consent is not enough for an identity other than Root: the installed version must confirm the new
+issuer as its own. Otherwise only Root may install it.
+
 ## Authority an install needs
 
 Kernel authority, separate from the registry's rights:
