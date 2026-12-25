@@ -110,9 +110,10 @@ globalThis.fetch = (async (input, init) => {
                       id: 'execution-1',
                       function: 'function-1',
                       version: `sha256:${'e'.repeat(64)}`,
-                      state: 'completed',
                       createdAt: '2026-10-12T00:00:00Z',
-                      outcome: { kind: 'completed', value: 42 },
+                      ...(pending
+                        ? { state: 'pending' }
+                        : { state: 'completed', outcome: { kind: 'completed', value: 42 } }),
                     }
                   : target.endsWith('.result')
                     ? { kind: 'completed', value: 42 }

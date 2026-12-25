@@ -37,6 +37,7 @@ import {
   runningReport,
   conflictFailure,
   replayLine,
+  outcomeKnown,
   stillRunning,
   type Lifecycle,
 } from '../../connection/installation-result'
@@ -94,9 +95,8 @@ import {
 
 /**
  * How long the CLI's read of a deployment that answers 503 (not serving yet) is retried. Only that
- * read is retried: the Kernel refuses its own failed read as SCHEMA_BACKEND_FAILED with empty
- * details, the code it also gives backend failures, so a refused install is never sent again
- * (AM-97).
+ * read is retried: the Kernel refuses its own failed read as SCHEMA_BACKEND_FAILED, the code it also
+ * gives backend failures, so a refused install is never sent again (AM-97).
  */
 const NOT_YET_ACTIVE_WINDOW_MS = 60_000
 
@@ -560,6 +560,7 @@ async function sendInstall(
       revisions: request.domains.flatMap(({ currentRevision }) => currentRevision ?? []),
       releases: request.domains.flatMap(({ release }) => release.digest ?? []),
       consents: consentedOrigins(references),
+      addresses: request.domains.map(({ release }) => release.url),
     },
     // A version is named again by the exact one it resolved to: a line could resolve to a newer
     // version meanwhile.
@@ -658,8 +659,8 @@ async function sendInstall(
     },
   })
   if (failure !== undefined) {
-    // Only a refusal the pre-check predicts is shown beside it. A transport failure or an unknown
-    // outcome is never replaced by the proposed install.
+    // Only a refusal the pre-check predicts is shown beside it, and only one that ended this
+    // install: beside an unknown outcome, the proposed install could be a second one.
     const predicted = [
       'SCHEMA_ARTIFACT_INVALID',
       'SCHEMA_DEPENDENCY_INCOMPATIBLE',
@@ -672,7 +673,8 @@ async function sendInstall(
           ? (reasonCode(failure.error.reason) ?? '')
           : '',
     )
-    return predicted ? { ...failure, ...precheck } : failure
+    const ended = failure.lifecycle !== undefined && outcomeKnown(failure.lifecycle, failure.error)
+    return predicted && ended ? { ...failure, ...precheck } : failure
   }
   if (mismatched.length > 0) return { error: pinMismatchError(mismatched), render: 'input' }
   return undefined
@@ -1151,11 +1153,7 @@ async function watchSession(
   let { status } = installation
   const started = deps.now()
   let took = 0
-  while (
-    status.outcome === undefined &&
-    status.state !== 'paused' &&
-    status.detail?.phase !== 'awaiting'
-  ) {
+  while (stillRunning(status) && status.detail?.phase !== 'awaiting') {
     const now = deps.now()
     const left = deadline - now
     if (left <= 0) break

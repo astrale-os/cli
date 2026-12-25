@@ -13,6 +13,7 @@ export default defineLayout({
     'index.ts',
     'installed-issuer.ts',
     'lifetime.ts',
+    'outcome.ts',
     'reasons.ts',
     'resend.ts',
     'self.ts',

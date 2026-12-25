@@ -15,17 +15,18 @@ Behavior:
   reports success only after completion. An installation that ended failed
   exits 2, one refused as an operation conflict or while another schema change
   is active (SCHEMA_CHANGE_ACTIVE) exits 5, any other failure exits 1. One
-  still running when the CLI stops waiting (--timeout, or --no-wait) is no
+  not ended when the CLI stops waiting (--timeout, or --no-wait) is no
   failure: the CLI prints its execution and the commands that follow it and
   exits 0 (--json on stdout: no "changed", "follow" waits for it). --json
   retains its execution ID and exact status.
   An operation names one request and its outcome is final. Follow an
   installation by its execution ("observe": execution status, "follow":
   execution result --wait); once it ended (failed or cancelled), try
-  again without --operation ("fresh"). A refusal before any execution exists
-  (--json: "execution": null) starts nothing. --no-wait returns without
-  waiting. Ctrl-C stops waiting, never the installation: the CLI names the
-  execution that continues and exits 130.
+  again without --operation ("fresh"). An installation the Kernel refused
+  outright runs nothing; --json adds "execution": null only when the refusal
+  proves that no execution was recorded. --no-wait returns without waiting.
+  Ctrl-C stops waiting, never the installation: the CLI names its execution
+  and exits 130.
   When the outcome is unknown (no answer, or an answer that cannot tell), the
   installation may have started: run the command the CLI prints ("resend"),
   the same one with its --operation, never one without it. The CLI saved the
@@ -37,7 +38,9 @@ Behavior:
   request is saved under it. If the id already belongs to another request, even
   the same command planned from another state, the install is refused as an
   operation conflict: nothing starts, the CLI names the execution the id
-  belongs to and its outcome, and exits 5.
+  belongs to and its outcome, and exits 5. When the answer names the execution
+  the Kernel recorded, the CLI prints the commands that follow it instead
+  (--json: "execution", "follow", "observe").
 
   --mode maintenance opens a Root-only repair session; other callers are
   blocked while it is open. The CLI watches it within --timeout while it

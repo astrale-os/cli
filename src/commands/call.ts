@@ -19,7 +19,9 @@ import {
 } from '../connection'
 import { TRY_LATER_EXIT } from '../connection/command'
 import { RecordedFailure, reportingEffect } from '../connection/effect'
-import { executionPending } from '../connection/errors'
+import { renderPendingResult } from '../connection/errors'
+import { executionResultCommand, executionStatusCommand } from '../connection/execution'
+import { ExecutionPending, outcomeWithin, pendingSentence } from '../connection/outcome'
 import { commandWait } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
@@ -99,8 +101,8 @@ type CallOutcome =
       readonly receipt: ExecutionReceipt
       /** The Kernel marked its answer a replay of an Execution the call already started. */
       readonly replayed: boolean
-      /** `--wait` ended before the Execution did. */
-      readonly running?: true
+      /** `--wait` ended before the Execution did: where it stood then. */
+      readonly pending?: ExecutionPending
     }
   | { readonly kind: 'dry'; readonly call: unknown }
 
@@ -154,7 +156,10 @@ export async function callCommand(
         const began = Date.now()
         const callable = Path.parse(expanded.path)
         const dispatch = () =>
-          reportingEffect({ callable: callable.raw }, () => ctx.session.dispatch(request))
+          reportingEffect(
+            { callable: callable.raw, ...namedDomains(input), target: targetFlags(opts) },
+            () => ctx.session.dispatch(request),
+          )
         let result = await dispatch()
         // A callable still at work answers `retryAfterMs` (a Services deployment `retiring`):
         // --wait calls it again after that delay, within --timeout, until it answers otherwise.
@@ -178,13 +183,13 @@ export async function callCommand(
         const { wait, options } = commandWait(opts.timeout, Date.now() - began)
         const { receipt } = started
         const ended = await reportingEffect({ receipt, target: targetFlags(opts) }, () =>
-          ctx.session.execution.result(id, wait, options).catch((error: unknown) => {
-            if (executionPending(error)) return undefined
+          outcomeWithin(ctx.session.execution, id, { wait, options }).catch((error: unknown) => {
+            if (error instanceof ExecutionPending) return error
             throw error
           }),
         )
-        return ended === undefined
-          ? { ...started, running: true }
+        return ended instanceof ExecutionPending
+          ? { ...started, pending: ended }
           : endedCall(id, ended, { callable: callable.raw })
       }, expanded.meta)
     },
@@ -205,28 +210,43 @@ export async function callCommand(
         case 'execution':
           // The receipt is a strict, portable document: the replay marker is said, never stored.
           present(result.receipt, fmtOpts)
-          if (!isMachine(fmtOpts)) {
-            if (result.running) {
-              log.info(
-                `Execution ${result.receipt.id} is still running: its outcome did not come within --timeout.`,
-              )
+          if (isMachine(fmtOpts)) {
+            // The state goes beside the receipt, which stays the strict document it is read as.
+            if (result.pending !== undefined) {
+              const target = targetFlags(opts)
+              const pending = {
+                execution: result.receipt.id,
+                follow: executionResultCommand('receipt.json', target),
+                observe: executionStatusCommand('receipt.json', target),
+                waited: true,
+              }
+              await renderPendingResult(result.pending, pending, true, opts.debug)
+            }
+          } else {
+            if (result.pending !== undefined) {
+              log.info(pendingSentence(result.receipt.id, result.pending.state, true))
             }
             if (result.replayed) {
               log.dim(
-                `This call already ran as ${result.receipt.id}: the receipt names its recorded Execution; nothing ran again.`,
+                `This call was already recorded as ${result.receipt.id}: the receipt names that Execution; nothing was recorded again.`,
               )
             }
             log.dim(
               'Save it with --json > receipt.json, then astrale execution result receipt.json --wait',
             )
           }
-          if (result.running) process.exit(TRY_LATER_EXIT)
+          if (result.pending !== undefined) process.exit(TRY_LATER_EXIT)
           return
         case 'redirect':
           throw new InternalError('Client Session returned an unresolved redirect.')
       }
     },
   })
+}
+
+/** How many Domains a call names, when its input is that of an install or uninstall. */
+function namedDomains(input: Readonly<Record<string, unknown>>): { readonly entries?: number } {
+  return Array.isArray(input.domains) ? { entries: input.domains.length } : {}
 }
 
 /** The delay a callable still at work asks for, as a plain `{ retryAfterMs }` member. */
@@ -663,7 +683,8 @@ Unknown outcome:
   --wait waits for that outcome up to --timeout (110000 ms without it), which
   then bounds the whole call, and answers like a plain call: the value once
   it completed, the Kernel's error (exit 1) once it failed or was cancelled.
-  Still running when the wait ends, it prints the receipt and exits 75.
+  Not ended yet when the wait ends, it prints the receipt and exits 75 (--json:
+  the receipt on stdout, and "state" on stderr).
 
   A callable still at work may answer a value with retryAfterMs (a Services
   deployment answers {"kind":"retiring","retryAfterMs":...} to retire):

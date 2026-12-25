@@ -1,7 +1,6 @@
-import type { NodeId } from '@astrale-os/sdk/graph/node'
-
 import { AuthValueError } from '@astrale-os/sdk/auth'
 import { InexpressibleError, ResponseError, TransportError } from '@astrale-os/sdk/client'
+import { isNodeId, NodeId } from '@astrale-os/sdk/graph/node'
 import { PathError } from '@astrale-os/sdk/graph/path'
 
 import { AstraleError } from '../errors'
@@ -31,14 +30,17 @@ declare const established: unique symbol
 /**
  * What became of one request that can change something, once the command that sent it failed:
  * - `unsent`: it never left this machine;
- * - `refused`: the Kernel answered that it ran nothing of it;
- * - `unknown`: it may have had its effect, or still may;
+ * - `refused`: the Kernel answered that it ran nothing of it, and nothing of it will run by itself.
+ *   Only `recordedNothing` also says that no Execution was recorded under its operation;
+ * - `unknown`: it may have had its effect, or still may: the `execution` the Kernel recorded for it,
+ *   when its answer names one, or `startedNothing`, when only the same request sent before this one
+ *   can have;
  * - `started`: the Kernel answered the Execution that runs it.
  */
 export type RequestState =
   | { readonly kind: 'unsent'; readonly [established]: true }
-  | { readonly kind: 'refused'; readonly [established]: true }
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'refused'; readonly recordedNothing?: true; readonly [established]: true }
+  | { readonly kind: 'unknown'; readonly execution?: NodeId; readonly startedNothing?: true }
   | { readonly kind: 'started'; readonly execution: NodeId }
 
 /** What its command knows of a request beside how it failed. */
@@ -48,28 +50,61 @@ export interface RequestKnowledge {
   /** The same request was sent before: what happens to this send says nothing of that one. */
   readonly sentBefore?: boolean
   /**
-   * It is the one send of an install or uninstall under an operation its command made, so no other
-   * request used that operation: an answer {@link installRefused} reads then shows that nothing
-   * started. The Client never sends a request again once it may have been dispatched.
+   * It is an install or uninstall, so an answer {@link installRefused} reads shows that this send
+   * started nothing. Under a `fresh` operation, one its command made, no other request used that
+   * operation, so nothing started; a request sent before may use a `named` one.
    */
-  readonly freshInstallation?: boolean
+  readonly installation?: 'fresh' | 'named'
+  /** How many Domains that install or uninstall names, when its command knows it. */
+  readonly entries?: number
 }
 
 /**
  * The one place that decides what a failure says of the request it ended. Only a failure known to
  * precede the send, or a Kernel answer that is a refusal, says that nothing started: every other
- * one, an interrupt or an answer this CLI cannot read included, leaves the outcome unknown.
+ * one, an interrupt or an answer this CLI cannot read included, leaves the outcome unknown. So does
+ * any failure of a request the CLI's transport sent again: it speaks of the last send alone.
+ *
+ * A refusal its code alone shows is `refused` for an install or uninstall too, although an Execution
+ * may be recorded that no run follows: nothing of it runs unless that operation is sent again. This
+ * is the one place to change for such a refusal to leave the outcome unknown instead.
  */
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
-  const kind =
-    known.sentBefore === true ? 'unknown' : failedSend(error, known.freshInstallation === true)
-  return { kind } as RequestState
+  const kind = sentAgain(error) ? 'unknown' : failedSend(error, known)
+  if (kind === 'unknown') {
+    const execution = known.installation === undefined ? undefined : recordedExecution(error)
+    return { kind, ...(execution === undefined ? {} : { execution }) }
+  }
+  const alone =
+    known.sentBefore !== true && (known.installation !== 'named' || failedSend(error) !== 'unknown')
+  if (!alone) return { kind: 'unknown', startedNothing: true }
+  const recordedNothing =
+    known.installation !== undefined &&
+    error instanceof ResponseError &&
+    installRefused(error, known.entries)
+  return { kind, ...(recordedNothing ? { recordedNothing } : {}) } as RequestState
 }
 
-function failedSend(error: unknown, freshInstallation: boolean): 'unsent' | 'refused' | 'unknown' {
+/** The failures of requests sent more than once by the transport, each as it surfaced. */
+const SENT_AGAIN = new WeakSet<object>()
+
+/** Keep that `failure` ended a request the transport had already sent before. */
+export function markSentAgain(failure: unknown): void {
+  if (typeof failure === 'object' && failure !== null) SENT_AGAIN.add(failure)
+}
+
+function sentAgain(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && SENT_AGAIN.has(failure)
+}
+
+function failedSend(
+  error: unknown,
+  { installation, entries }: RequestKnowledge = {},
+): 'unsent' | 'refused' | 'unknown' {
   if (error instanceof ResponseError) {
-    return outcomeUnknown(error.code) && !(freshInstallation && installRefused(error))
+    return outcomeUnknown(error.code) &&
+      !(installation !== undefined && installRefused(error, entries))
       ? 'unknown'
       : 'refused'
   }
@@ -89,17 +124,65 @@ function failedSend(error: unknown, freshInstallation: boolean): 'unsent' | 'ref
 /** OUTCOME_UNKNOWN: the Kernel cannot say whether the call had its effect. */
 const OUTCOME_UNKNOWN = 5002
 
+/** BACKEND_UNAVAILABLE: a backend of the Kernel, or a deployment it reads, did not answer. */
+const BACKEND_UNAVAILABLE = 5001
+
 /**
- * Whether the answer to an install or uninstall, the Execution it started not yet answered, is a
- * refusal its code alone does not show: a Schema refusal that states its cause. The Kernel states
- * the cause of a refusal it raised before this send recorded an Execution. Once it recorded one, it
- * answers any failure OUTCOME_UNKNOWN, without the cause. It says nothing of another send under the
- * same operation, nor does a cause such as RECORD_UNAVAILABLE, which says only that the operation's
- * record could not be read.
+ * The causes that show an install or uninstall call recorded nothing, so started nothing, although
+ * its code leaves the outcome unknown: a closed list. A cause belongs here only while every Kernel
+ * that states it holds the rule that it answers a call with it before it writes the Execution, and
+ * never once that write was sent. Any other cause, one of a later Kernel included, proves nothing:
+ * - `DEPLOYMENT_UNREACHABLE`: a call that carries a delivery token reads each deployment before it
+ *   records anything. Read later, by the run, it is the recorded end of an Execution, never the
+ *   answer to the call.
+ *
+ * `RECORD_UNAVAILABLE` is not one: a Kernel can also answer it after a write whose own answer was
+ * lost, and that Execution may still be recorded. Nor is `CHANGE_ACTIVE`, for the same reason: its
+ * code alone shows that the call ran nothing, not that it recorded nothing.
  */
-function installRefused({ code, reason }: ResponseError): boolean {
-  if (code === OUTCOME_UNKNOWN || !record(reason) || !record(reason.details)) return false
-  return typeof reason.details.cause === 'string' && statesCause(reasonCode(reason))
+const RECORDED_NOTHING_CAUSES: ReadonlySet<unknown> = new Set<InstallCause>([
+  'DEPLOYMENT_UNREACHABLE',
+])
+
+/**
+ * Whether the answer to an install or uninstall call, the Execution it started not yet answered,
+ * proves that this send recorded nothing, where its code does not even say that it ran nothing: a
+ * backend failure with a cause of {@link RECORDED_NOTHING_CAUSES}, or with no cause and the entry
+ * of the request it was met on. The Kernel names an entry alone when its storage did not answer
+ * while it read or kept what the request names, before it writes the Execution. An entry the request
+ * of `entries` Domains does not hold proves nothing. It says nothing of another send under the same
+ * operation.
+ */
+function installRefused({ code, reason }: ResponseError, entries: number | undefined): boolean {
+  if (code !== BACKEND_UNAVAILABLE || reasonCode(reason) !== 'SCHEMA_BACKEND_FAILED') return false
+  const details = record(reason) && record(reason.details) ? reason.details : {}
+  const entry = requestEntry(details.path)
+  if (details.cause === undefined) {
+    return entry !== undefined && entries !== undefined && entry < entries
+  }
+  const outside = entry !== undefined && entries !== undefined && entry >= entries
+  return RECORDED_NOTHING_CAUSES.has(details.cause) && !outside
+}
+
+/**
+ * The Execution an unknown outcome of an install or uninstall names: the Kernel recorded it, and
+ * its run may have started. The Kernel names none when it cannot tell that it recorded one.
+ */
+function recordedExecution(error: unknown): NodeId | undefined {
+  if (!(error instanceof ResponseError) || error.code !== OUTCOME_UNKNOWN) return undefined
+  const { reason } = error
+  if (reasonCode(reason) !== 'FUNCTION_OUTCOME_UNKNOWN' || !record(reason)) return undefined
+  return executionId(record(reason.details) ? reason.details.execution : undefined)
+}
+
+/**
+ * An Execution id the details of an answer name, for the commands that follow it: the characters the
+ * Kernel gives one, never one that starts as a flag.
+ */
+function executionId(input: unknown): NodeId | undefined {
+  return typeof input === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(input) && isNodeId(input)
+    ? NodeId(input)
+    : undefined
 }
 
 /** What to do about a call that may have run, when nothing identifies it to the Kernel. */
@@ -248,6 +331,8 @@ export interface RequestGuards {
   readonly releases: readonly string[]
   /** The origins whose issuer change the request consented to. */
   readonly consents: readonly string[]
+  /** The deployment URL of each Domain, in the order the Kernel counts them; absent when unsure. */
+  readonly addresses?: readonly string[]
 }
 
 export const ADDRESS_NOT_PUBLIC_HINT =
@@ -270,14 +355,29 @@ export type Refused = 'installation' | 'call'
  * is left out, so only what the Kernel stated is shown, and a next step is given only for a cause it
  * identifies. `refused` says whose refusal it is: another call's is worded as if it stated no cause.
  * `guards` is what the refused request expected, when the command that renders the refusal sent it.
+ *
+ * Its next steps are those of a request that ended: that nothing was installed, or to install again.
+ * While the outcome is `unknown` none of them is given, whatever the cause: the cause is named
+ * instead, and what became of the request says what to do.
  */
 export function schemaRefusal(
   refused: Refused,
   code: string | undefined,
   input: unknown,
   guards?: RequestGuards,
+  unknown = false,
 ): SchemaRefusal {
   const details = record(input) ? input : {}
+  if (unknown) {
+    const { facts } = schemaRefusal(refused, code, input, guards)
+    const { cause } = details
+    const named =
+      refused === 'installation' &&
+      statesCause(code) &&
+      typeof cause === 'string' &&
+      stableCode(cause)
+    return { facts: named ? [...new Set([`cause: ${cause}`, ...facts])] : facts }
+  }
   if (details.cause === undefined || refused !== 'installation' || !statesCause(code)) {
     return codeRefusal(code, details, guards)
   }
@@ -287,7 +387,7 @@ export function schemaRefusal(
     : {
         facts: [
           ...(typeof cause === 'string' && stableCode(cause) ? [`cause: ${cause}`] : []),
-          ...stated(details),
+          ...stated(details, guards),
         ],
       }
 }
@@ -340,7 +440,7 @@ type Wording = (details: Details, guards: RequestGuards | undefined) => SchemaRe
 /** What the details state, then `hint`: what happened, and the next step when there is one. */
 const said =
   (hint?: string): Wording =>
-  (details) => ({ facts: stated(details), ...(hint === undefined ? {} : { hint }) })
+  (details, guards) => ({ facts: stated(details, guards), ...(hint === undefined ? {} : { hint }) })
 
 /**
  * A cause raised in several phases of reading a release, the phase its details state: `phases` holds
@@ -360,16 +460,16 @@ const composed = said()
 /** A Kernel defect, of no Domain: the person reports it. */
 const defect =
   (cause: InstallCause): Wording =>
-  (details) => ({
-    facts: stated(details),
+  (details, guards) => ({
+    facts: stated(details, guards),
     hint: `This is a fault of the Kernel, not of a Domain: report it with its cause, ${cause}.`,
   })
 
 /** What the store answered outside its contract. */
 const storeDefect =
   (cause: InstallCause): Wording =>
-  (details) => ({
-    facts: stated(details),
+  (details, guards) => ({
+    facts: stated(details, guards),
     hint: `The store of this Instance answered outside its contract: report it with its cause, ${cause}.`,
   })
 
@@ -470,11 +570,11 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   RELEASE_INVALID: said(
     'The release is not a valid release of this Domain: its publisher must build and deploy it again.',
   ),
-  RELEASE_NOT_EXPECTED: (details) => {
+  RELEASE_NOT_EXPECTED: (details, guards) => {
     const moved = guardMoved(details)
     return moved === undefined
       ? {
-          facts: stated(details),
+          facts: stated(details, guards),
           hint: 'The deployment serves another release than the one this install was planned from: nothing was installed. Run the install again to plan it from what is served now.',
         }
       : releaseMoved(moved)
@@ -484,12 +584,12 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   ),
 
   // ─── Dependencies and dependents ───
-  DEPENDENCY_CYCLE: (details) => {
+  DEPENDENCY_CYCLE: (details, guards) => {
     const { origin, dependency } = printed(details)
     return {
       facts:
         origin === undefined || dependency === undefined
-          ? stated(details)
+          ? stated(details, guards)
           : [
               origin === dependency
                 ? `${origin} requires itself`
@@ -498,11 +598,11 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
       hint: 'These Domains depend on each other in a cycle: remove one of these dependencies, then install again.',
     }
   },
-  DEPENDENCY_NOT_INSTALLED: (details) => {
+  DEPENDENCY_NOT_INSTALLED: (details, guards) => {
     const { origin, dependency } = printed(details)
     return origin === undefined || dependency === undefined
       ? {
-          facts: stated(details),
+          facts: stated(details, guards),
           hint: 'A Domain requires another that is not installed and ready: install that one first, or in the same command.',
         }
       : {
@@ -510,12 +610,12 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
           hint: `Install ${dependency} first, or in the same command.`,
         }
   },
-  DEPENDENCY_LOST: (details) => ({
-    facts: dependencyFacts(details),
+  DEPENDENCY_LOST: (details, guards) => ({
+    facts: dependencyFacts(details, guards),
     hint: 'This change would leave a Domain without a Domain it requires: install both in the same command.',
   }),
-  STORED_DEPENDENCY_MISSING: (details) => ({
-    facts: dependencyFacts(details),
+  STORED_DEPENDENCY_MISSING: (details, guards) => ({
+    facts: dependencyFacts(details, guards),
     hint: "This Instance's record of a Domain's dependencies is not coherent: report it with its cause, STORED_DEPENDENCY_MISSING.",
   }),
   RELEASE_BREAKS_RULES: said(
@@ -545,20 +645,20 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
       guards?.consents.includes(origin)
     ) {
       return {
-        facts: issuerRefusal(details)?.facts ?? stated(details),
+        facts: issuerRefusal(details)?.facts ?? stated(details, guards),
         hint: `Installing it changes the issuer of ${origin}, and no consent covers a change to or from the issuer of this Kernel: install ${origin} from a deployment of its installed issuer.`,
       }
     }
     return (
       issuerRefusal(details) ?? {
-        facts: stated(details),
+        facts: stated(details, guards),
         hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
       }
     )
   },
-  TOO_MANY_ISSUERS: (details) =>
+  TOO_MANY_ISSUERS: (details, guards) =>
     inFlightRefusal(details) ?? {
-      facts: stated(details),
+      facts: stated(details, guards),
       hint: 'This Domain already keeps the most replaced issuers in flight. Wait until their durable runs end, or install again with --revoke-previous to cut the replaced issuer at the activation instead of draining it.',
     },
   CLASS_NO_LONGER_IDENTITY: said(
@@ -616,7 +716,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     return {
       facts:
         moved === undefined
-          ? stated(details)
+          ? stated(details, guards)
           : [`${moved.origin}: expected ${moved.expected}, found ${moved.actual ?? 'none'}`],
       hint: 'This Domain is installed or served at another revision than the one this install named: nothing was installed. Run the install again to plan it from what is there now.',
     }
@@ -637,8 +737,8 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   RECORD_INCOHERENT: sealed,
 
   // ─── Activation and validation ───
-  INSTANCE_TOO_LARGE: (details) => ({
-    facts: [...stated(details), ...proposedSize(details.proposedOpeningDocument)],
+  INSTANCE_TOO_LARGE: (details, guards) => ({
+    facts: [...stated(details, guards), ...proposedSize(details.proposedOpeningDocument)],
   }),
   ACTIVATION_REFUSED: said('The store refused the activation: nothing was changed.'),
   ACTIVATION_STEP_FAILED: said(
@@ -698,24 +798,38 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
 
 /**
  * What a refusal states of whom and where: its Domain (`origin`, or the entry of the request while
- * the Domain is not known), its deployment, and the elements it concerns.
+ * the Domain is not known, by its address when the command that sent it knows it), its deployment,
+ * and the elements it concerns.
  */
-function stated(details: Details): readonly string[] {
-  const { origin, path, deployment } = printed(details)
-  const entry = path !== undefined && REQUEST_ENTRY.test(path) ? path : undefined
+function stated(details: Details, guards: RequestGuards | undefined): readonly string[] {
+  const { origin, deployment } = printed(details)
+  const entry = requestEntry(details.path)
   return [
     ...(origin !== undefined
       ? [`Domain: ${origin}`]
       : entry === undefined
         ? []
-        : [`Domain: ${entry} in the request`]),
+        : [`Domain: ${entryLabel(entry, guards?.addresses)}`]),
     ...(deployment === undefined ? [] : [`deployment: ${deployment}`]),
     ...concerned(details),
   ]
 }
 
-/** The entry of an install request a refusal names while its Domain is not known. */
-const REQUEST_ENTRY = /^\/domains\/(?:0|[1-9][0-9]{0,8})$/u
+/** One entry of a request, counted from one as the Kernel's own sentences count it. */
+function entryLabel(entry: number, addresses: readonly string[] = []): string {
+  const address = addresses[entry]
+  return printable(address)
+    ? `${address} (domain ${entry + 1} of the request)`
+    : `/domains/${entry} in the request`
+}
+
+const REQUEST_ENTRY = /^\/domains\/(0|[1-9][0-9]{0,8})$/u
+
+/** The position of the request entry a refusal names while its Domain is not known. */
+function requestEntry(path: unknown): number | undefined {
+  const entry = typeof path === 'string' ? REQUEST_ENTRY.exec(path)?.[1] : undefined
+  return entry === undefined ? undefined : Number(entry)
+}
 
 /** One line per element a refusal concerns, then how many more it did not list. */
 function concerned(details: Details): readonly string[] {
@@ -777,10 +891,10 @@ function found(details: Details): string {
 }
 
 /** Which Domain requires which, when the details name both; else what they state. */
-function dependencyFacts(details: Details): readonly string[] {
+function dependencyFacts(details: Details, guards: RequestGuards | undefined): readonly string[] {
   const { origin, dependency } = printed(details)
   return origin === undefined || dependency === undefined
-    ? stated(details)
+    ? stated(details, guards)
     : [`${requirement(details)}${found(details)}`]
 }
 
@@ -1185,7 +1299,7 @@ export function conflictDetails(reason: unknown): {
   if (!operationConflict(reason) || !record(reason) || !record(reason.details)) return {}
   const { execution, mode } = reason.details
   return {
-    ...(typeof execution === 'string' && execution.length > 0 ? { execution } : {}),
+    ...(executionId(execution) === undefined ? {} : { execution: executionId(execution) }),
     ...(typeof mode === 'string' && mode.length > 0 ? { mode } : {}),
   }
 }

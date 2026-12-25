@@ -6,13 +6,15 @@ import { install, uninstall } from '@astrale-os/sdk/schema/references'
 import type { ExecutionReceipt } from './execution'
 
 import { AstraleError } from '../errors'
-import { executionResultCommand } from './execution'
+import { executionResultCommand, executionStatusCommand } from './execution'
 import { MAY_HAVE_RUN_HINT, requestState } from './reasons'
 
 /** What a command knows of a call it sent that can change something. */
 export interface SentCall {
   /** The Path of the callable it called. */
   readonly callable?: string
+  /** How many Domains a call of the install or uninstall operation names. */
+  readonly entries?: number
   /** The observation receipt of the Execution the Kernel answered, once it answered one. */
   readonly receipt?: ExecutionReceipt
   /** The flags that select the same Instance and identity, for the command that follows it. */
@@ -79,28 +81,59 @@ export interface FailureNotes {
   readonly lines: readonly string[]
   /** A next step, shown after the failure's own and joined to it in `--json`. */
   readonly hint?: string
+  /**
+   * What became of the request is not known: a next step written for a refusal, which nothing
+   * outlives, does not hold.
+   */
+  readonly unknown?: true
 }
 
 /** What to say of such a call once it failed: nothing when it certainly did not run. */
 export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
-  const { receipt, check } = sent
-  const state = requestState(failure, receipt === undefined ? {} : { execution: receipt.id })
+  const { receipt, check, entries } = sent
+  // The caller of an install operation chose its operation: a call sent before may use it too.
+  const state = requestState(failure, {
+    ...(receipt === undefined ? {} : { execution: receipt.id }),
+    ...(installationCall(sent) ? { installation: 'named' as const } : {}),
+    ...(entries === undefined ? {} : { entries }),
+  })
   switch (state.kind) {
     case 'unsent':
     case 'refused':
       return { fields: {}, lines: [] }
     case 'unknown':
+      if (state.execution !== undefined) return recordedCall(state.execution, sent.target)
+      if (state.startedNothing === true) {
+        return { fields: {}, hint: SENT_BEFORE_HINT, lines: [], unknown: true }
+      }
       return {
         fields: check === undefined ? {} : { observe: check },
         hint: check === undefined ? MAY_HAVE_RUN_HINT : `${MAY_HAVE_RUN_HINT} ${check}`,
         lines: [],
+        unknown: true,
       }
     case 'started':
       return startedCall(state.execution, receipt!, sent.target)
   }
 }
 
-/** A call that started an Execution this command could not follow to its end. */
+/** What to do about an install operation when only a call sent before this one may have run it. */
+const SENT_BEFORE_HINT =
+  'This call started nothing; one sent before it under the same operation may have: check before repeating it.'
+
+/** A call of unknown outcome whose Execution the Kernel named: that Execution tells. */
+function recordedCall(execution: NodeId, target: readonly string[] = []): FailureNotes {
+  const observe = executionStatusCommand(execution, target)
+  const follow = executionResultCommand(execution, target)
+  return {
+    fields: { execution, observe, follow },
+    hint: `The Kernel recorded it as ${execution}, and its run may have started: do not repeat it to learn its outcome.`,
+    lines: [`Wait for it: ${follow}`, `Read this run: ${observe}`],
+    unknown: true,
+  }
+}
+
+/** A call the Kernel recorded as an Execution whose outcome this command could not read. */
 function startedCall(
   execution: NodeId,
   receipt: ExecutionReceipt,
@@ -109,9 +142,10 @@ function startedCall(
   return {
     fields: { execution, receipt },
     lines: [
-      `The call started as ${execution} and continues on the Kernel; this command could not read how it ends.`,
+      `The Kernel recorded the call as ${execution}; this command could not read its outcome.`,
       `Its receipt: ${JSON.stringify(receipt)}`,
       `Save it as receipt.json, then wait for it: ${executionResultCommand('receipt.json', target)}`,
     ],
+    unknown: true,
   }
 }

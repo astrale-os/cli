@@ -78,7 +78,7 @@ test('an unrecordable start context retains only the Execution ID and forbids a 
       expect.objectContaining({
         code: 'EXECUTION_RECEIPT_INVALID',
         message:
-          'The call started Execution execution-1, but its observation receipt could not be constructed.',
+          'The Kernel recorded the call as Execution execution-1, but its observation receipt could not be constructed.',
         hint: 'Retain Execution ID execution-1 and reconstruct its receipt from the initiating context. Do not call again.',
       }),
     )

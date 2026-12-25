@@ -120,7 +120,7 @@ astrale call /:blog.example:class.Author:list limit=10
 | --- | --- |
 | 0 | Completed |
 | 1 | Failed, cancelled, or refused |
-| 75 | Still running: try again later, the Execution goes on |
+| 75 | Not ended yet, running or not started: try again later (`--json`: `state`) |
 
 ## Domains
 
@@ -146,16 +146,16 @@ instance runs. Reinstalling the running release changes nothing.
 
 | Exit | `domain install` and `uninstall` |
 | --- | --- |
-| 0 | Completed, or still running when the wait ended: follow the printed Execution |
-| 1 | Refused before any Execution, outcome unknown, cancelled, paused, other error |
+| 0 | Completed, or not ended yet when the wait ended: follow the printed Execution |
+| 1 | Refused with nothing run, outcome unknown, cancelled, paused, other error |
 | 2 | Ended `failed`, such as `DATA_MIGRATION_REQUIRED` (astrale-domain `references/migration.md`) |
 | 5 | Operation conflict, or another schema change holds the instance (`SCHEMA_CHANGE_ACTIVE`) |
-| 130 | Interrupted: the Execution goes on |
+| 130 | Interrupted: nothing is cancelled, follow the printed Execution |
 
 - Once an Execution is printed, do not rerun the install to learn its outcome:
   `astrale execution result <execution> --wait`.
-- Outcome unknown: run the printed command, the same one with its `--operation <id>`, not one
-  without it. It returns the recorded outcome, or starts the install once.
+- Outcome unknown, no Execution printed: run the printed command, the same one with its
+  `--operation <id>`, not one without it. It returns the recorded outcome, or starts the install once.
 
 ## Journal
 

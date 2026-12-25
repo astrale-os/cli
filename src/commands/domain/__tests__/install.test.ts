@@ -27,6 +27,7 @@ import {
   type FakeRelease,
 } from '../../../admin/registry/__tests__/fake-admin'
 import { transportFailure } from '../../../connection/__tests__/failure-fixtures'
+import { markSentAgain } from '../../../connection/reasons'
 import { DeploymentReadError } from '../../../lib/deployment/release'
 import { registerCommand } from '../../../program/registry'
 import { asBinary, captureProcess, ExitError, human } from '../../__tests__/fixtures/process'
@@ -1254,7 +1255,7 @@ describe('durable installations', () => {
     })
   })
 
-  test('a refusal before any Execution leaves the operation unused: run it again fresh', async () => {
+  test('a refusal its code alone shows ran nothing: run it again fresh, with no claim on a record', async () => {
     const run = harness({
       served: { [A]: served(AGENCIES, A, '1') },
       install: async () => {
@@ -1264,12 +1265,13 @@ describe('durable installations', () => {
         })
       },
     })
-    expect(await refused([A], JSON_OUTPUT, run)).toMatchObject({
+    const failure = await refused([A], JSON_OUTPUT, run)
+    expect(failure).toMatchObject({
       reason: { code: 'SCHEMA_CHANGE_ACTIVE' },
-      execution: null,
       operation: GENERATED,
       fresh: `astrale domain install ${A}`,
     })
+    expect(failure).not.toHaveProperty('execution')
   })
 
   test('a human sees the failed execution, never already current', async () => {
@@ -1324,7 +1326,8 @@ describe('an interrupted wait leaves the durable Execution running', () => {
     expect(() => process.emit('SIGINT')).toThrow(new ExitError(130))
     expect(io.failure()).toEqual({
       error: 'INTERRUPTED',
-      message: 'Stopped waiting; the install continues on the Kernel.',
+      message:
+        'Stopped waiting: the Kernel recorded the install, and stopping here does not cancel it.',
       execution: EXECUTION,
       lifecycle: 'install',
       operation: GENERATED,
@@ -1526,7 +1529,7 @@ describe('an operation conflict refuses this install: nothing ran for it', () =>
     // The operation's outcome is known: nothing of this request is left to send again.
     expect(run.operations.held.size).toBe(0)
     // Never that request's outcome as this command's answer.
-    for (const claim of ['Domain installed', 'Maintenance session', 'already ran']) {
+    for (const claim of ['Domain installed', 'Maintenance session', 'was already recorded as']) {
       expect(shown.all).not.toContain(claim)
     }
   })
@@ -1571,7 +1574,7 @@ describe('the Kernel says whether its answer replays the operation', () => {
     expect(JSON.parse(io.stdout)).toMatchObject({ execution: 'install-execution', replayed: true })
     const shown = await human(() => installByReference([A], { operation: RETRY }, run.deps))
     expect(shown.lines).toContain(
-      `Operation ${RETRY} already ran as install-execution: this is its recorded outcome; nothing ran again.`,
+      `Operation ${RETRY} was already recorded as install-execution: this is its recorded outcome.`,
     )
   })
 
@@ -1587,7 +1590,7 @@ describe('the Kernel says whether its answer replays the operation', () => {
       if (replayed === undefined) expect(report).not.toHaveProperty('replayed')
       else expect(report.replayed).toBe(false)
       const shown = await human(() => installByReference([A], { operation: RETRY }, run.deps))
-      expect(shown.lines).not.toContain('already ran')
+      expect(shown.lines).not.toContain('was already recorded as')
     }
   })
 })
@@ -1740,7 +1743,7 @@ describe('an operation names one saved request until its outcome is known', () =
       `Operation ${GENERATED} has a saved request: sending it again as it was. Nothing is read or planned again.`,
     )
     expect(shown.all).toContain(
-      `Operation ${GENERATED} already ran as install-execution: this is its recorded outcome; nothing ran again.`,
+      `Operation ${GENERATED} was already recorded as install-execution: this is its recorded outcome.`,
     )
     expect(shown.all).not.toContain('Pre-check')
   })
@@ -2054,19 +2057,15 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       details === undefined ? undefined : ({ code: 'SCHEMA_BACKEND_FAILED', details } as never),
     )
 
-  test('refused at once with a cause, the install did not start; any other answer may have', async () => {
-    for (const cause of [
-      'RECORD_UNAVAILABLE',
-      'DEPLOYMENT_UNREACHABLE',
-      'CAUSE_OF_A_LATER_KERNEL',
-    ]) {
-      expect(await answered(backend(5001, { cause }))).toMatchObject({
-        execution: null,
-        operation: GENERATED,
-        fresh: `astrale domain install ${A}`,
-      })
-    }
+  test('refused at once on a proof, the install did not start; any other answer may have', async () => {
+    expect(await answered(backend(5001, { cause: 'DEPLOYMENT_UNREACHABLE' }))).toMatchObject({
+      execution: null,
+      operation: GENERATED,
+      fresh: `astrale domain install ${A}`,
+    })
     for (const error of [
+      backend(5001, { cause: 'RECORD_UNAVAILABLE' }),
+      backend(5001, { cause: 'CAUSE_OF_A_LATER_KERNEL' }),
       backend(5001, {}),
       backend(5000),
       backend(5002, { cause: 'RECORD_UNAVAILABLE' }),
@@ -2084,10 +2083,59 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     }
   })
 
+  test('refused at once with a cause that proves nothing, the install may have started and stays saved', async () => {
+    for (const cause of ['RECORD_UNAVAILABLE', 'CAUSE_OF_A_LATER_KERNEL']) {
+      const run = harness({
+        served: { [A]: served(AGENCIES, A, '1') },
+        install: async () => {
+          throw backend(5001, { cause })
+        },
+      })
+      const { all } = await human(async () => {
+        await expect(asBinary(() => installByReference([A], {}, run.deps))).rejects.toEqual(
+          new ExitError(1),
+        )
+      })
+      expect(all).toContain(
+        `Outcome unknown: the install may have started under operation ${GENERATED}.`,
+      )
+      expect(all).toContain(`astrale domain install ${A} --operation ${GENERATED}`)
+      expect(all).not.toMatch(/Not started|This call started nothing/u)
+      expect([...run.operations.held.keys()]).toEqual([GENERATED])
+    }
+  })
+
+  test('the pre-check proposes nothing beside an outcome it does not know', async () => {
+    const dependents = () =>
+      new ResponseError(4001 as never, 'Refused.', INVOCATION, {
+        code: 'SCHEMA_DEPENDENTS_INCOMPATIBLE',
+        details: {},
+      })
+    expect(await answered(dependents())).toHaveProperty('precheck')
+    const resent = dependents()
+    markSentAgain(resent)
+    const failure = await answered(resent)
+    expect(failure).toMatchObject({ resend: expect.stringContaining('--operation') })
+    expect(failure).not.toHaveProperty('precheck')
+  })
+
+  test('a position outside the request does not prove that nothing was recorded', async () => {
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      install: async () => {
+        throw backend(5001, { path: '/domains/99' })
+      },
+    })
+    const failure = await refused([A], JSON_OUTPUT, run)
+    expect(failure).toMatchObject({ resend: expect.stringContaining('--operation') })
+    expect(failure).not.toHaveProperty('execution')
+    expect(run.operations.held.size).toBe(1)
+  })
+
   test('under an operation the person named, a cause stated at once leaves the outcome unknown', async () => {
     const named = { operation: RETRY }
     const resend = `astrale domain install ${A} --operation ${RETRY}`
-    // This send started nothing, but a request sent before under the same operation may have.
+    // Whatever this send did, a request sent before under the same operation may have started.
     for (const cause of ['RECORD_UNAVAILABLE', 'DEPLOYMENT_UNREACHABLE']) {
       const failure = await answered(backend(5001, { cause }), named)
       expect(failure).toMatchObject({ operation: RETRY, resend })
@@ -2105,13 +2153,15 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       )
     })
     expect(all).toContain(`Outcome unknown: the install may have started under operation ${RETRY}.`)
-    expect(all).not.toContain('Not started')
+    expect(all).not.toMatch(/Not started|This call started nothing/u)
     // A refusal its code alone shows did not start, as before.
     const busy = new ResponseError(4001 as never, 'Busy.', INVOCATION, {
       code: 'SCHEMA_CHANGE_ACTIVE',
       details: {},
     })
-    expect(await answered(busy, named)).toMatchObject({ execution: null, operation: RETRY, resend })
+    const refusedNamed = await answered(busy, named)
+    expect(refusedNamed).toMatchObject({ operation: RETRY, resend })
+    expect(refusedNamed).not.toHaveProperty('execution')
   })
 
   test('an issuer change refused under the consent this install sent: none covers the issuer of this Kernel', async () => {
@@ -2181,7 +2231,7 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     }
 
     const known = await atOnce({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' })
-    expect(known.text).toContain('  Domain: /domains/0 in the request')
+    expect(known.text).toContain(`  Domain: ${A} (domain 1 of the request)`)
     expect(known.text).toContain(
       "The deployment or its issuer did not answer, or answered with an error, or this Instance could not check the release's signature: check that the deployment is up and install again; if it persists, report it with its cause, DEPLOYMENT_UNREACHABLE.",
     )
@@ -2205,5 +2255,192 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
         details: { cause: 'SOMETHING_LATER', origin: 'crm.test', concerns },
       },
     })
+  })
+})
+
+describe('what the Kernel answers of an install it could not start or finish', () => {
+  const STARTED_NOTHING =
+    'This call started nothing; if you sent it before, that install or uninstall may still be running. Send it again later with the same key.'
+  const refusal = (code: number, message: string, reason: string, details: object) =>
+    new ResponseError(code as never, message, INVOCATION, { code: reason, details } as never)
+  const deploymentDown = (entry: number) =>
+    refusal(
+      5001,
+      `Domain ${entry + 1} of the request could not be read: check that its address is right and that it answers. ${STARTED_NOTHING}`,
+      'SCHEMA_BACKEND_FAILED',
+      { cause: 'DEPLOYMENT_UNREACHABLE', path: `/domains/${entry}` },
+    )
+  const failedRun = (code: string, message: string, details: object) => ({
+    installation: {
+      execution: EXECUTION,
+      status: {
+        id: EXECUTION,
+        state: 'failed',
+        detail: { phase: 'rejected' },
+        outcome: { kind: 'failed', error: { code, message, details } },
+      },
+    } as unknown as Installation,
+  })
+  const thrown = (error: Error) => ({
+    install: async () => {
+      throw error
+    },
+  })
+
+  /** What a person reads, and what `--json` keeps, of an install the Kernel answers so. */
+  async function answered(
+    answer: Parameters<typeof harness>[0],
+    exit: number,
+    opts: Parameters<typeof installByReference>[1] = {},
+    references: readonly [string, ...string[]] = [A],
+  ) {
+    const run = () =>
+      harness({
+        served: { [A]: served(AGENCIES, A, '1'), [B]: served('employees.test', B, '2') },
+        ...answer,
+      })
+    const { all } = await human(async () => {
+      await expect(
+        asBinary(() => installByReference(references, opts, run().deps)),
+      ).rejects.toEqual(new ExitError(exit))
+    })
+    const machine = { ...opts, ...JSON_OUTPUT }
+    return { text: all, json: await refused(references, machine, run()) }
+  }
+
+  test('a move refused for the authority the Domain keeps shows the sentence and the link as they are', async () => {
+    const message = 'Domain installation requirements are not satisfied.'
+    const denials = [
+      {
+        kind: 'create',
+        edges: [
+          {
+            class: 'kernel.astrale.ai:class.extends_with',
+            target: 'kernel.astrale.ai:core.identity.registrar',
+          },
+        ],
+      },
+    ]
+    for (const cause of [{ cause: 'REQUIREMENTS_UNSATISFIED' }, {}]) {
+      const details = { ...cause, denials }
+      const run = failedRun('SCHEMA_REQUIREMENTS_UNSATISFIED', message, details)
+      const { text, json } = await answered(run, 2)
+      expect(text).toContain(`✖ SCHEMA_REQUIREMENTS_UNSATISFIED: ${message}`)
+      expect(text).toContain(
+        'denied: create kernel.astrale.ai:class.extends_with toward kernel.astrale.ai:core.identity.registrar',
+      )
+      expect(json).toMatchObject({ message, status: { outcome: { error: { details } } } })
+    }
+  })
+
+  test('a maintenance install whose deployment does not answer ran and failed: it names the address', async () => {
+    const message =
+      'Domain 1 of the request could not be read. Nothing was applied. Check that its address is right and that it answers, then send a new request.'
+    const run = failedRun('SCHEMA_BACKEND_FAILED', message, {
+      cause: 'DEPLOYMENT_UNREACHABLE',
+      path: '/domains/0',
+    })
+    const { text } = await answered(run, 2, { mode: 'maintenance' })
+    expect(text).toContain(`✖ SCHEMA_BACKEND_FAILED: ${message}`)
+    expect(text).toContain(`  Domain: ${A} (domain 1 of the request)`)
+    expect(text).toContain(`execution: ${EXECUTION} (failed; rejected)`)
+    expect(text).toContain(
+      `Try again with a fresh operation: astrale domain install ${A} --mode maintenance`,
+    )
+    expect(text).not.toMatch(/Not started|Outcome unknown/u)
+  })
+
+  test('a release that is not valid names the address it was read from', async () => {
+    const run = failedRun('SCHEMA_ARTIFACT_INVALID', 'Domain schema is invalid.', {
+      phase: 'release',
+      cause: 'RESPONSE_INVALID',
+      path: '/domains/1',
+    })
+    const { text } = await answered(run, 2, {}, [A, B])
+    expect(text).toContain('✖ SCHEMA_ARTIFACT_INVALID: Domain schema is invalid.')
+    expect(text).toContain(`  Domain: ${B} (domain 2 of the request)`)
+  })
+
+  test('the recorded end of an operation counts the Domains as its first request did', async () => {
+    const run = failedRun('SCHEMA_ARTIFACT_INVALID', 'Domain schema is invalid.', {
+      phase: 'release',
+      cause: 'RESPONSE_INVALID',
+      path: '/domains/1',
+    })
+    const named = { operation: RETRY }
+    // The Kernel compares the Domains whatever their order, so another order may be recorded.
+    for (const replayed of [{ replayed: true }, {}]) {
+      const { text } = await answered({ ...run, ...replayed }, 2, named, [A, B])
+      expect(text).toContain('  Domain: /domains/1 in the request')
+      expect(text).not.toContain('of the request)')
+    }
+    const first = await answered({ ...run, replayed: false }, 2, named, [A, B])
+    expect(first.text).toContain(`  Domain: ${B} (domain 2 of the request)`)
+  })
+
+  test('a call that started nothing did not start, whatever did not answer', async () => {
+    const storage = refusal(
+      5001,
+      `The Kernel's storage did not answer. ${STARTED_NOTHING}`,
+      'SCHEMA_BACKEND_FAILED',
+      { path: '/domains/0' },
+    )
+    for (const error of [deploymentDown(0), storage]) {
+      const { text, json } = await answered(thrown(error), 1)
+      expect(text).toContain(
+        `Not started: the Kernel refused this install before creating an Execution, so operation ${GENERATED} was not used.`,
+      )
+      expect(text).not.toContain('Outcome unknown')
+      expect(json).toMatchObject({ execution: null, fresh: `astrale domain install ${A}` })
+    }
+  })
+
+  test('under an operation the person named, only a call sent before may have started it', async () => {
+    const { text, json } = await answered(thrown(deploymentDown(0)), 1, { operation: RETRY })
+    expect(text).toContain(
+      `Outcome unknown: the install may have started under operation ${RETRY}. This call started nothing; one sent before it may have.`,
+    )
+    expect(json).toMatchObject({
+      resend: `astrale domain install ${A} --operation ${RETRY}`,
+    })
+    expect(json).not.toHaveProperty('execution')
+    // An answer that does not say what this call did claims nothing of it.
+    const silent = new ResponseError(5000 as never, 'Internal application error.', INVOCATION)
+    const unknown = await answered(thrown(silent), 1, { operation: RETRY })
+    expect(unknown.text).toContain('Outcome unknown: the install may have started')
+    expect(unknown.text).not.toContain('This call started nothing')
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-UNKNOWN-OUTCOME-FOLLOWS-EXECUTION */
+  test('an unknown outcome that names its Execution says how to follow it', async () => {
+    const message = 'Function outcome is unknown; do not retry automatically.'
+    const unknown = (details: object) => refusal(5002, message, 'FUNCTION_OUTCOME_UNKNOWN', details)
+    const target = { instance: 'staging' }
+    const resend = `astrale domain install ${A} -i staging --operation ${GENERATED}`
+    const { text, json } = await answered(thrown(unknown({ execution: EXECUTION })), 1, target)
+    expect(text).toContain(
+      [
+        `  Outcome unknown: the Kernel recorded this install as ${EXECUTION}, and its run may have started.`,
+        `  operation: ${GENERATED}`,
+        `  Wait for it: astrale execution result ${EXECUTION} --wait -i staging`,
+        `  Read this run: astrale execution status ${EXECUTION} -i staging`,
+      ].join('\n'),
+    )
+    expect(json).toMatchObject({
+      execution: EXECUTION,
+      observe: `astrale execution status ${EXECUTION} -i staging`,
+      follow: `astrale execution result ${EXECUTION} --wait -i staging`,
+      resend,
+    })
+    expect(json).not.toHaveProperty('fresh')
+    // An answer that names none, or nothing that is an Execution id, keeps the operation alone.
+    for (const details of [{}, { execution: 7 }, { execution: '' }]) {
+      const plain = await answered(thrown(unknown(details)), 1, target)
+      expect(plain.text).toContain(
+        `Outcome unknown: the install may have started under operation ${GENERATED}.`,
+      )
+      expect(plain.json).toMatchObject({ resend })
+      expect(plain.json).not.toHaveProperty('execution')
+    }
   })
 })
