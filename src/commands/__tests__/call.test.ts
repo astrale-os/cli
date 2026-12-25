@@ -628,6 +628,33 @@ describe('call command durable answer', () => {
       }
     })
 
+    test('a call of the install operation says why an issuer change was not confirmed', async () => {
+      const code = 'SCHEMA_UPGRADE_INCOMPATIBLE'
+      for (const [answer, said] of [
+        ['no', 'does not know the replacement issuer. Only Root may move it there'],
+        ['none', 'did not answer. Nothing was installed, so trying again is safe'],
+        ['withdrawn', 'was withdrawn, so it can confirm nothing. Root must update it'],
+      ]) {
+        const details = {
+          phase: 'upgrade',
+          issue: 'issuer-unconfirmed',
+          cause: 'ISSUER_UNCONFIRMED',
+          origin: 'crm.test',
+          installedIssuer: 'https://old.test',
+          replacementIssuer: 'https://new.test',
+          answer,
+        }
+        for (const failed of [
+          await atOnce(INSTALL, code, details, 4002),
+          await recorded(INSTALL, code, details),
+        ]) {
+          expect(failed.text).toContain(`The installed version of crm.test ${said}`)
+          expect(failed.text).toContain('  replacement issuer: https://new.test\n')
+          expect(failed.text).not.toContain('--allow-issuer-change')
+        }
+      }
+    })
+
     test('an install operation refused at once may have run: only a proof says this call started nothing', async () => {
       const details = { cause: 'RECORD_UNAVAILABLE' }
       const store = 'The system store of this Instance did not answer: try again later.'
