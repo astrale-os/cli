@@ -656,7 +656,6 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
       }
     )
   },
-  ISSUER_UNCONFIRMED: (details, guards) => unconfirmedRefusal(details, guards),
   TOO_MANY_ISSUERS: (details, guards) =>
     inFlightRefusal(details) ?? {
       facts: stated(details, guards),
@@ -1076,52 +1075,6 @@ function issuerRefusal(details: Details): SchemaRefusal | undefined {
           `${installedIssuer} and the URL serves ${replacementIssuer}: the installation changed ` +
           'after it was read. Run the install again to plan it from the current installation.',
       }
-}
-
-/** What the installed version of a Domain answered of its next issuer, when it did not confirm it. */
-const UNCONFIRMED: ReadonlyMap<string | undefined, (origin: string) => string> = new Map([
-  [
-    'no',
-    (origin: string) =>
-      `The installed version of ${origin} does not know the replacement issuer. Only Root may move it there (\`--as root\`).`,
-  ],
-  [
-    'none',
-    (origin: string) =>
-      `The installed version of ${origin} did not answer. Nothing was installed, so trying again is safe; or install it as Root (\`--as root\`).`,
-  ],
-  [
-    'withdrawn',
-    (origin: string) =>
-      `The installed version of ${origin} was withdrawn, so it can confirm nothing. Root must update it (\`--as root\`).`,
-  ],
-])
-
-/**
- * An issuer change the request consented to that the installed version did not confirm, worded by
- * its `answer`. An answer this CLI does not know, or details that do not state the whole refusal,
- * show the cause and what they state, and claim no case.
- */
-function unconfirmedRefusal(details: Details, guards: RequestGuards | undefined): SchemaRefusal {
-  const { origin, issue, installedIssuer, replacementIssuer, answer } = printed(details)
-  const issuers = [
-    ...(installedIssuer === undefined ? [] : [`installed issuer: ${installedIssuer}`]),
-    ...(replacementIssuer === undefined ? [] : [`replacement issuer: ${replacementIssuer}`]),
-  ]
-  const wording = UNCONFIRMED.get(answer)
-  return wording === undefined ||
-    origin === undefined ||
-    issue !== 'issuer-unconfirmed' ||
-    issuers.length < 2
-    ? {
-        facts: [
-          'cause: ISSUER_UNCONFIRMED',
-          ...stated(details, guards),
-          ...issuers,
-          ...(answer === undefined ? [] : [`answer: ${answer}`]),
-        ],
-      }
-    : { facts: issuers, hint: wording(origin) }
 }
 
 /** The Domain, the deployment and the phase a refusal names, when it states no more. */
