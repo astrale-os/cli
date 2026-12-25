@@ -189,7 +189,8 @@ instance runs. Reinstalling the running release changes nothing.
 ## Instances and identities
 
 - `instance list` reads your instances from your `astrale auth login` sign-in; a key-backed
-  identity sees only its bookmarks. `instance forget` drops a bookmark only; `instance delete`
+  identity sees only its bookmarks. It shows the name people read and the URL they open (by the
+  chosen name); `--details` adds the permanent address, region and organization. `instance forget` drops a bookmark only; `instance delete`
   deletes the instance.
 - `instance root import <slug>` imports the instance's Root as `<slug>-root`, without making it
   the default: select it with `--as <slug>-root`. Root success proves execution, not a user's

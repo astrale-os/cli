@@ -144,7 +144,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
 - New Domain: at the root of the clone, `npx -y @astrale-os/create-astrale-domain@beta <name> --yes --instance <instance domain>`, then `cd <name> && pnpm install`.
-  `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, the host of its URL in `astrale instance list`), not its slug.
+  `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, the host of its ADDRESS in `astrale instance list --details`), not its slug.
   The React frontend it creates is mounted by the Shell and already reads the graph as the signed-in person (`@astrale-os/shell-react`).
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.

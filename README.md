@@ -412,7 +412,11 @@ list` lists the selected instance's readable installed releases, using the activ
 ## Fleet selection
 
 `instance list` shows the instances of every organization you belong to, read from the sign-in
-directory with no Admin account, plus your local bookmarks; a slug resolves the same way. The
+directory with no Admin account, plus your local bookmarks; a slug resolves the same way. Each
+instance shows under the name people read (the one its owners chose in the Console, else its slug)
+at the URL they open (by its chosen name, else its permanent address); `--details` adds its
+permanent address, region and organization, and `--json` gives every field. The name people read
+also selects an instance where a slug does. The
 last listing of each sign-in is kept: it answers a slug for five minutes, and stands in, with a
 warning, while the directory is unavailable (up to seven days).
 Operators read the Admin inventory instead with `--admin-only`, `--fleet` or `--include-retired`:
