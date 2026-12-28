@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  applySdkUpdate,
   findSdkOutdated,
   foreignPackageManager,
   inDomainProject,
@@ -78,6 +79,13 @@ if [ "$npm_config_manage_package_manager_versions" != "false" ]; then
   mv pnpm-lock.yaml.next pnpm-lock.yaml
 fi
 [ -f pnpm-lock.yaml ] || { echo ' ERR_PNPM_OUTDATED_NO_LOCKFILE  No lockfile in directory' >&2; exit 1; }
+case "$1 $2" in
+  "list --json") cat "${bin}/list.json"; exit ;;
+  "view @astrale-os/sdk") echo '{"latest":"0.6.0-beta.108","beta":"0.6.0-beta.130"}'; exit ;;
+  "view @astrale-os/shell-react") echo '{"latest":"0.6.0-beta.23","beta":"0.6.0-beta.25"}'; exit ;;
+  "view @astrale-os/sdk@0.6.0-beta.130") echo '{"zod":"4.6.7"}'; exit ;;
+  update\\ *) exit ;;
+esac
 echo '{"@astrale-os/sdk":{"current":"0.1.0","wanted":"0.1.0","latest":"0.4.19"}}'
 exit 1
 `,
@@ -144,9 +152,52 @@ describe('the SDK check writes nothing in the project', () => {
       { pkg: '@astrale-os/sdk', current: '0.1.0', latest: '0.4.19' },
     ])
     expect(await contents(project)).toEqual(before)
-    expect(await readFile(join(bin, 'called'), 'utf8')).toBe(
-      'outdated --format json @astrale-os/*\n',
+    expect((await readFile(join(bin, 'called'), 'utf8')).split('\n')).toContain(
+      'outdated --format json @astrale-os/*',
     )
+  })
+
+  test('a project ahead of `latest` follows `beta`, all its packages and zod together', async () => {
+    const { bin, project } = await setUp()
+    const installed = (sdk: string) =>
+      writeFile(
+        join(bin, 'list.json'),
+        JSON.stringify([
+          {
+            dependencies: { '@astrale-os/sdk': { version: sdk }, zod: { version: '4.6.6' } },
+            devDependencies: {
+              '@astrale-os/shell-react': { version: '0.6.0-beta.23' },
+              '@astrale-os/ui': { version: 'link:../ui' },
+            },
+          },
+        ]),
+      )
+    await writeFile(
+      join(project, 'package.json'),
+      JSON.stringify({
+        dependencies: { '@astrale-os/sdk': '0.6.0-beta.115', zod: '4.6.6' },
+        devDependencies: { '@astrale-os/shell-react': '^0.6.0-beta.23' },
+      }),
+    )
+    await writeFile(join(project, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n")
+    await installed('0.6.0-beta.115')
+
+    const outdated = await findSdkOutdated(project)
+    expect(outdated).toEqual([
+      { pkg: '@astrale-os/sdk', current: '0.6.0-beta.115', latest: '0.6.0-beta.130' },
+      { pkg: '@astrale-os/shell-react', current: '0.6.0-beta.23', latest: '0.6.0-beta.25' },
+      { pkg: 'zod', current: '4.6.6', latest: '4.6.7' },
+    ])
+    expect(await applySdkUpdate(outdated, project)).toBe(true)
+    expect(await readFile(join(bin, 'called'), 'utf8')).toEndWith(
+      'update --lockfile-only @astrale-os/sdk@0.6.0-beta.130 @astrale-os/shell-react@^0.6.0-beta.25 zod@4.6.7\n',
+    )
+
+    // One still on `latest` or behind it takes what pnpm answers.
+    await installed('0.6.0-beta.108')
+    expect(await findSdkOutdated(project)).toEqual([
+      { pkg: '@astrale-os/sdk', current: '0.1.0', latest: '0.4.19' },
+    ])
   })
 
   test("a Domain in a pnpm workspace is compared against the workspace's lockfile", async () => {

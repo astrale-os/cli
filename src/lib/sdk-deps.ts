@@ -1,17 +1,22 @@
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
+import { compareVersions } from '../admin/registry/order'
 import { run } from './proc'
 
 /**
  * `astrale update`, Axis C — keep a domain project's first-party `@astrale-os/*`
  * dependencies current. We DELEGATE to pnpm rather than reimplement a package
- * manager: `pnpm outdated` to detect, `pnpm update --latest` to apply. pnpm owns
+ * manager: `pnpm outdated` to detect, `pnpm update` to apply. pnpm owns
  * the hard, easy-to-get-wrong parts — registry/`.npmrc`/auth resolution, the
  * `minimumReleaseAge` supply-chain gate, workspace members, semver, and the
  * lockfile — so this stays a thin, robust shim (mirrors how the CLI delegates
  * skills to `npx skills`). Every call is best-effort: pnpm missing or any error
  * means "nothing to do", never a failed update.
+ *
+ * pnpm knows only the `latest` tag. A project scaffolded from `beta` is ahead of it, so for pnpm it is
+ * never outdated: such a project follows the `beta` tag instead.
  */
 
 /** The dependency pattern pnpm matches both subcommands against. */
@@ -82,6 +87,59 @@ export function parseSdkOutdated(stdout: string): SdkOutdated[] {
   return out
 }
 
+type PnpmListed = Record<'dependencies' | 'devDependencies', Record<string, { version?: string }>>
+
+/** The versions installed by the project's own manifest, by package. */
+function parseInstalled(stdout: string): Map<string, string> {
+  const [project] = JSON.parse(stdout) as Partial<PnpmListed>[]
+  const listed = { ...project?.dependencies, ...project?.devDependencies }
+  return new Map(
+    Object.entries(listed).flatMap(([pkg, { version }]) =>
+      // A linked checkout lists its path: nothing to compare.
+      version !== undefined && /^\d/.test(version) ? [[pkg, version] as const] : [],
+    ),
+  )
+}
+
+/**
+ * The newer `beta` releases of a project that follows `beta`: one with any first-party package ahead
+ * of its `latest`. All of them move together, since an adapter release depends on one exact SDK, and
+ * so does `zod`, which the project pins at the version its SDK peers. Undefined for any other project.
+ */
+async function findBetaOutdated(
+  ask: (...args: string[]) => Promise<string>,
+): Promise<SdkOutdated[] | undefined> {
+  const listed = parseInstalled(
+    await ask('list', '--json', '--depth', '0', ASTRALE_DEP_PATTERN, 'zod'),
+  )
+  const zod = listed.get('zod')
+  listed.delete('zod')
+  const tagged = await Promise.all(
+    [...listed].map(async ([pkg, current]) => {
+      const tags = JSON.parse(await ask('view', pkg, 'dist-tags', '--json')) as {
+        latest?: string
+        beta?: string
+      }
+      return { pkg, current, ...tags }
+    }),
+  )
+  if (!tagged.some(({ current, latest }) => latest && compareVersions(current, latest) > 0)) {
+    return undefined
+  }
+  const outdated = tagged.flatMap(({ pkg, current, beta }) =>
+    beta && compareVersions(beta, current) > 0 ? [{ pkg, current, latest: beta }] : [],
+  )
+  const sdk = outdated.find(({ pkg }) => pkg === '@astrale-os/sdk')
+  if (sdk === undefined || zod === undefined) return outdated
+  const peers = JSON.parse(
+    await ask('view', `${sdk.pkg}@${sdk.latest}`, 'peerDependencies', '--json'),
+  ) as { zod?: string }
+  if (peers.zod && /^\d/.test(peers.zod) && peers.zod !== zod) {
+    outdated.push({ pkg: 'zod', current: zod, latest: peers.zod })
+  }
+  return outdated
+}
+
 /**
  * Ask pnpm which `@astrale-os/*` deps have a newer release. `pnpm outdated`
  * exits 1 when outdated deps exist — that's not an error, so we parse stdout
@@ -91,37 +149,51 @@ export function parseSdkOutdated(stdout: string): SdkOutdated[] {
  */
 export async function findSdkOutdated(cwd: string = process.cwd()): Promise<SdkOutdated[]> {
   if (!existsSync(join(pnpmRoot(cwd), 'pnpm-lock.yaml'))) return []
-  try {
-    const { stdout } = await run('pnpm', ['outdated', '--format', 'json', ASTRALE_DEP_PATTERN], {
-      cwd,
-      env: { ...process.env, ...READ_ONLY_PNPM_ENV },
-    })
-    return parseSdkOutdated(stdout)
-  } catch {
-    return [] // pnpm not on PATH, etc.
-  }
+  const ask = async (...args: string[]): Promise<string> =>
+    (await run('pnpm', args, { cwd, env: { ...process.env, ...READ_ONLY_PNPM_ENV } })).stdout
+  const [latest, beta] = await Promise.all([
+    ask('outdated', '--format', 'json', ASTRALE_DEP_PATTERN).then(parseSdkOutdated, () => []),
+    // pnpm absent, nothing installed yet, registry unreachable: `latest` alone answers.
+    findBetaOutdated(ask).catch(() => undefined),
+  ])
+  return beta ?? latest
 }
 
 /**
- * Apply via `pnpm update --latest --lockfile-only` — pnpm rewrites package.json
- * (preserving exact pins, the scaffold style) and the lockfile, honoring the
- * registry + supply-chain age policy. `--lockfile-only` is deliberate: it updates
- * the manifest + lockfile WITHOUT running install/build scripts, so an `astrale
- * update` never executes a dependency's postinstall (pnpm would otherwise exit
- * non-zero on `ERR_PNPM_IGNORED_BUILDS`) or churns node_modules — the user runs
- * `pnpm install` to materialize, honoring their own build approvals. Surfaces
- * pnpm's output only on failure. Returns true on success.
+ * Apply exactly the releases a check reported, via `pnpm update --lockfile-only` —
+ * pnpm rewrites package.json (exact pins and ranges stay such) and the lockfile, honoring the registry + supply-chain age policy. `--lockfile-only` is
+ * deliberate: it updates the manifest + lockfile WITHOUT running install/build
+ * scripts, so an `astrale update` never executes a dependency's postinstall (pnpm
+ * would otherwise exit non-zero on `ERR_PNPM_IGNORED_BUILDS`) or churns
+ * node_modules — the user runs `pnpm install` to materialize, honoring their own
+ * build approvals. Surfaces pnpm's output only on failure. Returns true on success.
  */
-export async function applySdkUpdate(cwd: string = process.cwd()): Promise<boolean> {
+export async function applySdkUpdate(
+  outdated: readonly SdkOutdated[],
+  cwd: string = process.cwd(),
+): Promise<boolean> {
   try {
-    const { code, stdout, stderr } = await run(
-      'pnpm',
-      ['update', '--latest', '--lockfile-only', ASTRALE_DEP_PATTERN],
-      { cwd },
-    )
+    const { code, stdout, stderr } = await run('pnpm', await sdkUpdateArguments(outdated, cwd), {
+      cwd,
+    })
     if (code !== 0) process.stderr.write(stdout + stderr)
     return code === 0
   } catch {
     return false
   }
+}
+
+/** The pnpm arguments that move each dependency to its reported release, a `^` or `~` range kept. */
+async function sdkUpdateArguments(
+  outdated: readonly SdkOutdated[],
+  cwd: string,
+): Promise<string[]> {
+  const manifest = JSON.parse(await readFile(join(cwd, 'package.json'), 'utf8')) as Partial<
+    Record<'dependencies' | 'devDependencies', Record<string, string>>
+  >
+  const declared = { ...manifest.dependencies, ...manifest.devDependencies }
+  const targets = outdated.map(
+    ({ pkg, latest }) => `${pkg}@${/^[~^]/.exec(declared[pkg] ?? '')?.[0] ?? ''}${latest}`,
+  )
+  return ['update', '--lockfile-only', ...targets]
 }

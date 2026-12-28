@@ -53,7 +53,7 @@ function skillCheckStale(skills: SkillCheckResult): boolean {
 
 /**
  * Keep the project's first-party `@astrale-os/*` dependencies current by
- * delegating to pnpm (`pnpm outdated` to detect, `pnpm update --latest` to
+ * delegating to pnpm (`pnpm outdated` to detect, `pnpm update` to
  * apply). Runs only inside a domain project (the `astrale.config.ts` marker) and
  * only when pnpm owns it; elsewhere it's a silent no-op. On a dry run (`check`)
  * it only reports. Otherwise it lists the available bumps and applies them behind
@@ -93,19 +93,18 @@ async function refreshSdkDeps(check: boolean, assumeYes = false): Promise<boolea
 
   if (
     !assumeYes &&
-    !(await confirmDefaultYes(
-      `Update ${outdated.length} @astrale-os dep${plural} (pnpm update --latest)?`,
-    ))
+    !(await confirmDefaultYes(`Update ${outdated.length} @astrale-os dep${plural} (pnpm update)?`))
   ) {
     log.dim('  Skipped — your package.json is unchanged.')
     return true
   }
-  log.step('pnpm update --latest --lockfile-only "@astrale-os/*"')
-  if (await applySdkUpdate()) {
+  log.step('pnpm update --lockfile-only')
+  if (await applySdkUpdate(outdated)) {
     log.success(`Updated ${outdated.length} @astrale-os dep${plural} in package.json + lockfile`)
     log.dim('  Run `pnpm install` to materialize the new versions.')
   } else {
-    log.warn('Update did not complete — run it yourself: pnpm update --latest "@astrale-os/*"')
+    const targets = outdated.map(({ pkg, latest }) => `${pkg}@${latest}`).join(' ')
+    log.warn(`Update did not complete — run it yourself: pnpm update ${targets}`)
   }
   return true
 }
@@ -264,8 +263,9 @@ Behavior:
   agent skills: aligns an existing cohort with the exact CLI release, repairs
   inconsistent installs, and verifies the result. If skills are absent, an
   interactive update offers to install them. (3) SDK deps: inside a pnpm domain
-  project, proposes any @astrale-os/* dependency with a newer release and, on
-  confirm, runs "pnpm update --latest --lockfile-only" (updates package.json AND
+  project, proposes any @astrale-os/* dependency with a newer release (the beta one
+  for a project already ahead of latest) and, on confirm, runs
+  "pnpm update --lockfile-only" (updates package.json AND
   the lockfile, honoring your registry + supply-chain age policy; run "pnpm
   install" to materialize). Once
   the CLI is replaced, the new release downloads its pinned Claude Code / Codex
