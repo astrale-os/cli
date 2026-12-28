@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
+import { executableNotices } from './bundled-notices'
 import { STUDIO_PACKAGE } from './studio-package'
 
 type PackedFile = {
@@ -120,6 +121,11 @@ const archive: PackedArchive = {
     ...skillFiles,
     ...(await collectFiles(join(STUDIO_PACKAGE, 'client', 'dist'), 'studio')),
     ...(await collectFiles(join(ROOT, 'viewer', 'dist'), 'viewer')),
+    {
+      path: 'licenses/THIRD-PARTY-NOTICES.md',
+      mode: 0o644,
+      contents: Buffer.from(await executableNotices(ROOT)).toString('base64'),
+    },
   ],
 }
 const compressed = gzipSync(Buffer.from(JSON.stringify(archive)), { level: 9 })

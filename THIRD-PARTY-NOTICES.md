@@ -55,12 +55,11 @@ SOFTWARE.
 
 The fonts are distributed unmodified, under their own license.
 
-## Other bundled dependencies
+## Bun and the bundled npm packages
 
-The remaining components bundled in `viewer/dist` are distributed under
-permissive licenses (MIT, Apache-2.0, BSD, ISC), which require only preservation
-of their copyright and permission notices. A complete, machine-generated
-inventory can be produced at build time via a license-extraction plugin.
+The executable also carries the Bun runtime and the npm packages compiled into it. Each build adds
+their licenses to these notices, from what it bundles (`scripts/bundled-notices.ts`), and
+`astrale licenses` prints the whole.
 
 <!-- Domain Studio: written by scripts/studio-notices.mjs from the installed @astrale-os/studio. -->
 

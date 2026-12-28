@@ -59,6 +59,11 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
       registerCommand(program, (await import('../commands/update')).default),
   },
   {
+    names: ['licenses'],
+    register: async (program) =>
+      registerCommand(program, (await import('../commands/licenses')).default),
+  },
+  {
     names: ['issue'],
     register: async (program) => {
       registerGroup(program, {

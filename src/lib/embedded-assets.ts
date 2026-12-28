@@ -29,7 +29,7 @@ function archive(): EmbeddedArchive {
   return parsed
 }
 
-export function embeddedFiles(prefix: 'skills' | 'studio' | 'viewer'): EmbeddedFile[] {
+export function embeddedFiles(prefix: 'licenses' | 'skills' | 'studio' | 'viewer'): EmbeddedFile[] {
   const marker = `${prefix}/`
   return archive().files.filter((file) => file.path.startsWith(marker))
 }
