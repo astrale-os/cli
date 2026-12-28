@@ -1,7 +1,7 @@
 # Performance
 
-Read when reducing graph round trips, bounding pagination, or deciding whether work belongs in an
-Action, a Mutation, a Query or a Workflow.
+Read when an app opens slowly, when reducing graph round trips, bounding pagination, or deciding
+whether work belongs in an Action, a Mutation, a Query or a Workflow.
 
 ## Measure the semantic operation
 
@@ -59,6 +59,17 @@ whose `Function.admit` answers `maxAge`; any other admits every call.
 An Action reads, then makes at most one effect; a Workflow only for two or more effects that cannot
 commit together, such as an Integration call and a Mutation. Reads never make a Workflow; never
 split an Action to ease testing. Step costs and durability: `workflows.md`.
+
+## App startup
+
+| Slow | Fast |
+| --- | --- |
+| An SDK before 0.6.0-beta.130: each opening compiles the Schemas of the Domain and its dependencies | The current SDK and its adapter together (`development.md`), then a new deployment |
+| A frontend built outside `astrale-domain build`, `vite build` included | The declared frontend: its build embeds the compiled Schemas |
+| A View imported by the entry or by every route | One route per View: the router splits it |
+
+Measure the built frontend, not the dev server, with the CPU slowed 4 times: an empty Domain runs
+about 0.35 s of script before its first View; more than 1 s means its Schemas are compiled there.
 
 ## Hidden N+1 work
 
