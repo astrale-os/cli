@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0-beta.241](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.240...cli/v1.0.0-beta.241) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **studio:** embed the Studio without an agent ([#1282](https://github.com/astrale-os/cli/issues/1282))
+
+### Features
+
+* **studio:** embed the Studio without an agent ([#1282](https://github.com/astrale-os/cli/issues/1282)) ([2019d80](https://github.com/astrale-os/cli/commit/2019d8049c03bf17500b98b33dffce938c8522b6))
+
+
+### Bug Fixes
+
+* **commands:** say when nothing was sent, and give no advice that is false ([#1281](https://github.com/astrale-os/cli/issues/1281)) ([325c13c](https://github.com/astrale-os/cli/commit/325c13cf483693101dd80b23dc04c8bc12c9bcb9))
+
 ## [1.0.0-beta.240](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.239...cli/v1.0.0-beta.240) (2026-12-28)
 
 
