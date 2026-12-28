@@ -197,10 +197,10 @@ describe('Kernel refusals', () => {
     expect(printed).toContain(`INSTANCE_UNCERTIFIED: ${message}`)
     expect(printed).not.toContain('RESPONSE_ERROR')
     expect(printed).not.toContain('reason: INSTANCE_UNCERTIFIED')
-    expect(printed).toContain('An operator (root) must validate this Instance')
     expect(printed).toContain(
-      'installing its active release with a full validation (`astrale domain install <release> --as root --validation-scope full`), or the Host operator must certify it',
+      'Ask the Host operator to certify this Instance. The other way is for root to install its active release with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance.',
     )
+    expect(printed).not.toContain('astrale domain install')
     expect(printed).toContain('lifts the mark')
     // --json keeps the Kernel's code and reason object, beside the same hint.
     expect((await machine(uncertified)).json).toEqual({
@@ -208,7 +208,7 @@ describe('Kernel refusals', () => {
       code: 4001,
       message,
       reason,
-      hint: expect.stringContaining('An operator (root) must validate this Instance'),
+      hint: expect.stringContaining('Ask the Host operator to certify this Instance.'),
     })
     expect(failureExitCode(uncertified)).toBe(1)
     // The reason names it only on the Kernel's CONFLICT, as isInstanceUncertified reads it.

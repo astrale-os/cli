@@ -337,7 +337,7 @@ function joined(...hints: readonly (string | undefined)[]): string | undefined {
  * so the CLI sends it once and never again.
  */
 const INSTANCE_UNCERTIFIED_HINT =
-  'An operator (root) must validate this Instance, for example by installing its active release with a full validation (`astrale domain install <release> --as root --validation-scope full`), or the Host operator must certify it: either lifts the mark. The Kernel refuses this read until then, so it was sent once and not retried.'
+  'Ask the Host operator to certify this Instance. The other way is for root to install its active release with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance. Either lifts the mark. The Kernel refuses this read until then, so it was sent once and not retried.'
 
 function renderResponse(
   failure: Extract<FailureDiagnostic, { kind: 'response' }>,

@@ -238,8 +238,9 @@ astrale issue "Factual title" --body "$BODY" --project ./orders -i staging
 - `CLI_OUTDATED`: the CLI cannot read data a newer SDK or Kernel produced. Run `astrale update`
   (`--channel beta` for a Domain on a beta SDK) and retry.
 - `INSTANCE_UNCERTIFIED`: a break-glass release left data the active Schema may refute; nothing was
-  read. It lasts until an operator revalidates the instance, for example by installing its active
-  release with `--validation-scope full`.
+  read. Ask the Host operator to certify the instance. The other way is for root to install its
+  active release with `--validation-scope full`, which reads all of the stored data; ask the Host
+  operator before you run it on a large instance.
 - `IDP_SESSION_COPIED`: a copied `ASTRALE_HOME` cannot refresh another home's sign-in. Give each
   home its own `astrale auth login`.
 - State lives under `ASTRALE_HOME` (default `~/.astrale`). Its `exchange/` and `session/` files are

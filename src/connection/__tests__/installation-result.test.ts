@@ -552,7 +552,7 @@ describe('an Execution that ended used its operation', () => {
       renderIncompleteInstallation(stopped, machine, CONTEXT),
     )
     const hint =
-      'Either install again with --validation-scope full, which reads all of the stored data, or ask the Host operator to certify this Instance.'
+      'Ask the Host operator to certify this Instance. The other way is to install again with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance.'
     expect(text).toContain(hint)
     expect(text).not.toContain(CONTEXT.recovery.fresh)
     expect(json).toMatchObject({ hint })

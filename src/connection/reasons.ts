@@ -836,7 +836,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   ),
   VALIDATION_INTERRUPTED: composed,
   VALIDATION_CANNOT_RESUME: said(
-    'Either install again with --validation-scope full, which reads all of the stored data, or ask the Host operator to certify this Instance.',
+    'Ask the Host operator to certify this Instance. The other way is to install again with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance.',
   ),
   DATA_CHANGED_TOO_FAST: composed,
   GATE_UNAVAILABLE: said(
