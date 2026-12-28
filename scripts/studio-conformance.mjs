@@ -154,9 +154,6 @@ function launch(command, options) {
   const marker = randomBytes(8).toString('hex')
   const env = { ...process.env, ASTRALE_HOME: home, ASTRALE_TELEMETRY: '0', [MARKER]: marker }
   delete env[LAUNCH_ENV]
-  // the agents are left to the PATH: nothing is downloaded into a home of its own
-  env.DOMAIN_STUDIO_CLAUDE_BIN ??= 'claude'
-  env.DOMAIN_STUDIO_CODEX_BIN ??= 'codex'
   if (generation !== undefined) env[LAUNCH_ENV] = generation
   const [file, ...prefix] = command
   // an app launches `astrale studio --embedded`, which still runs the local Studio; the rest of

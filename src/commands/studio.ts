@@ -60,7 +60,6 @@ export type StudioOpts = StudioLaunchOpts & {
   port?: string
   open?: boolean // `--open` → true. Default (undefined) prints the URL without launching a browser.
   dev?: boolean
-  harness?: string
   install?: boolean
   /** the Studio a `--background` command started: it runs on, detached, its output in a file */
   detached?: boolean
@@ -467,10 +466,10 @@ async function launchStudio(
   // (detached) so one group signal tears down the whole tree — Vite, the
   // watched server, and their grandchildren (extractor / MCP islands). We
   // track liveness (so we never group-signal an exited child — PID-reuse
-  // safe), escalate SIGTERM→SIGKILL on a timeout (an unresponsive child — long
-  // SSE / in-flight agent turn — can't wedge the CLI), and a second Ctrl-C
-  // force-kills immediately. Handlers attach synchronously at spawn, so a
-  // fast-failing child is never missed and a dead child downs the rest.
+  // safe), escalate SIGTERM→SIGKILL on a timeout (an unresponsive child, such as
+  // one with a long SSE, can't wedge the CLI), and a second Ctrl-C force-kills
+  // immediately. Handlers attach synchronously at spawn, so a fast-failing
+  // child is never missed and a dead child downs the rest.
   const children: ChildProcess[] = []
   const alive = new Set<ChildProcess>()
   let shuttingDown = false
@@ -540,7 +539,6 @@ async function launchStudio(
     DOMAIN_STUDIO_HOST: '127.0.0.1',
     [STUDIO_CLI_DESCRIPTOR_ENV]: cliDescriptor,
     [STUDIO_LAUNCH_ENV]: plan.launch,
-    ...(opts.harness ? { DOMAIN_STUDIO_HARNESS: opts.harness } : {}),
     // the cloud Studio's page, which the Studio builds beside its own (client/dist/cloud)
     ...(opts.ui === 'cloud' ? { DOMAIN_STUDIO_UI: 'cloud' } : { DOMAIN_STUDIO_UI: 'legacy' }),
   }
@@ -883,9 +881,8 @@ async function launchStudio(
 
 /**
  * @deprecated The local Domain Studio (L-CLI-3). Replaced by `astrale studio`, the instance's
- * cloud Studio (`studio-cloud.ts`). Removal: once the cloud Studio shows a Project's code, its
- * lenses and its agents, and no desktop app in use launches `astrale studio --embedded` without
- * `--ui cloud`.
+ * cloud Studio (`studio-cloud.ts`). Removal: once the cloud Studio shows a Project's code and its
+ * lenses, and no desktop app in use launches `astrale studio --embedded` without `--ui cloud`.
  */
 export const legacyStudioCommand = {
   name: 'legacy',
@@ -908,11 +905,6 @@ export const legacyStudioCommand = {
       flags: '--dev',
       description:
         'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs a Studio checkout linked in). Opens slower than the default: Vite compiles the client module by module on first load, and each server reload drops what the Studio held in memory',
-    },
-    {
-      flags: '--harness <name>',
-      description: 'Lock the agent harness for this Studio process',
-      choices: ['claude', 'codex'],
     },
     {
       flags: '--install',
@@ -973,10 +965,9 @@ Behavior:
   --install installs them without asking. --json and non-TTY runs never ask,
   and report each Domain's state under "dependencies".
 
-  Agent harness: choose Claude Code or Codex in Studio Settings, once for every
-  Project on this machine (agentModel in the Studio's settings.json). Pass
-  --harness claude|codex to lock this process to one harness. Each harness uses
-  its existing local authentication and keeps an independent resumable session.
+  Agents: the Studio runs none. Open your own Claude Code or Codex in the
+  Project's folder, with the Astrale skills (astrale skills configure): the
+  Studio redraws as the code changes.
 
   The command stays attached and supervises its child processes; Ctrl-C tears
   them all down (a second Ctrl-C force-kills). With --json it prints a
@@ -1037,7 +1028,6 @@ Examples:
   $ astrale studio legacy --open        # …and open it in a browser
   $ astrale studio legacy ./my-domain
   $ astrale studio legacy --install     # install missing dependencies first
-  $ astrale studio legacy --harness codex
   $ astrale studio legacy --port 4400
   $ astrale studio legacy --dev         # live-edit the studio itself (from source)
   $ astrale studio legacy --background  # start it detached; print its URL once ready

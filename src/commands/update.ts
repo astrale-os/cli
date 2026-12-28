@@ -1,7 +1,3 @@
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-
 import type { CommandDefinition } from '../program/index'
 
 import pkg from '../../package.json' with { type: 'json' }
@@ -20,7 +16,6 @@ import { log, withSpinner } from '../lib/terminal/log'
 import { isMachine, output, RAW_OUTPUT_OPTIONS, type RawOutputOpts } from '../lib/terminal/output'
 import { confirmDefaultYes } from '../lib/terminal/prompt'
 import { DEFAULT_UPDATE_CHANNEL, packageManagedUpdateError, updateAstrale } from '../lib/update'
-import { ASTRALE_HOME } from '../state'
 import {
   configureAstraleSkills,
   logSkillCheck,
@@ -205,29 +200,6 @@ async function refreshSkillsWithUpdatedBinary(bin: string, interactive: boolean)
   )
 }
 
-/**
- * Each release pins its own Claude Code and Codex for Studio, so only the NEW
- * binary knows which to fetch. Start it detached to install them now, so the
- * first chat after an update does not wait on the download. Only on a machine
- * whose Studio already installed an agent; the child fetches just those agents.
- */
-function prefetchStudioAgents(bin: string): boolean {
-  if (!existsSync(join(ASTRALE_HOME, 'cache', 'agents'))) return false
-  try {
-    const child = spawn(bin, ['__studio-agents-prefetch'], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    })
-    child.on('error', () => undefined)
-    child.unref()
-    return true
-  } catch {
-    // Studio downloads them on first use instead.
-    return false
-  }
-}
-
 async function sdkStale(): Promise<StaleReport['sdk']> {
   if (!inDomainProject() || foreignPackageManager()) {
     return { stale: false, inProject: inDomainProject(), outdated: [] }
@@ -379,10 +351,6 @@ Examples:
     } else if (!opts.check) {
       log.dim('  Astrale skills skipped (--no-skills)')
     }
-
-    // The agents Studio runs are pinned per release: fetch the new ones now.
-    if (result.status === 'updated' && prefetchStudioAgents(result.bin) && !isMachine(opts))
-      log.dim('  Downloading the Studio agents pinned by this release in the background')
 
     // Axis C — first-party @astrale-os/* deps in the current domain project.
     // Runs on --check too (reports availability); --yes applies without a prompt.

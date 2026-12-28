@@ -76,11 +76,6 @@ export default {
         'Open one place of the Studio: project, <domain>, <domain>/<lens>, or <domain>/<kind>/<name>',
     },
     {
-      flags: '--harness <name>',
-      description: 'Lock the agent harness for this Studio process',
-      choices: ['claude', 'codex'],
-    },
-    {
       flags: '--dev',
       description:
         'Live-edit the Studio itself (needs a Studio checkout linked in: pnpm studio:link)',

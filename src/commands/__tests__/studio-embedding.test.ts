@@ -184,8 +184,6 @@ function launch(args: LaunchArgs) {
     ...process.env,
     ASTRALE_HOME: join(temporary, 'home'),
     ASTRALE_TELEMETRY: '0',
-    DOMAIN_STUDIO_CLAUDE_BIN: 'claude',
-    DOMAIN_STUDIO_CODEX_BIN: 'codex',
     [MARKER]: marker,
   }
   delete env[STUDIO_LAUNCH_ENV]

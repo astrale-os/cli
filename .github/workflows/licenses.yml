@@ -1,0 +1,31 @@
+name: Licenses
+
+# Refuses a dependency whose license we cannot use, or that declares none, when a lockfile changes.
+on:
+  push:
+    branches: [main]
+    paths: &lockfiles
+      - '**/pnpm-lock.yaml'
+      - '**/package-lock.json'
+      - '**/Cargo.lock'
+      - .github/workflows/licenses.yml
+  pull_request:
+    paths: *lockfiles
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  licenses:
+    name: Dependency licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astrale-os/config/.github/actions/licenses@c4bd6ee10c7d36d94c51783f1cae69a02dea8584

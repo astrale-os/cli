@@ -225,7 +225,6 @@ async function start(
         '--detached',
         ...(opts.port !== undefined ? ['--port', opts.port] : []),
         ...(opts.dev === true ? ['--dev'] : []),
-        ...(opts.harness !== undefined ? ['--harness', opts.harness] : []),
         ...(opts.install === true ? ['--install'] : []),
         '--json',
       ],
