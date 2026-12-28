@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0-beta.240](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.239...cli/v1.0.0-beta.240) (2026-12-28)
+
+
+### Features
+
+* **licenses:** carry and print the notices of everything the executable includes ([#1277](https://github.com/astrale-os/cli/issues/1277)) ([04a97c4](https://github.com/astrale-os/cli/commit/04a97c4185d53638b46198f7c0a4bf4374896e37))
+
+
+### Bug Fixes
+
+* **commands:** keep what Admin says when it refuses an origin or a change ([#1279](https://github.com/astrale-os/cli/issues/1279)) ([1d9a5be](https://github.com/astrale-os/cli/commit/1d9a5beb643b0f15d745ae5658dd149ab1e229b5))
+* **commands:** never send again a call an application may have run ([#1273](https://github.com/astrale-os/cli/issues/1273)) ([4008c97](https://github.com/astrale-os/cli/commit/4008c97cc81b93bde63af72b4777e085c5d1be91))
+* **deps:** run on SDK 0.6.0-beta.133 and embed Studio 0.1.0-beta.17 ([#1280](https://github.com/astrale-os/cli/issues/1280)) ([becde65](https://github.com/astrale-os/cli/commit/becde6503de4962ffe04f53f0f4f853c9deeb93d))
+* offer the beta SDK releases to a project that follows beta ([#1265](https://github.com/astrale-os/cli/issues/1265)) ([0ee781f](https://github.com/astrale-os/cli/commit/0ee781f8d3c351877b1cf976e28a6b1a5a60e138))
+* **skills:** say what makes a Domain app start fast ([#1266](https://github.com/astrale-os/cli/issues/1266)) ([eb3a9dc](https://github.com/astrale-os/cli/commit/eb3a9dc973cb887958d221870cd8af554efab5f4))
+* **skills:** say who may claim and publish an origin ([#1276](https://github.com/astrale-os/cli/issues/1276)) ([af438ff](https://github.com/astrale-os/cli/commit/af438ff52e4897d6dc278e39419306351c72ca9f))
+
 ## [1.0.0-beta.239](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.238...cli/v1.0.0-beta.239) (2026-12-25)
 
 
