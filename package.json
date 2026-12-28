@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@astrale-os/shell": "0.7.0-beta.32",
-    "@astrale-os/studio": "0.1.0-beta.16",
+    "@astrale-os/studio": "0.1.0-beta.17",
     "@inquirer/prompts": "^10.0.0",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
