@@ -32,12 +32,15 @@ export interface WordedFailure {
   readonly message: string
 }
 
+/** What a request asked for. */
+export type GitRoute = Pick<GitRelayRequest, 'service' | 'phase'>
+
 export interface GitProxyOptions {
   readonly relay: GitRelay
   /** Most bytes one request may carry; a larger one is refused before anything is sent. */
   readonly maximumRequestBytes: number
   /** Word a failure of the relay, or a refused request (`tooLarge`). */
-  readonly describe: (error: unknown, service: GitService) => WordedFailure
+  readonly describe: (error: unknown, route: GitRoute) => WordedFailure
   readonly tooLarge: (service: GitService) => WordedFailure
   /** Where an unexpected failure of the relay itself is written. */
   readonly report?: (message: string) => void
@@ -195,7 +198,7 @@ export async function startGitProxy(options: GitProxyOptions): Promise<GitProxy>
       const worded =
         error instanceof RangeError
           ? options.tooLarge(route.service)
-          : options.describe(error, route.service)
+          : options.describe(error, route)
       request.resume()
       const head = error instanceof RequestTooLarge ? error.head : new Uint8Array()
       refuse(response, route.service, route.phase, worded.message, head)
@@ -209,7 +212,7 @@ export async function startGitProxy(options: GitProxyOptions): Promise<GitProxy>
         body,
       })
     } catch (error) {
-      const worded = options.describe(error, route.service)
+      const worded = options.describe(error, route)
       refuse(response, route.service, route.phase, worded.message, body)
       return
     }

@@ -225,6 +225,9 @@ await call(directory.classes.Employee.methods.rename, employee, { name }, { as: 
 - Options: `timeoutMs`; `idempotencyKey`, for a durable callable only, naming the Execution it
   starts; `body`, for a binary-input Function. Input is always explicit, `null` included.
 - A refused call throws its `ResponseError`; the callee's declared error is its `reason`.
+- A handler that does not catch a call that ran out of time, was cancelled or was refused for now
+  answers code 5002 (unknown outcome): it had begun, so part of its work may be saved. Its caller
+  checks before calling again. `execution.deadline` follows the caller's wait and ends just before it.
 - The release declares a `call` scope on each dependency callable (`policies.md`); choosing and
   declaring the dependency: `domains.md`.
 - A Path (`'/:billing.example:function.charge'`) reaches a Kernel syscall or an undeclared origin

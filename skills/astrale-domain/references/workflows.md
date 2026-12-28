@@ -253,7 +253,8 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
   backoff)): an unavailable Kernel, a refusal prescribing a delay (capacity, draining, maintenance),
   a Query or keyed call that gets no answer. Only `maxDurationMs` or a cancel bounds that wait:
   declare `maxDurationMs` when the business has a deadline. An attempt that ran an unkeyed
-  `step.call`, `call` or `invoke` spends an attempt even on an outage.
+  `step.call`, `call` or `invoke`, or an `upload` the Kernel may have stored, spends an attempt even
+  on an outage.
 - Fails the Step at once: a request the Kernel never accepts (malformed, invalid, method not allowed
   or unsupported, a stale expectation or callable fingerprint), or an `ACCESS_DENIED` to a call made
   `{ as: 'caller' }`.

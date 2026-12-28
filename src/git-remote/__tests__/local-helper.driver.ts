@@ -43,6 +43,9 @@ const buffered: GitRelay = async (request: GitRelayRequest) => {
   if (failure === 'limit' && request.phase === 'exchange') {
     throw new ResponseError(4003 as never, 'limit', 'inv' as never)
   }
+  if (request.service === 'receive-pack' && failure === `unknown-${request.phase}`) {
+    throw new ResponseError(5002 as never, 'unknown', 'inv' as never)
+  }
   const service = `git-${request.service}`
   if (request.phase === 'advertise') {
     const refs = await run(

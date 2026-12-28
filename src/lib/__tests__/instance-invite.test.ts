@@ -340,7 +340,7 @@ describe('instance invite through the Instance Shell', () => {
     expect(failure).toBeInstanceOf(AstraleError)
     expect((failure as AstraleError).code).toBe('INVITATION_SEND_UNAVAILABLE')
     expect((failure as AstraleError).message).toContain('person@example.com is ready')
-    expect((failure as AstraleError).hint).toContain('Run the same command again')
+    expect((failure as AstraleError).hint).toContain('run the same command again')
   })
 
   test('a refusal User.create passed on may follow a run, and a rerun is safe', async () => {
@@ -368,17 +368,49 @@ describe('instance invite through the Instance Shell', () => {
   })
 
   test('an invitation its Shell did not confirm is not said to have failed to start', async () => {
-    const { shell, caller } = fixture({
-      refuse: { step: 'send', code: 5001, data: { code: 'SERVER_DRAINING', details: {} } },
+    for (const [code, reason] of [
+      [5001, 'SERVER_DRAINING'],
+      [5002, 'FUNCTION_OUTCOME_UNKNOWN'],
+    ] as const) {
+      const { shell, caller } = fixture({
+        refuse: { step: 'send', code, data: { code: reason, details: {} } },
+      })
+      await expect(
+        inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
+      ).rejects.toMatchObject({
+        code: 'INVITATION_SEND_UNAVAILABLE',
+        message:
+          'The account of person@example.com is ready in the Instance, but its Shell did not confirm that the invitation started.',
+        hint: 'It may have started: check whether the email arrived before you run the same command again. That keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
+      })
+    }
+  })
+
+  test('an invitation that was not confirmed keeps what the Kernel answered in --json', async () => {
+    const written = async (data: { code: string; details: Record<string, string> }) => {
+      const { shell, caller } = fixture({ refuse: { step: 'send', code: 5002, data } })
+      const failure = await inviteThroughShell(shell, caller, {
+        email: 'person@example.com',
+        profile: 'member',
+      }).catch((error: unknown) => error)
+      const lines: string[] = []
+      const write = process.stderr.write
+      process.stderr.write = ((chunk: string) => lines.push(chunk) > 0) as typeof write
+      try {
+        await formatKernelError(failure, true)
+      } finally {
+        process.stderr.write = write
+      }
+      return JSON.parse(lines.join(''))
+    }
+    const named = { code: 'FUNCTION_OUTCOME_UNKNOWN', details: { execution: 'run-1' } }
+    expect(await written(named)).toMatchObject({
+      error: 'INVITATION_SEND_UNAVAILABLE',
+      details: { code: 5002, reason: named, execution: 'run-1' },
     })
-    await expect(
-      inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
-    ).rejects.toMatchObject({
-      code: 'INVITATION_SEND_UNAVAILABLE',
-      message:
-        'The account of person@example.com is ready in the Instance, but its Shell did not confirm that the invitation started.',
-      hint: 'Run the same command again: it keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
-    })
+    const unnamed = await written({ code: 'FUNCTION_OUTCOME_UNKNOWN', details: {} })
+    expect(unnamed.details).toMatchObject({ code: 5002 })
+    expect(unnamed.details).not.toHaveProperty('execution')
   })
 
   /** An invitation whose Shell answers the step `refused` over a real Session. */

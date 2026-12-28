@@ -778,7 +778,12 @@ describe('call --file', () => {
   }
 
   /** Run `call` against a fake Kernel; the caller Session uploads and reads the declared input. */
-  async function call(params: string[], opts: Record<string, unknown>, declared?: unknown) {
+  async function call(
+    params: string[],
+    opts: Record<string, unknown>,
+    declared?: unknown,
+    refusal?: Error,
+  ) {
     const run = {
       connections: 0,
       callerSessions: 0,
@@ -798,6 +803,7 @@ describe('call --file', () => {
         },
         content: {
           async upload(body: Blob, options: { mediaType: string }) {
+            if (refusal !== undefined) throw refusal
             run.uploaded.push({ bytes: await body.text(), mediaType: options.mediaType })
             const n = run.uploaded.length
             return {
@@ -864,6 +870,49 @@ describe('call --file', () => {
       file: [`/operations/0/props/content=${file('n.txt', 'x')}`],
     })
     expect(run.dispatched).toEqual({ operations: [{ props: { content: 'receipt-1' } }] })
+  })
+
+  test('an upload of unknown outcome says that the call was not sent', async () => {
+    const busy = new ResponseError(5001 as never, 'At capacity.', 'upload-1' as never)
+    const refused = (cause?: Error) =>
+      new ResponseError(
+        5002 as never,
+        'Outcome unknown.',
+        'upload-1' as never,
+        undefined,
+        cause === undefined ? undefined : { cause },
+      )
+    const lostUpload = transportFailure('The connection closed.', 'receive', {
+      kind: 'invocation',
+      delivery: 'unknown',
+    })
+    const path = file('tb.csv', 'a,b\n')
+    for (const [refusal, last, cause] of [
+      [refused(busy), 'At capacity.', 5001],
+      [refused(lostUpload), 'The connection closed.', 5002],
+      [refused(), 'Outcome unknown.', 5002],
+    ] as const) {
+      const run = await call([], { json: true, file: [`balance=${path}`] }, undefined, refusal)
+      expect(run.dispatched).toBeUndefined()
+      expect(run.error).toMatchObject({
+        code: 'FILE_UPLOAD_UNCONFIRMED',
+        message: `The upload of ${path} was not confirmed: ${last}`,
+        hint: 'The call was not sent. Run the same command again: the Kernel stores the same bytes once.',
+        details: { code: cause },
+      })
+    }
+    // The last attempt was refused for good: that refusal is told, as when it was the only one.
+    const denied = new ResponseError(2004 as never, 'Access denied.', 'upload-1' as never)
+    const refusedLast = await call(
+      [],
+      { json: true, file: [`balance=${path}`] },
+      undefined,
+      refused(denied),
+    )
+    expect(refusedLast.dispatched).toBeUndefined()
+    expect(refusedLast.error).toBe(denied)
+    const told = await call([], { json: true, file: [`balance=${path}`] }, undefined, busy)
+    expect(told.error).toBe(busy)
   })
 
   test('a dry run shows a placeholder and uploads nothing', async () => {

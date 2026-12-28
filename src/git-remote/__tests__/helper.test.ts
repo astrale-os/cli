@@ -130,6 +130,24 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
     expect(large.out).toContain('This push is too large: one request carries at most 64 MB.')
   }, 60_000)
 
+  test('only a push whose pack was sent is said to have maybe arrived', () => {
+    const work = join(root, 'work')
+    writeFileSync(join(work, 'unknown.ts'), 'export const unknown = 1\n')
+    git(['add', '.'], work)
+    git(['commit', '-qm', 'unknown'], work)
+    const unknown = (phase: string) => {
+      const push = git(['push', 'origin', 'main'], work, { LOCAL_GIT_FAIL: `unknown-${phase}` })
+      expect(push.status).not.toBe(0)
+      return push.out
+    }
+    const refs = unknown('advertise')
+    expect(refs).toContain('could not reach the repository on marc.eu.astrale.ai')
+    expect(refs).not.toContain('may have arrived')
+    expect(unknown('exchange')).toContain(
+      'marc.eu.astrale.ai did not confirm this push, which may have arrived.',
+    )
+  }, 60_000)
+
   test('an invalid URL is refused before any request', () => {
     const result = git(['ls-remote', 'astrale::https://marc.eu.astrale.ai/'])
     expect(result.out).toContain(

@@ -120,6 +120,59 @@ test('the lifecycle names the Execution the Kernel answered before the Client wa
   expect((await answer).status).toMatchObject({ state: 'failed' })
 })
 
+test('a call that ends before the Kernel answers an Execution announces none', async () => {
+  for (const lifecycle of ['install', 'uninstall'] as const) {
+    const lost = transportFailure('The connection closed.', 'receive', {
+      kind: 'invocation',
+      delivery: 'unknown',
+    })
+    const started: string[] = []
+    const calls = announcingLifecycle(
+      {
+        dispatch: async () => {
+          throw lost
+        },
+      } as never,
+      (execution) => started.push(execution),
+    )
+    const request = { operation: CONTEXT.recovery.operation, domains: [], data: {} }
+    expect(await calls[lifecycle](request as never).catch((error: unknown) => error)).toBe(lost)
+    expect(started).toEqual([])
+  }
+})
+
+test('an install whose status could not be read in time is unknown and keeps its Execution', async () => {
+  const started: string[] = []
+  const lifecycle = announcingLifecycle(
+    {
+      dispatch: async (call: { readonly target: unknown }) => {
+        if (String(call.target).includes('function.install'))
+          return { kind: 'execution', execution: 'execution-1' }
+        throw new ResponseError(4005 as never, 'Too late.', 'read-1' as never)
+      },
+    } as never,
+    (execution) => started.push(execution),
+  )
+  const error = await lifecycle
+    .install({ operation: CONTEXT.recovery.operation, domains: [] } as never)
+    .catch((failure: unknown) => failure)
+  expect(started).toEqual(['execution-1'])
+  // Read without what was announced, the failure itself names it.
+  expect(requestState(error, { installation: 'fresh' }) as unknown).toEqual({
+    kind: 'unknown',
+    execution: 'execution-1',
+  })
+  const { text, json } = await shown((machine) =>
+    formatKernelError(error, machine, undefined, false, {
+      lifecycle: { ...CONTEXT, started: 'execution-1' as never },
+    }),
+  )
+  expect(text).toContain('Wait for it: astrale execution result execution-1 --wait -i app')
+  expect(text).not.toMatch(/fresh|not started|--operation/iu)
+  expect(json).toMatchObject({ code: 5002, execution: 'execution-1' })
+  expect(json).not.toHaveProperty('resend')
+})
+
 /** @evidence TEST-CLI-CONNECTION-INSTALL-WAIT-BEFORE-THE-RUN */
 test('an install the Kernel recorded and has not started yet is waited for until it ends', async () => {
   let reads = 0

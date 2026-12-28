@@ -186,8 +186,12 @@ function failedSend(
     : 'unknown'
 }
 
-/** OUTCOME_UNKNOWN: the Kernel cannot say whether the call had its effect. */
-const OUTCOME_UNKNOWN = 5002
+/**
+ * OUTCOME_UNKNOWN: the call may have had its effect. A Server that knows how long its caller waits
+ * answers it just before that wait ends, where an older one let the request time out. A Function
+ * also answers it when a call it made was refused for now or ran out of time.
+ */
+export const OUTCOME_UNKNOWN = 5002
 
 /** BACKEND_UNAVAILABLE: a backend of the Kernel, or a deployment it reads, did not answer. */
 const BACKEND_UNAVAILABLE = 5001

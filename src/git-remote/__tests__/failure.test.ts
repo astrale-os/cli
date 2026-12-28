@@ -69,6 +69,18 @@ describe('gitFailure words each failure for a person running git', () => {
     expect(gitFailure(kernel(4003), context).message).toContain('at most 64 MB')
   })
 
+  test('a push of unknown outcome is not said to have failed to arrive', () => {
+    const push = gitFailure(kernel(5002), {
+      ...context,
+      service: 'receive-pack',
+      phase: 'exchange',
+    })
+    expect(push.kind).toBe('unavailable')
+    expect(push.message).toBe(
+      'marc.eu.astrale.ai did not confirm this push, which may have arrived. Run `git fetch` and look for your commits before you push again.',
+    )
+  })
+
   test('anything else says the repository could not be reached, with its cause', () => {
     const failure = gitFailure(new Error('socket hang up'), context)
     expect(failure.kind).toBe('unavailable')

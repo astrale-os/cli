@@ -90,8 +90,8 @@ export function installationResult(
 export type Lifecycle = Pick<SchemaApi, 'install' | 'uninstall'>
 
 /**
- * The install and uninstall syscalls of one Session, which tell `started` the Execution the Kernel
- * answered as soon as it answers, with its replay marker, before the Client waits for its outcome.
+ * The install and uninstall syscalls of one Session. The Client tells `started` the Execution the
+ * Kernel answered, with its replay marker, before it waits for its outcome (`onStarted`).
  * A command interrupted while it waits, or that cannot read the outcome, still knows which
  * Execution the Kernel recorded.
  */
@@ -104,24 +104,23 @@ export function announcingLifecycle(
     async (call, options) => {
       // Of the calls the lifecycle sends, only the read of an outcome asks for a wait.
       const { waitMs } = (call.input ?? {}) as { readonly waitMs?: unknown }
-      const result =
-        typeof waitMs === 'number'
-          ? await askUntilEnded(waitMs, options?.timeoutMs, (left, timeoutMs) =>
-              dispatch(
-                { ...call, input: { waitMs: left } } as typeof call,
-                timeoutMs === undefined ? options : { ...options, timeoutMs },
-              ),
-            )
-          : await dispatch(call, options)
-      if (result.kind === 'execution') started(result.execution, result.replayed)
-      return result
+      return typeof waitMs === 'number'
+        ? askUntilEnded(waitMs, options?.timeoutMs, (left, timeoutMs) =>
+            dispatch(
+              { ...call, input: { waitMs: left } } as typeof call,
+              timeoutMs === undefined ? options : { ...options, timeoutMs },
+            ),
+          )
+        : dispatch(call, options)
     },
     // Only the lifecycle syscalls are exposed: the introspection limits bound nothing here.
     { maximumReleaseBytes: 1, maximumBundleBytes: 1 },
   )
   return Object.freeze({
-    install: (request, options) => schema.install(request, options).catch(readFailure),
-    uninstall: (request, options) => schema.uninstall(request, options).catch(readFailure),
+    install: (request, options) =>
+      schema.install(request, { ...options, onStarted: started }).catch(readFailure),
+    uninstall: (request, options) =>
+      schema.uninstall(request, { ...options, onStarted: started }).catch(readFailure),
   })
 }
 

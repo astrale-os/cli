@@ -1,3 +1,4 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { acceptImmutable, BoundaryError } from '@astrale-os/sdk/value'
@@ -22,6 +23,7 @@ import { RecordedFailure, reportingEffect } from '../connection/effect'
 import { renderPendingResult } from '../connection/errors'
 import { executionResultCommand, executionStatusCommand } from '../connection/execution'
 import { ExecutionPending, outcomeWithin, pendingSentence } from '../connection/outcome'
+import { OUTCOME_UNKNOWN, outcomeUnknown } from '../connection/reasons'
 import { commandWait } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
@@ -325,8 +327,34 @@ export async function uploadCallFiles(
     checkFileContract(file.pointer, file.file, fileContract(schemaAt(input, file.pointer)))
   }
   const uploaded: Uploaded[] = []
-  for (const file of files) uploaded.push(await uploadFile(caller.session, file.file))
+  for (const { file } of files) {
+    uploaded.push(
+      await uploadFile(caller.session, file).catch((error: unknown) => {
+        throw uploadUnconfirmed(file.path, error)
+      }),
+    )
+  }
   return Object.freeze(uploaded)
+}
+
+/**
+ * An upload of unknown outcome says nothing of the call it serves, which was not sent. The client
+ * gives the failure of its last attempt as the cause: a refusal for good is told as it is, since
+ * another run would meet it again, and any other one says to run the command again.
+ */
+function uploadUnconfirmed(path: string, error: unknown): unknown {
+  if (!(error instanceof ResponseError) || error.code !== OUTCOME_UNKNOWN) return error
+  const last = error.cause instanceof Error ? error.cause : error
+  if (last instanceof ResponseError && !outcomeUnknown(last.code)) return last
+  const { code, reason } = last instanceof ResponseError ? last : error
+  const failure = new AstraleError(
+    'FILE_UPLOAD_UNCONFIRMED',
+    `The upload of ${path} was not confirmed: ${last.message}`,
+    'The call was not sent. Run the same command again: the Kernel stores the same bytes once.',
+    { cause: error },
+  )
+  failure.details = { code, ...(reason === undefined ? {} : { reason }) }
+  return failure
 }
 
 /**
