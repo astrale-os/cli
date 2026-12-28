@@ -164,12 +164,14 @@ Publishing never installs: `astrale domain install <origin>@<version>` does.
 ### What an origin needs
 
 Check it before choosing an origin: renaming one is a breaking change (`migration.md`). Only the
-registry asks for it; a deploy and an install by URL do not.
+registry asks for it; a deploy and an install by URL do not. The deciding domain is the most specific
+verified custom domain among the origin and its parents (`crm.client.fr` before `client.fr`),
+whichever Organization holds it.
 
-| Origin | Who claims it | A new version also needs |
+| Origin | Who claims it | A new version needs |
 | --- | --- | --- |
-| `astrale.ai`, `astrale.app`, `astrale.cloud`, `astrale.net` and all under them, an Instance's host included (`crm.lea.eu.astrale.ai`) | Astrale operators only | nothing |
-| Any other | An administrator of the Organization whose verified custom domain is the origin or a parent of it (`client.fr` proves `crm.client.fr`; the most specific verified one decides). The Domain then belongs to that Organization | that Organization still holding a verified domain that covers the origin |
+| `astrale.ai`, `astrale.app`, `astrale.cloud`, `astrale.net` and all under them, an Instance's host included (`crm.lea.eu.astrale.ai`) | Astrale operators only | `domain_admin` on the Domain |
+| Any other | An administrator of the Organization that holds the deciding domain. The Domain then belongs to that Organization | `domain_admin` on the Domain, whose Organization must still hold the deciding domain; the publisher need not administer that Organization |
 
 An administrator of the Organization adds the domain and verifies its DNS at
 `https://console.astrale.ai/domains`, before the first publish. Otherwise Admin refuses with
@@ -177,16 +179,16 @@ An administrator of the Organization adds the domain and verifies its DNS at
 
 | Reason | Do |
 | --- | --- |
-| `no-verified-domain` | Verify the origin's domain or a parent of it |
-| `not-organization-administrator` | Claim as an administrator of the Organization that holds the domain (`--as`) |
+| `no-verified-domain` | Verify the origin or a parent of it. A Domain claimed before this rule has no Organization: its next version then gives it to the one that holds the deciding domain |
+| `not-organization-administrator` (claim only) | Claim as an administrator of the Organization that holds the domain (`--as`) |
 | `operator-domain` | Ask Astrale: an operator recorded the domain, for no Organization |
-| `proof-lost` | Verify the domain again for the Organization the Domain belongs to |
+| `proof-lost` | The Domain's Organization no longer holds the deciding domain: it verifies its domain again. If another Organization verified a more specific one, that Organization removes it, or yours verifies one more specific still |
 
 - `publish` does not print this refusal yet: it shows `REGISTRY_UNAVAILABLE: Admin did not give a
   usable answer (4001)`. For an origin outside Astrale's namespaces, check the proof before a rerun;
   without it, every rerun is refused.
-- `DOMAIN_ORIGIN_RESERVED` (`REGISTRY_ORIGIN_RESERVED` in `publish`): choose an origin under a domain
-  your Organization can verify.
+- `DOMAIN_ORIGIN_RESERVED` (`REGISTRY_ORIGIN_RESERVED` in `publish`) stops a claim, never a new version
+  of a Domain already registered: choose an origin under a domain your Organization can verify.
 - A service account cannot claim: a person makes the first claim, before CI publishes.
 - Versions already published stay installable without the proof.
 

@@ -19,11 +19,11 @@ holds access (AM-53): access is Admin's to show.
 An origin is claimed before its first version. `claim` calls Admin's static `Domain.create` with
 the origin alone: an origin no one has goes to its caller, who becomes the first administrator of
 its Domain. Outside Astrale's own namespaces (`astrale.ai`, `astrale.app`, `astrale.cloud`,
-`astrale.net`), the caller must administer the Organization whose verified custom domain is the
-origin or one of its parents. A caller who already administers the Domain gets the same answer, so a
-rerun is safe. An origin another account holds is `REGISTRY_ORIGIN_CLAIMED`; an origin in Astrale's
-namespaces, which only Astrale operators register, is `REGISTRY_ORIGIN_RESERVED`; a caller that is
-no Admin account is `REGISTRY_FORBIDDEN`. Admin's `DOMAIN_ORIGIN_NOT_PROVEN`, which `Domain.publish`
+`astrale.net`), the caller must administer the Organization that holds the most specific verified
+custom domain among the origin and its parents. A caller who already administers the Domain gets the
+same answer, so a rerun is safe. An origin another account holds is `REGISTRY_ORIGIN_CLAIMED`; an
+origin in Astrale's namespaces, which only Astrale operators register, is
+`REGISTRY_ORIGIN_RESERVED`; a caller that is no Admin account is `REGISTRY_FORBIDDEN`. Admin's `DOMAIN_ORIGIN_NOT_PROVEN`, which `Domain.publish`
 throws too, has no translation yet: it is `REGISTRY_UNAVAILABLE` with that code in `details.reason`,
 without Admin's own reason and `verifyAt`.
 
