@@ -23,7 +23,7 @@ export async function runClaim(
 export default {
   name: 'claim',
   description:
-    'Claim one Domain origin in the Admin registry: its first claimer administers it (registry plumbing)',
+    'Claim one Domain origin in the Admin registry: its claimer administers it (registry plumbing)',
   arguments: [{ name: 'origin', description: 'The Domain origin', required: true }],
   options: [...ADMIN_TARGET_OPTIONS],
   action: async (origin: string, opts: RegistryCommandOpts) => {

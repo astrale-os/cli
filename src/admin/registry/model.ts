@@ -7,6 +7,9 @@ import { AstraleError } from '../../errors'
  * `REGISTRY_FORBIDDEN` on a claim says the caller is no Admin account.
  */
 
+/** Astrale's own namespaces: an origin in one is registered by Astrale operators alone. */
+export const ASTRALE_NAMESPACES = ['astrale.ai', 'astrale.app', 'astrale.cloud', 'astrale.net']
+
 /** A `sha256:` digest as Admin stores it. */
 export type RegistryDigest = `sha256:${string}`
 
@@ -104,8 +107,9 @@ export interface YankResultV1 {
 
 /**
  * What `__domain-registry claim` answers: the origin has a Domain and the caller administers it.
- * First claim gives an origin no one has to its caller; a caller who already administers the
- * Domain gets the same answer, so a rerun is safe.
+ * An origin no one has goes to a caller who administers the Organization whose verified domain
+ * proves it, or, in Astrale's own namespaces, to an Astrale operator; a caller who already
+ * administers the Domain gets the same answer, so a rerun is safe.
  */
 export interface ClaimResultV1 {
   readonly format: 'astrale.registry-claim-result'
@@ -119,8 +123,19 @@ export type RegistryErrorCode =
   | 'REGISTRY_DOMAIN_NOT_FOUND'
   /** A claim of an origin whose Domain another account administers. */
   | 'REGISTRY_ORIGIN_CLAIMED'
-  /** A claim of an origin under `astrale.ai`, which only Astrale operators register. */
+  /** A claim of an origin in {@link ASTRALE_NAMESPACES}, which only Astrale operators register. */
   | 'REGISTRY_ORIGIN_RESERVED'
+  /**
+   * A claim or a new version of an origin no verified domain proves. `details` holds the `origin`,
+   * Admin's `reason` and `verifyAt`, the page where domains are verified. A rerun is refused until
+   * the proof is there.
+   */
+  | 'REGISTRY_ORIGIN_NOT_PROVEN'
+  /**
+   * Admin declared a refusal of the change this CLI has no code for: `details.refusal` is Admin's
+   * own `{ code, message, details }`. Nothing says that a rerun can help.
+   */
+  | 'REGISTRY_REFUSED'
   /** The Domain is readable but the caller holds no version of that number. */
   | 'PUBLICATION_NOT_FOUND'
   /** Admin refused the caller (no `domain_admin` for a change, or a credential refusal). */

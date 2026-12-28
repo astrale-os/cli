@@ -169,7 +169,7 @@ export interface FakeAdminOptions {
   readonly publishRefusal?: () => unknown
   /** Callers that are no Admin account: the Kernel refuses them a claim. */
   readonly strangers?: ReadonlySet<string>
-  /** Astrale operators, who alone claim an origin under `astrale.ai`. */
+  /** Astrale operators, who alone claim an origin in a namespace of Astrale. */
   readonly operators?: ReadonlySet<string>
   /** A refusal `Domain.create` answers instead of deciding the claim. */
   readonly claimRefusal?: () => unknown
@@ -228,7 +228,7 @@ export function fakeAdmin(options: FakeAdminOptions) {
     if (options.strangers?.has(caller) === true) throw refusal(2004, 'ACCESS_DENIED')
     if (options.claimRefusal !== undefined) throw options.claimRefusal()
     if (
-      (origin === 'astrale.ai' || origin.endsWith('.astrale.ai')) &&
+      RESERVED.some((name) => origin === name || origin.endsWith(`.${name}`)) &&
       options.operators?.has(caller) !== true
     )
       throw declared(4001, 'DOMAIN_ORIGIN_RESERVED', { origin })
@@ -351,6 +351,9 @@ export function fakeAdmin(options: FakeAdminOptions) {
   }
 }
 
+/** The namespaces Admin reserves, written out: the CLI's own list is what the tests check. */
+const RESERVED = ['astrale.ai', 'astrale.app', 'astrale.cloud', 'astrale.net']
+
 /** The static `Domain.create` target, as the CLI's Admin contract addresses it. */
 const CLAIM = String(Path.staticMethod(Path.project(AdminContract.classes.Domain), 'create'))
 
@@ -415,10 +418,11 @@ export function declared(
   code: number,
   name: string,
   details: Record<string, unknown>,
+  message = name,
 ): ResponseError {
   return new ResponseError(
     code as never,
-    name,
+    message,
     'inv-test' as never,
     { code: name, details } as never,
   )

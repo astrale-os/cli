@@ -175,7 +175,8 @@ whichever Organization holds it.
 
 An administrator of the Organization adds the domain and verifies its DNS at
 `https://console.astrale.ai/domains`, before the first publish. Otherwise Admin refuses with
-`DOMAIN_ORIGIN_NOT_PROVEN`: `details.verifyAt` is that page, `details.reason` what is missing.
+`DOMAIN_ORIGIN_NOT_PROVEN` (`REGISTRY_ORIGIN_NOT_PROVEN` in `publish`): `details.verifyAt` is that
+page, `details.reason` what is missing. Every rerun is refused until then.
 
 | Reason | Do |
 | --- | --- |
@@ -184,9 +185,6 @@ An administrator of the Organization adds the domain and verifies its DNS at
 | `operator-domain` | Ask Astrale: an operator recorded the domain, for no Organization |
 | `proof-lost` | The Domain's Organization no longer holds the deciding domain: it verifies its domain again. If another Organization verified a more specific one, that Organization removes it, or, when that domain is not the origin itself, yours verifies one more specific still |
 
-- `publish` does not print this refusal yet: it shows `REGISTRY_UNAVAILABLE: Admin did not give a
-  usable answer (4001)`. For an origin outside Astrale's namespaces, check the proof before a rerun;
-  without it, every rerun is refused.
 - `DOMAIN_ORIGIN_RESERVED` (`REGISTRY_ORIGIN_RESERVED` in `publish`) stops a claim, never a new version
   of a Domain already registered: choose an origin under a domain your Organization can verify.
 - A service account cannot claim: a person makes the first claim, before CI publishes.

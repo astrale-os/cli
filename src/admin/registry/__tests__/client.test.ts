@@ -28,6 +28,14 @@ import {
 } from './fake-admin'
 
 const ORIGIN = 'issues.astrale.ai'
+const VERIFY_AT = 'https://console.example.test/domains'
+const notProven = (origin: string, reason: string) =>
+  declared(
+    4001,
+    'DOMAIN_ORIGIN_NOT_PROVEN',
+    { origin, reason, verifyAt: VERIFY_AT },
+    'Prove that this origin is yours first.',
+  )
 const r140 = release('r140')
 const r142 = release('r142')
 const r143 = release('r143')
@@ -296,6 +304,33 @@ describe('registry claim (first claim of an origin)', () => {
     expect((await registry.claim('new.astrale.ai')).origin).toBe('new.astrale.ai')
   })
 
+  test('every namespace of Astrale is named by the reserved refusal', async () => {
+    const admin = fakeAdmin({ caller: 'publisher', domains: [] })
+    const refused = await refusalOf(connectAdminRegistry(admin.context).claim('new.astrale.net'))
+    expect(refused.code).toBe('REGISTRY_ORIGIN_RESERVED')
+    expect(refused.message).toBe(
+      'Origins under astrale.ai, astrale.app, astrale.cloud and astrale.net are registered by Astrale operators.',
+    )
+  })
+
+  test('an origin without its proof is REGISTRY_ORIGIN_NOT_PROVEN, with what to do and where', async () => {
+    const admin = fakeAdmin({
+      caller: 'publisher',
+      domains: [],
+      claimRefusal: () => notProven(CLAIMED, 'no-verified-domain'),
+    })
+    const refused = await refusalOf(connectAdminRegistry(admin.context).claim(CLAIMED))
+    expect(refused.code).toBe('REGISTRY_ORIGIN_NOT_PROVEN')
+    expect(refused.details).toEqual({
+      origin: CLAIMED,
+      reason: 'no-verified-domain',
+      verifyAt: VERIFY_AT,
+    })
+    expect(refused.message).toBe(
+      `Admin refuses ${CLAIMED} until it is proven: no verified domain covers it. An administrator of your organization verifies it, or a parent of it, at ${VERIFY_AT}.`,
+    )
+  })
+
   test('a caller that is no Admin account is REGISTRY_FORBIDDEN, said as a claim', async () => {
     const admin = fakeAdmin({ caller: 'stranger', domains: [], strangers: new Set(['stranger']) })
     const refused = await refusalOf(connectAdminRegistry(admin.context).claim(CLAIMED))
@@ -429,6 +464,101 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
     const hidden = await refusalOf(registry.publish(request('1.6.0')))
     expect(hidden.code).toBe('REGISTRY_DOMAIN_NOT_FOUND')
     expect(admin.calls).toHaveLength(1)
+  })
+
+  /** What a new version of the Domain is refused with when Admin answers `cause`. */
+  async function publishRefusedBy(cause: unknown) {
+    const admin = fakeAdmin({
+      caller: 'publisher',
+      domains: [domain({ publications: [] })],
+      publishRefusal: () => cause,
+    })
+    return refusalOf(connectAdminRegistry(admin.context).publish(request('1.6.0')))
+  }
+
+  test.each([
+    [
+      'no-verified-domain',
+      `no verified domain covers it. An administrator of your organization verifies it, or a parent of it, at ${VERIFY_AT}.`,
+    ],
+    [
+      'not-organization-administrator',
+      `the verified domain that covers it belongs to an organization this identity does not administer. Claim it as one of its administrators (--as), who manage its domains at ${VERIFY_AT}.`,
+    ],
+    [
+      'operator-domain',
+      `an Astrale operator recorded the domain that covers it, for no organization. Ask Astrale to give that domain to your organization, whose domains are at ${VERIFY_AT}.`,
+    ],
+    [
+      'proof-lost',
+      `the organization of this Domain no longer holds the verified domain that decides for it. An administrator of that organization verifies that domain again, or a more specific one, at ${VERIFY_AT}.`,
+    ],
+  ])('an origin no longer proven, %s, says what to do', async (reason, sentence) => {
+    const refused = await publishRefusedBy(notProven(ORIGIN, reason))
+    expect(refused.code).toBe('REGISTRY_ORIGIN_NOT_PROVEN')
+    expect(refused.details).toEqual({ origin: ORIGIN, reason, verifyAt: VERIFY_AT })
+    expect(refused.message).toBe(`Admin refuses ${ORIGIN} until it is proven: ${sentence}`)
+    // The SDK prints at most 500 characters of a message.
+    expect(refused.message.length).toBeLessThan(500)
+  })
+
+  test('a reason of the proof added in Admin later is said in its own words', async () => {
+    const refused = await publishRefusedBy(
+      declared(
+        4001,
+        'DOMAIN_ORIGIN_NOT_PROVEN',
+        { origin: ORIGIN, reason: 'proof-expired', verifyAt: 'javascript:alert(1)' },
+        'Renew the proof of this origin.',
+      ),
+    )
+    expect(refused.code).toBe('REGISTRY_ORIGIN_NOT_PROVEN')
+    // An address that is not one a person opens in a browser is not relayed.
+    expect(refused.details).toEqual({ origin: ORIGIN, reason: 'proof-expired' })
+    expect(refused.message).toBe(
+      `Admin refuses ${ORIGIN} until it is proven: Renew the proof of this origin. (proof-expired) Domains are verified in the Astrale Console.`,
+    )
+  })
+
+  test.each([1003, 3002, 4001, 4002])(
+    'a refusal Admin adds later, of family %i, keeps its code, message and reason',
+    async (family) => {
+      const details = { reason: 'legal-review', since: '2027-01-01' }
+      const refused = await publishRefusedBy(
+        declared(family, 'DOMAIN_ON_HOLD', details, 'This Domain is on hold.'),
+      )
+      expect(refused.code).toBe('REGISTRY_REFUSED')
+      expect(refused.message).toBe(
+        'Admin refused: DOMAIN_ON_HOLD (legal-review): This Domain is on hold.',
+      )
+      expect(refused.details).toEqual({
+        status: family,
+        refusal: { code: 'DOMAIN_ON_HOLD', message: 'This Domain is on hold.', details },
+      })
+    },
+  )
+
+  test('a new reason of a known conflict is never called worth a rerun', async () => {
+    const refused = await publishRefusedBy(
+      declared(4001, 'DOMAIN_CONFLICT', { reason: 'archived' }, 'This Domain is archived.'),
+    )
+    expect(refused.code).toBe('REGISTRY_REFUSED')
+    expect(refused.message).toBe(
+      'Admin refused: DOMAIN_CONFLICT (archived): This Domain is archived.',
+    )
+    expect(refused.details?.retryable).toBeUndefined()
+  })
+
+  test("Admin's text reaches a message without control characters, and bounded", async () => {
+    const refused = await publishRefusedBy(
+      declared(
+        4001,
+        'DOMAIN_ON_HOLD',
+        { reason: 'a\u001b[31mb' },
+        `on\u001b[2J\nhold\u009b1m\u202e${'x'.repeat(5_000)}`,
+      ),
+    )
+    expect(refused.message).toStartWith('Admin refused: DOMAIN_ON_HOLD (a [31mb): on [2J hold 1m x')
+    expect(refused.message.length).toBeLessThan(500)
   })
 
   test("Admin's release refusals keep their meaning", async () => {

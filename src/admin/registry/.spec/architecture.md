@@ -23,9 +23,9 @@ its Domain. Outside Astrale's own namespaces (`astrale.ai`, `astrale.app`, `astr
 custom domain among the origin and its parents. A caller who already administers the Domain gets the
 same answer, so a rerun is safe. An origin another account holds is `REGISTRY_ORIGIN_CLAIMED`; an
 origin in Astrale's namespaces, which only Astrale operators register, is
-`REGISTRY_ORIGIN_RESERVED`; a caller that is no Admin account is `REGISTRY_FORBIDDEN`. Admin's `DOMAIN_ORIGIN_NOT_PROVEN`, which `Domain.publish`
-throws too, has no translation yet: it is `REGISTRY_UNAVAILABLE` with that code in `details.reason`,
-without Admin's own reason and `verifyAt`.
+`REGISTRY_ORIGIN_RESERVED`; a caller that is no Admin account is `REGISTRY_FORBIDDEN`. An origin
+without that proof is `REGISTRY_ORIGIN_NOT_PROVEN`, which a new version gets too: its details are
+Admin's `origin`, `reason` and `verifyAt`, and its message says what to do for that reason.
 
 The other changes are Admin Methods on a Node: `Domain.publish` on the Domain's Node and
 `Publication.yank` / `unyank` on the Publication's Node. Admin's Policies decide who may call them, and Admin's
@@ -44,7 +44,10 @@ that does not answer, serves another release or a bundle that does not match get
 Admin's `publish` gives for the same answers (`PUBLICATION_RELEASE_UNREACHABLE`,
 `PUBLICATION_RELEASE_MISMATCH`).
 
-Failures are translated once, in `failure.ts`, into the CT29 vocabulary. `REGISTRY_UNAVAILABLE`
+Failures are translated once, in `failure.ts`, into the CT29 vocabulary. A refusal of a change that
+Admin declares and this CLI does not know is `REGISTRY_REFUSED`, with Admin's own code, message and
+details in `details.refusal`, and never says that a rerun can help. Admin's text enters a message
+on one line, without control characters and bounded, and a document escapes them. `REGISTRY_UNAVAILABLE`
 always allows a rerun of the same command, and says a rerun can help only with
 `details.retryable: true`; on a change, `details.delivery: 'unknown'` says the change may have
 applied, which the rerun settles. A change says that nothing changed only when Admin did not commit

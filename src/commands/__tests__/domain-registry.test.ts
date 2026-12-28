@@ -10,6 +10,7 @@ import type { RegistryCommandDependencies } from '../domain-registry/shared'
 import { deploymentFixture, recordServer } from '../../__tests__/fixtures/deployment-record'
 import { connectAdminRegistry } from '../../admin/registry'
 import {
+  declared,
   digestOf,
   fakeAdmin,
   publication,
@@ -22,7 +23,7 @@ import { stripAnsi } from '../../lib/terminal/format'
 import { runBundle } from '../domain-registry/bundle'
 import { runClaim } from '../domain-registry/claim'
 import { runPublish } from '../domain-registry/publish'
-import { readRequest } from '../domain-registry/shared'
+import { readRequest, runRegistryCommand } from '../domain-registry/shared'
 import { runYank } from '../domain-registry/yank'
 import { renderVersions, runVersions, versionRows } from '../domain/versions'
 
@@ -263,6 +264,55 @@ describe('astrale __domain-registry', () => {
     expect(await command(run.dependencies)).toBe(1)
     expect((run.stdout().error as { code: string }).code).toBe(code)
     expect(run.opened()).toBe(0)
+  })
+
+  test('an origin that is not proven is one error document, and one sentence for a person', async () => {
+    const claimed = 'tasks.acme.example'
+    const details = {
+      origin: claimed,
+      reason: 'no-verified-domain',
+      verifyAt: 'https://console.example.test/domains',
+    }
+    const claimRefusal = () => declared(4001, 'DOMAIN_ORIGIN_NOT_PROVEN', details, 'Prove it.')
+    const message = `Admin refuses ${claimed} until it is proven: no verified domain covers it. An administrator of your organization verifies it, or a parent of it, at ${details.verifyAt}.`
+    const machine = harness('publisher', [], { claimRefusal })
+    expect(await runClaim(claimed, {}, machine.dependencies)).toBe(1)
+    expect(machine.stdout()).toEqual({
+      error: { code: 'REGISTRY_ORIGIN_NOT_PROVEN', message, details },
+    })
+
+    const person = harness('publisher', [], { claimRefusal })
+    const printed = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const code = await runRegistryCommand({
+        opts: {},
+        machine: false,
+        action: 'change',
+        admit: () => claimed,
+        work: (registry, origin) => registry.claim(origin),
+        dependencies: person.dependencies,
+      })
+      expect(code).toBe(1)
+      expect(printed.mock.calls.map((line) => stripAnsi(line.join(' ')))).toEqual([
+        `✖ REGISTRY_ORIGIN_NOT_PROVEN: ${message}`,
+      ])
+      expect(person.written()).toEqual([])
+    } finally {
+      printed.mockRestore()
+    }
+  })
+
+  test('a document escapes what Admin wrote that a terminal would act on, and loses nothing', async () => {
+    const text = 'on\u001b[2J hold\u009b1m\u202e.'
+    const run = harness('publisher', [], {
+      claimRefusal: () => declared(4001, 'DOMAIN_ON_HOLD', { note: text }, text),
+    })
+    expect(await runClaim('tasks.acme.example', {}, run.dependencies)).toBe(1)
+    for (const character of ['\u001b', '\u009b', '\u202e'])
+      expect(run.written().join('')).not.toContain(character)
+    expect(run.stdout()).toMatchObject({
+      error: { details: { refusal: { message: text, details: { note: text } } } },
+    })
   })
 
   test('claim prints the claim result, and a refusal as one error document', async () => {

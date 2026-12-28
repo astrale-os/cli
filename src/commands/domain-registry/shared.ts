@@ -67,7 +67,17 @@ export async function runRegistryCommand<Admitted, Value>(input: {
 function registryDocument(value: unknown, notation: 'json' | 'yaml' = 'json'): string {
   if (notation === 'yaml')
     return `${yamlStringify(value, { indent: 2, lineWidth: 120 }).trimEnd()}\n`
-  return `${JSON.stringify(value, null, 2)}\n`
+  return `${JSON.stringify(value, null, 2).replace(UNSEEN, escaped)}\n`
+}
+
+/** What JSON leaves as it is and a terminal acts on or hides, such as in a refusal of Admin. */
+const UNSEEN = /[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu
+
+function escaped(character: string): string {
+  return Array.from(
+    { length: character.length },
+    (_, index) => `\\u${character.charCodeAt(index).toString(16).padStart(4, '0')}`,
+  ).join('')
 }
 
 /** Read the whole of stdin, bounded: the publish request is one small JSON document. */
