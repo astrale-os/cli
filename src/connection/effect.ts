@@ -95,8 +95,8 @@ export interface FailureNotes {
    * outlives, does not hold.
    */
   readonly unknown?: true
-  /** The command only reads, and was given no answer. */
-  readonly unread?: true
+  /** Nothing the command sent can have changed anything: a message not to retry does not hold. */
+  readonly harmless?: true
 }
 
 /**
@@ -104,11 +104,16 @@ export interface FailureNotes {
  * speaks of this command alone: the same request may have been sent by another.
  */
 export function notSent(request: 'call' | 'install' | 'uninstall'): FailureNotes {
-  return { fields: {}, lines: [], hint: `This command did not send the ${request}.` }
+  return {
+    fields: {},
+    lines: [],
+    hint: `This command did not send the ${request}.`,
+    harmless: true,
+  }
 }
 
-/** What a person reads in place of a Kernel message that says not to retry a read. */
-export const UNREAD = 'The Kernel could not say how this read ended.'
+/** What a person reads in place of a Kernel message not to retry, where a retry is safe. */
+export const NO_OUTCOME = 'The Kernel could not say how this request ended.'
 
 /** What a command that only reads adds when it was given no answer: nothing it did needs a check. */
 export function readNotes(failure: unknown): FailureNotes | undefined {
@@ -118,7 +123,7 @@ export function readNotes(failure: unknown): FailureNotes | undefined {
     fields: {},
     lines: [],
     hint: 'This command only reads: it changed nothing, and you can run it again.',
-    unread: true,
+    harmless: true,
   }
 }
 

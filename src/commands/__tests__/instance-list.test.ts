@@ -119,7 +119,7 @@ describe('Admin inventory failures', () => {
     expect(classifyAdminInventoryError(new ResponseError(5002, outcome, INVOCATION))).toMatchObject(
       {
         code: 'ADMIN_BACKEND_UNAVAILABLE',
-        message: 'The Kernel could not say how this read ended.',
+        message: 'The Kernel could not say how this request ended.',
       },
     )
 

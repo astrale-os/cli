@@ -6,7 +6,7 @@ import type { Column } from '../../lib/terminal/table'
 import type { CommandDefinition } from '../../program/index'
 
 import { formatInstanceState, type InstanceInfo } from '../../admin/instance'
-import { UNREAD } from '../../connection/effect'
+import { NO_OUTCOME } from '../../connection/effect'
 import { OUTCOME_UNKNOWN, unanswered } from '../../connection/reasons'
 import { repeatDelay } from '../../connection/resend'
 import { resolveTimeoutMs } from '../../connection/session'
@@ -441,7 +441,7 @@ export function classifyAdminInventoryError(cause: unknown): AstraleError {
   if (unanswered(cause)) {
     return new AstraleError(
       'ADMIN_BACKEND_UNAVAILABLE',
-      cause.code === OUTCOME_UNKNOWN ? UNREAD : cause.message,
+      cause.code === OUTCOME_UNKNOWN ? NO_OUTCOME : cause.message,
       'The Admin inventory, which is only read, is unavailable for now. Retry later; local bookmarks remain available with `astrale instance list --bookmarked`.',
       { cause },
     )

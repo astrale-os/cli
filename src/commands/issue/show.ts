@@ -41,7 +41,7 @@ export default withIssueAdminOptions({
       for (const comment of issue.comments) lines.push('', chalk.dim('── comment'), comment.body)
       process.stdout.write(lines.join('\n') + '\n')
     } catch (cause) {
-      await failIssueCommand(cause, options)
+      await failIssueCommand(cause, options, { reads: true })
     }
   },
 } satisfies CommandDefinition)

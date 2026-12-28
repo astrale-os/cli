@@ -27,7 +27,7 @@ import {
   installationCall,
   passedOnNotes,
   readNotes,
-  UNREAD,
+  NO_OUTCOME,
   RecordedFailure,
   type FailureNotes,
   type SentCall,
@@ -360,8 +360,8 @@ function renderResponse(
     ? ADDRESS_NOT_PUBLIC_HINT
     : removalHint && !machine
       ? 'Existing business data still uses schema definitions being removed.'
-      : notes?.unread === true && failure.code === OUTCOME_UNKNOWN && !machine
-        ? UNREAD
+      : notes?.harmless === true && failure.code === OUTCOME_UNKNOWN && !machine
+        ? NO_OUTCOME
         : failure.message
   const hint = uncertified
     ? INSTANCE_UNCERTIFIED_HINT

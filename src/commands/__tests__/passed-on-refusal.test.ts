@@ -9,6 +9,7 @@ import {
   type WireAnswer,
 } from '../../__tests__/fixtures/routed-domain'
 import { createPathCall } from '../../connection'
+import { transportFailure } from '../../connection/__tests__/failure-fixtures'
 import { ReportRefused } from '../../issues/submit'
 import { captureProcess, ExitError, human } from './fixtures/process'
 
@@ -26,11 +27,19 @@ mock.module('../../lib/admin/instances', () => ({
   statusManagedInvitation: instance,
   reconcileOwnedInvitation: instance,
 }))
+/** The failure of the read of the reports, when it fails. */
+let unread: Error | undefined
 const reporter = await import('../issue/session')
 mock.module('../issue/session', () => ({
   ...reporter,
   withReporter: (_: unknown, action: (reporter: unknown) => unknown) =>
-    action({ issues: async () => [{ id: 'issue-1', reference: 'DEV-12' }], call: send }),
+    action({
+      issues: async () => {
+        if (unread !== undefined) throw unread
+        return [{ id: 'issue-1', reference: 'DEV-12' }]
+      },
+      call: send,
+    }),
 }))
 
 /** A report Admin refused while the request can still be accepted. */
@@ -63,6 +72,8 @@ const commands = {
   reconcile: ['instance/invitation/reconcile', ['@invitation-1'], {}],
   status: ['instance/status', ['demo'], {}],
   invitation: ['instance/invitation/status', ['@invitation-1'], {}],
+  list: ['issue/list', [], {}],
+  show: ['issue/show', ['DEV-12'], {}],
 } as const
 
 async function fails(name: keyof typeof commands) {
@@ -118,6 +129,25 @@ test('a refusal declared undispatched and a definite one add nothing, and a read
       expect(json).not.toHaveProperty('hint')
     }
   }
+})
+
+test('reading the reports again is never advised against', async () => {
+  const source = { source: 'https://admin.test', id: 'read' } as never
+  const lost = { kind: 'invocation', delivery: 'unknown' } as const
+  for (const failure of [
+    new ResponseError(5002, 'Function outcome is unknown; do not retry automatically.', source),
+    transportFailure('The connection closed.', 'receive', lost),
+  ]) {
+    unread = failure
+    for (const name of ['list', 'show'] as const) {
+      const { lines, json } = await fails(name)
+      const again = 'This command only reads: it changed nothing, and you can run it again.'
+      expect(lines).toContain(again)
+      expect(lines.join('\n')).not.toMatch(/do not/iu)
+      expect(json.hint).toBe(again)
+    }
+  }
+  unread = undefined
 })
 
 test('a refused report that is kept reads as its refusal, then where it is and how to retry', async () => {

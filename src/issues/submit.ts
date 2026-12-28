@@ -3,8 +3,9 @@ import { acceptImmutable, BoundaryError } from '@astrale-os/sdk/value'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
+import { NO_OUTCOME } from '../connection/effect'
 import { classifyFailure } from '../connection/errors'
-import { outcomeUnknown, requestState, unanswered } from '../connection/reasons'
+import { OUTCOME_UNKNOWN, outcomeUnknown, requestState, unanswered } from '../connection/reasons'
 import { repeatDelay } from '../connection/resend'
 import { DEFAULT_TIMEOUT_MS } from '../connection/timeouts'
 import { AstraleError } from '../errors'
@@ -96,7 +97,7 @@ export class ReportRefused extends Error {
 
 /**
  * Persist before dispatch. This receipt log belongs only to issue reporting: it keeps for `--retry`
- * every request without a receipt, since its text may exist nowhere else, and drops only one that
+ * every request without a receipt, since its text may exist nowhere else, and drops only one
  * that no retry is for: it cannot be sent, or Admin refused the report itself ({@link rejected}).
  * What it says of a kept one is what is known: that the report may exist, or only the refusal.
  */
@@ -182,7 +183,8 @@ export async function submitIssue(input: {
     if (dropped) await forget()
     if (dropped && !mayExist) throw cause
     const failure = classifyFailure(cause)
-    const summary = `${failure.message.replace(/\.$/, '')} (${failure.code})`
+    const said = failure.code === OUTCOME_UNKNOWN ? NO_OUTCOME : failure.message
+    const summary = `${said.replace(/\.$/, '')} (${failure.code})`
     const retry = `astrale issue --retry ${requestId}`
     if (dropped) {
       throw new AstraleError(
@@ -212,7 +214,7 @@ export async function submitIssue(input: {
         )
       : new AstraleError(
           'ISSUE_NOT_CONFIRMED',
-          `Admin has not confirmed the report: ${summary}. The original request is saved.`,
+          `Admin has not confirmed the report: ${summary}.${mayExist ? ' It may already exist.' : ''} The original request is saved.`,
           `${saved} Retry without changing its context: ${retry}`,
           { cause },
         )

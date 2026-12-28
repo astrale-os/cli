@@ -312,6 +312,20 @@ async function refused(
 const NOT_SENT = 'This command did not send the install.'
 
 describe('install by URL', () => {
+  test('a listing of unknown outcome is not told as an install not to retry', async () => {
+    const message = 'Function outcome is unknown; do not retry automatically.'
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      listing: async () => Promise.reject(new ResponseError(5002 as never, message, INVOCATION)),
+    })
+    const { all } = await human(async () =>
+      expect(installByReference([A], {}, run.deps)).rejects.toBeInstanceOf(ExitError),
+    )
+    expect(all).toContain('The Kernel could not say how this request ended.')
+    expect(all).toContain(NOT_SENT)
+    expect(all).not.toMatch(/do not retry/iu)
+  })
+
   test('a failure before the send says that this command did not send the install', async () => {
     const lost = transportFailure('Timed out.', 'timeout', {
       kind: 'invocation',

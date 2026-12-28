@@ -257,6 +257,31 @@ describe('issue delivery', () => {
     }
   })
 
+  it('says that a report answered unknown twice may exist, and never not to retry', async () => {
+    const send = mock(async () => {
+      throw new ResponseError(5002, 'Unknown; do not retry automatically.', INVOCATION)
+    })
+    const failure = await submitIssue({ content, scope, directory, send }).catch((cause) => cause)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(failure).toMatchObject({
+      code: 'ISSUE_NOT_CONFIRMED',
+      message:
+        'Admin has not confirmed the report: The Kernel could not say how this request ended (5002). It may already exist. The original request is saved.',
+      hint: expect.stringContaining('Retry without changing its context: astrale issue --retry'),
+    })
+    // One that never left this machine cannot exist.
+    const unsent = TransportError.invocation('Not sent.', { phase: 'send', delivery: 'not-sent' })
+    const kept = submitIssue({
+      content,
+      scope,
+      directory,
+      send: async () => Promise.reject(unsent),
+    })
+    expect((await kept.catch((cause) => cause)).message).toBe(
+      'Admin has not confirmed the report: Not sent (TRANSPORT_ERROR). The original request is saved.',
+    )
+  })
+
   it('resends at once a request the Kernel ran nothing for because its snapshot advanced', async () => {
     const stale = answer(4001, { code: 'MUTATION_SNAPSHOT_STALE', details: {} })
     const send = mock(async () => {

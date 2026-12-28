@@ -4,12 +4,13 @@ import { isMachine, type OutputOpts } from '../../lib/terminal/output'
 
 /**
  * Present a failed issue command like every Kernel-touching command (typed refusals, hints), then
- * exit. `again` is what the command knows of sending its call again when it may have run.
+ * exit. `sent` is what the command knows of its call: what to do when it may have run, or that it only
+ * reads.
  */
 export async function failIssueCommand(
   cause: unknown,
   options: OutputOpts & { readonly debug?: boolean },
-  again?: string,
+  sent?: { readonly again: string } | { readonly reads: true },
 ): Promise<never> {
   const kept = cause instanceof ReportRefused ? cause.kept : undefined
   await formatKernelError(
@@ -18,7 +19,7 @@ export async function failIssueCommand(
     '',
     options.debug,
     {
-      ...(again === undefined ? {} : { sent: { again } }),
+      ...(sent === undefined ? {} : { sent }),
       ...(kept === undefined ? {} : { notes: { fields: {}, lines: [], hint: kept } }),
     },
   )
