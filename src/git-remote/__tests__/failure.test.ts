@@ -95,12 +95,18 @@ describe('gitFailure words each failure for a person running git', () => {
     expect(gitFailure(kernel(4003), context).message).toContain('at most 64 MB')
   })
 
+  test('a credential that ends while a push is sent does not ask to sign in again', () => {
+    const push = { ...context, service: 'receive-pack' } as const
+    expect(gitFailure(kernel(2003), { ...push, phase: 'exchange' }).kind).toBe('too-slow')
+    expect(gitFailure(kernel(2003), { ...push, phase: 'advertise' }).kind).toBe('signed-out')
+  })
+
   test('a push of unknown outcome is not said to have failed to arrive', () => {
     for (const error of [kernel(5002), new Error('The operation timed out.')]) {
       const push = gitFailure(error, { ...context, service: 'receive-pack', phase: 'exchange' })
       expect(push.kind).toBe('unavailable')
       expect(push.message).toBe(
-        'marc.eu.astrale.ai did not confirm this push, which may have arrived. Run `git fetch` and look for your commits before you push again.',
+        'marc.eu.astrale.ai did not confirm this push, which may have arrived. Run `git fetch` and look for your commits before you push again. A push has five minutes: if yours is large, push fewer commits at a time.',
       )
     }
   })

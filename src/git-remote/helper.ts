@@ -32,10 +32,10 @@ const FUNCTIONS: Readonly<Record<GitService, string>> = {
 export const GIT_SESSION_TIMEOUT = '120000'
 
 /**
- * How long one git request may take. The largest push, 64 MB, is sent whole before its answer: at
- * 1 Mbit/s it takes nine minutes, and one given up on would arrive all the same.
+ * How long one git request may take: the five minutes its credential lives, which the instance reads
+ * once the whole pack has arrived. The largest push, 64 MB, needs 2 Mbit/s.
  */
-export const GIT_REQUEST_TIMEOUT_MS = 600_000
+export const GIT_REQUEST_TIMEOUT_MS = 300_000
 
 /** The CLI session options for an instance: its bookmark when one has this address, else the URL. */
 export async function connectionFor(

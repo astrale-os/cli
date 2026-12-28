@@ -34,6 +34,7 @@ export type GitFailureKind =
   | 'github-read-only'
   | 'github-unavailable'
   | 'too-large'
+  | 'too-slow'
   | 'invalid-url'
   | 'unavailable'
 
@@ -165,11 +166,20 @@ export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFai
   )
 }
 
+/** The credential ended while the pack was on its way: the refs were read with it just before. */
+function tooSlow(context: FailureContext, cause: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'too-slow',
+    `This push took more than five minutes to reach ${host(context.instanceUrl)}, which refused it. Push fewer commits at a time, or from a faster connection.`,
+    { cause },
+  )
+}
+
 /** Nobody knows whether the push arrived. */
 function pushUnconfirmed(context: FailureContext, cause: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'unavailable',
-    `${host(context.instanceUrl)} did not confirm this push, which may have arrived. Run \`git fetch\` and look for your commits before you push again.`,
+    `${host(context.instanceUrl)} did not confirm this push, which may have arrived. Run \`git fetch\` and look for your commits before you push again. A push has five minutes: if yours is large, push fewer commits at a time.`,
     { cause },
   )
 }
@@ -190,7 +200,9 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
       case AUTH_MISSING:
       case AUTH_INVALID:
       case AUTH_EXPIRED:
-        return signedOut(context, error)
+        return context.service === 'receive-pack' && context.phase === 'exchange'
+          ? tooSlow(context, error)
+          : signedOut(context, error)
       case ACCESS_DENIED:
         return noAccess(context, error)
       case NOT_FOUND:

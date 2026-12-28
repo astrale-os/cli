@@ -216,7 +216,7 @@ test('a session asks no more of a credential than the five minutes it lives', ()
   expect(exchangeCredentialTtlSeconds(Number(GIT_SESSION_TIMEOUT))).toBeLessThan(5 * 60)
 })
 
-test('a request has the ten minutes a large push needs, whatever the session has', async () => {
+test('a request has the five minutes its credential lives, whatever the session has', async () => {
   const sent: unknown[] = []
   const relay = sessionRelay(
     {
@@ -239,7 +239,7 @@ test('a request has the ten minutes a large push needs, whatever the session has
     phase: 'exchange',
     body: new Uint8Array(),
   } as never)
-  expect(sent).toEqual([600_000])
+  expect(sent).toEqual([300_000])
 })
 
 test('accountFor words the identity named, before the one the instance records', async () => {
