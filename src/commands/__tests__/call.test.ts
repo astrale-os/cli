@@ -882,10 +882,15 @@ describe('call --file', () => {
         undefined,
         cause === undefined ? undefined : { cause },
       )
+    const lostUpload = transportFailure('The connection closed.', 'receive', {
+      kind: 'invocation',
+      delivery: 'unknown',
+    })
     const path = file('tb.csv', 'a,b\n')
-    for (const [refusal, last] of [
-      [refused(busy), 'At capacity.'],
-      [refused(), 'Outcome unknown.'],
+    for (const [refusal, last, cause] of [
+      [refused(busy), 'At capacity.', 5001],
+      [refused(lostUpload), 'The connection closed.', 5002],
+      [refused(), 'Outcome unknown.', 5002],
     ] as const) {
       const run = await call([], { json: true, file: [`balance=${path}`] }, undefined, refusal)
       expect(run.dispatched).toBeUndefined()
@@ -893,8 +898,19 @@ describe('call --file', () => {
         code: 'FILE_UPLOAD_UNCONFIRMED',
         message: `The upload of ${path} was not confirmed: ${last}`,
         hint: 'The call was not sent. Run the same command again: the Kernel stores the same bytes once.',
+        details: { code: cause },
       })
     }
+    // The last attempt was refused for good: that refusal is told, as when it was the only one.
+    const denied = new ResponseError(2004 as never, 'Access denied.', 'upload-1' as never)
+    const refusedLast = await call(
+      [],
+      { json: true, file: [`balance=${path}`] },
+      undefined,
+      refused(denied),
+    )
+    expect(refusedLast.dispatched).toBeUndefined()
+    expect(refusedLast.error).toBe(denied)
     const told = await call([], { json: true, file: [`balance=${path}`] }, undefined, busy)
     expect(told.error).toBe(busy)
   })
