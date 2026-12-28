@@ -26,10 +26,16 @@ const FUNCTIONS: Readonly<Record<GitService, string>> = {
 }
 
 /**
+ * The session's own timeout. The credential of a session has to outlive it (`connection/lifetime`),
+ * and an identity's token lives five minutes: a longer one would refuse every git command.
+ */
+export const GIT_SESSION_TIMEOUT = '120000'
+
+/**
  * How long one git request may take. The largest push, 64 MB, is sent whole before its answer: at
  * 1 Mbit/s it takes nine minutes, and one given up on would arrive all the same.
  */
-export const GIT_REQUEST_TIMEOUT = '600000'
+export const GIT_REQUEST_TIMEOUT_MS = 600_000
 
 /** The CLI session options for an instance: its bookmark when one has this address, else the URL. */
 export async function connectionFor(
@@ -41,13 +47,13 @@ export async function connectionFor(
     const store = await read()
     for (const [name, entry] of Object.entries(store.instances)) {
       if (entry.url !== undefined && normalizeInstanceKernelUrl(entry.url) === kernelUrl) {
-        return { instance: name, timeout: GIT_REQUEST_TIMEOUT }
+        return { instance: name, timeout: GIT_SESSION_TIMEOUT }
       }
     }
   } catch {
     // No readable bookmarks: the URL alone selects the instance.
   }
-  return { url: kernelUrl, timeout: GIT_REQUEST_TIMEOUT }
+  return { url: kernelUrl, timeout: GIT_SESSION_TIMEOUT }
 }
 
 /** Git configuration naming the identity a repository uses: `git config astrale.identity <name>`. */
@@ -112,6 +118,7 @@ export function sessionRelay(
     })
     const result = await context.session.dispatch(call, {
       body: new Blob([request.body as Uint8Array<ArrayBuffer>]),
+      timeoutMs: GIT_REQUEST_TIMEOUT_MS,
     })
     if (result.kind !== 'binary') {
       throw new InternalError(`The repository answered a ${result.kind} result, not Git bytes.`)
