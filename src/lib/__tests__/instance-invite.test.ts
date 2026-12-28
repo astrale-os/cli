@@ -386,6 +386,33 @@ describe('instance invite through the Instance Shell', () => {
     }
   })
 
+  test('an invitation that was not confirmed keeps what the Kernel answered in --json', async () => {
+    const written = async (data: { code: string; details: Record<string, string> }) => {
+      const { shell, caller } = fixture({ refuse: { step: 'send', code: 5002, data } })
+      const failure = await inviteThroughShell(shell, caller, {
+        email: 'person@example.com',
+        profile: 'member',
+      }).catch((error: unknown) => error)
+      const lines: string[] = []
+      const write = process.stderr.write
+      process.stderr.write = ((chunk: string) => lines.push(chunk) > 0) as typeof write
+      try {
+        await formatKernelError(failure, true)
+      } finally {
+        process.stderr.write = write
+      }
+      return JSON.parse(lines.join(''))
+    }
+    const named = { code: 'FUNCTION_OUTCOME_UNKNOWN', details: { execution: 'run-1' } }
+    expect(await written(named)).toMatchObject({
+      error: 'INVITATION_SEND_UNAVAILABLE',
+      details: { code: 5002, reason: named, execution: 'run-1' },
+    })
+    const unnamed = await written({ code: 'FUNCTION_OUTCOME_UNKNOWN', details: {} })
+    expect(unnamed.details).toMatchObject({ code: 5002 })
+    expect(unnamed.details).not.toHaveProperty('execution')
+  })
+
   /** An invitation whose Shell answers the step `refused` over a real Session. */
   async function invitedOver(refused: 'call' | 'dispatch', from: 'kernel' | 'domain') {
     const { shell, caller } = fixture()

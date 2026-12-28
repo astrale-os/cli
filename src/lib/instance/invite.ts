@@ -312,22 +312,33 @@ async function sendingInvitation<Value>(
       cause.code === OUTCOME_UNKNOWN ||
       cause.reason?.code === WORKFLOW_ENDPOINT_UNAVAILABLE
     ) {
-      if (requestState(cause).kind === 'unknown') {
-        throw new AstraleError(
-          'INVITATION_SEND_UNAVAILABLE',
-          `The account of ${request.email} is ready in the Instance, but its Shell did not confirm that the invitation started.`,
-          'It may have started: check whether the email arrived before you run the same command again. That keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
-          { cause },
-        )
-      }
-      throw new AstraleError(
+      const unknown = requestState(cause).kind === 'unknown'
+      const failure = new AstraleError(
         'INVITATION_SEND_UNAVAILABLE',
-        `The account of ${request.email} is ready in the Instance, but its Shell could not start the invitation.`,
-        'Run the same command again: it keeps the account and its profile and finishes the invitation.',
+        `The account of ${request.email} is ready in the Instance, but its Shell ${
+          unknown
+            ? 'did not confirm that the invitation started.'
+            : 'could not start the invitation.'
+        }`,
+        unknown
+          ? 'It may have started: check whether the email arrived before you run the same command again. That keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.'
+          : 'Run the same command again: it keeps the account and its profile and finishes the invitation.',
         { cause },
       )
+      failure.details = answerDetails(cause)
+      throw failure
     }
     throw cause
+  }
+}
+
+/** What the Kernel answered, for `--json`: its code, its reason and the Execution the reason names. */
+function answerDetails({ code, reason }: ResponseError): Readonly<Record<string, unknown>> {
+  const execution = (reason?.details as { readonly execution?: unknown } | undefined)?.execution
+  return {
+    code,
+    ...(reason === undefined ? {} : { reason }),
+    ...(typeof execution === 'string' ? { execution } : {}),
   }
 }
 
