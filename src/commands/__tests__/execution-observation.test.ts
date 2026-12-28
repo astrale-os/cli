@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { ConnectionContext } from '../../connection'
 
 import { renderPendingResult } from '../../connection/errors'
+import { pendingSentence } from '../../connection/outcome'
 import { executionCommand, executionCommands } from '../execution'
 import { human } from './fixtures/process'
 
@@ -190,7 +191,6 @@ test.each([
   ['pending', 'has not started yet: the Kernel recorded it, and'],
   ['running', 'is still running:'],
   ['paused', 'has not ended yet:'],
-  ['expired', 'has no run any more: the engine lost it, and'],
   // Its status is not answered: the read ends all the same, and claims no state.
   ['silent', 'has not ended yet:'],
 ])('a wait that ends on a %s Execution says so', async (state, said) => {
@@ -216,6 +216,14 @@ test.each([
     'Read its status: astrale execution status execution-1 -i app',
   ]) {
     expect(all).toContain(line)
+  }
+})
+
+test('an Execution that expired while it was waited for is said expired, with no claim that it ran', async () => {
+  for (const waited of [true, false]) {
+    expect(pendingSentence('execution-1', 'expired', waited)).toBe(
+      'Execution execution-1 is expired: nothing runs it now, and the Kernel holds no outcome of it.',
+    )
   }
 })
 

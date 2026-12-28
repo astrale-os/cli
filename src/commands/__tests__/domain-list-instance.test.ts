@@ -4,6 +4,9 @@ import type { InstalledRelease } from '@astrale-os/sdk/client/schema'
 import { ResponseError } from '@astrale-os/sdk/client'
 import { K } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import type { AdminRegistryApi } from '../../admin/registry'
 import type { AstraleError } from '../../errors'
@@ -18,6 +21,7 @@ import {
   type FakeDomain,
   type FakeRelease,
 } from '../../admin/registry/__tests__/fake-admin'
+import { DefaultIdentityError } from '../../errors'
 import { readDeploymentRecord } from '../../lib/deployment/record'
 import { stripAnsi } from '../../lib/terminal/format'
 import { describeCompatibility, readCompatibility } from '../domain/compatibility'
@@ -311,6 +315,82 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
     )
     expect((error as AstraleError).code).toBe('REGISTRY_UNAVAILABLE')
   })
+
+  test('with no identity to read the registry as, it lists what the Kernel answers and says so', async () => {
+    const nobody = new DefaultIdentityError('none')
+    const run = fixture({
+      registry: async () => {
+        throw nobody
+      },
+    })
+    const list = await listInstalled(
+      { url: KERNEL, creds: 'instance-credential' },
+      run.dependencies,
+    )
+    expect(list.registry).toBe('unread')
+    expect(list.domains.map(({ origin }) => origin)).toEqual(listing.map(({ origin }) => origin))
+    // What comes from the registry alone is absent; the public record still names a deployment.
+    for (const domain of list.domains) {
+      expect(domain).not.toHaveProperty('version')
+      expect(domain).not.toHaveProperty('available')
+    }
+    expect(list.domains.find(({ origin }) => origin === 'agencies.example.com')?.name).toBe(
+      '1.4.2 + 7 commits · a1b2c3d · staging',
+    )
+    expect(stripAnsi(renderInstalled(list))).toContain(
+      'The registry was not read, so versions can be missing: this machine has no identity to read it as. Sign in: astrale auth login',
+    )
+    // An identity that was asked for and is missing is still a failure.
+    const asked = await listInstalled({ url: KERNEL, as: 'ada' }, run.dependencies).catch(
+      (error: unknown) => error,
+    )
+    expect(asked).toBe(nobody)
+    // A listing that read the registry says nothing of it.
+    expect(await listInstalled({ url: KERNEL }, fixture().dependencies)).not.toHaveProperty(
+      'registry',
+    )
+  })
+
+  test.each([
+    ['none', undefined],
+    [
+      'undefaulted',
+      {
+        code: 'NO_IDENTITY',
+        message: 'This machine has identities, but none of them is the default.',
+        hint: 'Set one with `astrale identity use <name>`; `astrale identity list` shows them.',
+      },
+    ],
+    [
+      'gone',
+      {
+        code: 'NO_IDENTITY',
+        message: 'The default identity "bob" is no longer on this machine.',
+        hint: 'Set another with `astrale identity use <name>`; `astrale identity list` shows them.',
+      },
+    ],
+  ])(
+    'the registry of a real machine, default identity %s',
+    async (machine, refusal) => {
+      const home = await mkdtemp(join(tmpdir(), 'astrale-list-identities-'))
+      try {
+        const child = Bun.spawn(
+          [process.execPath, join(import.meta.dir, 'fixtures/list-identities.ts'), machine],
+          { env: { ...process.env, ASTRALE_HOME: home }, stdout: 'pipe', stderr: 'pipe' },
+        )
+        const [exit, out, err] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ])
+        expect(exit, err).toBe(0)
+        expect(JSON.parse(out)).toEqual(refusal ?? { registry: 'unread' })
+      } finally {
+        await rm(home, { recursive: true, force: true })
+      }
+    },
+    30_000,
+  )
 
   test('an empty listing is a list, still partial', async () => {
     const run = fixture({

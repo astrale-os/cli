@@ -1,5 +1,5 @@
 import { ResponseError, SessionError } from '@astrale-os/sdk/client'
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { stripVTControlCharacters } from 'node:util'
 
 import type { LifecycleContext } from '../installation-result'
@@ -172,6 +172,207 @@ test('an install the Kernel recorded and has not started yet is waited for until
   }
 })
 
+describe('the reads that follow a recorded install or uninstall', () => {
+  // The clock runs on, and each request moves it by what it took.
+  const real = Date.now.bind(Date)
+  let ahead = 0
+  beforeEach(() => void spyOn(Date, 'now').mockImplementation(() => real() + ahead))
+  afterEach(() => {
+    mock.restore()
+    ahead = 0
+  })
+
+  const SILENT = 'silent'
+  /** How the wire meets one request: it takes `ms`, then answers, refuses, or lost the request. */
+  type Meets =
+    | typeof SILENT
+    | { readonly ms?: number; readonly state?: string; readonly refuses?: string }
+
+  /** One call over a wire whose time passes without the test waiting for it. */
+  async function followed(
+    { status, result = SILENT }: { status: readonly Meets[]; result?: Meets },
+    {
+      lifecycle = 'install',
+      waitMs = 0,
+      timeoutMs,
+      mode,
+    }: {
+      lifecycle?: 'install' | 'uninstall'
+      waitMs?: number
+      timeoutMs?: number
+      mode?: 'maintenance'
+    } = {},
+  ) {
+    let spent = 0
+    const reads: string[] = []
+    const calls: (number | undefined)[] = []
+    const take = (ms: number) => {
+      spent += ms
+      ahead += ms
+    }
+    const bound = announcingLifecycle(
+      {
+        dispatch: async (
+          { target }: { readonly target: unknown },
+          sent?: { readonly timeoutMs?: number },
+        ) => {
+          const path = String(target)
+          if (path.includes(`function.${lifecycle}`)) {
+            calls.push(sent?.timeoutMs)
+            return { kind: 'execution', execution: 'execution-1' }
+          }
+          const read = path.endsWith('.result') ? 'result' : 'status'
+          const nth = reads.filter((name) => name === read).length
+          reads.push(read)
+          const meets = read === 'result' ? result : status[Math.min(nth, status.length - 1)]!
+          const time = sent?.timeoutMs ?? 30_000
+          if (meets === SILENT || (meets.ms ?? 0) > time) {
+            take(time)
+            throw transportFailure(`request timed out after ${time}ms`, 'timeout', {
+              kind: 'invocation',
+              delivery: 'unknown',
+            })
+          }
+          take(meets.ms ?? 0)
+          if (meets.refuses !== undefined) {
+            throw new ResponseError(
+              5001 as never,
+              'The Host cannot serve this now.',
+              { source: 'https://kernel.test', id: 'read' } as never,
+              { code: meets.refuses, details: { retryAfterMs: 1 } } as never,
+            )
+          }
+          if (read === 'result') return { kind: 'value', value: REFUSED }
+          return {
+            kind: 'value',
+            value: {
+              id: 'execution-1',
+              function: 'install-function',
+              version: `sha256:${'a'.repeat(64)}`,
+              state: meets.state ?? 'running',
+              createdAt: '2026-10-11T21:55:37.000Z',
+            },
+          }
+        },
+      } as never,
+      () => {},
+    )
+    const request = {
+      operation: CONTEXT.recovery.operation,
+      domains: [],
+      data: {},
+      waitMs,
+      ...(mode === undefined ? {} : { mode }),
+    }
+    const options = timeoutMs === undefined ? undefined : { timeoutMs }
+    const ended = await bound[lifecycle](request as never, options).then(
+      ({ status: read }) => ({ state: read.state as string }),
+      (failure: unknown) => ({ failure }),
+    )
+    const { text, json } = await shown((machine) =>
+      'failure' in ended
+        ? formatKernelError(ended.failure, machine, undefined, false, {
+            lifecycle: { ...CONTEXT, lifecycle, started: 'execution-1' as never },
+          })
+        : machine && process.stderr.write('{}'),
+    )
+    return { ended, seconds: Math.round(spent / 1_000), reads, calls, text, json }
+  }
+
+  /** @evidence TEST-CLI-CONNECTION-INSTALL-READS-ARE-BOUNDED */
+  test('a silent Kernel ends them: a second try, then the Execution and what follows it', async () => {
+    for (const lifecycle of ['install', 'uninstall'] as const) {
+      const { seconds, reads, text, json } = await followed({ status: [SILENT] }, { lifecycle })
+      expect(seconds).toBeLessThanOrEqual(45)
+      expect(reads).toEqual(['status', 'status'])
+      expect(text).toContain('TIMEOUT: request timed out after')
+      expect(text).toContain(`The Kernel recorded the ${lifecycle} as execution-1`)
+      expect(text).toContain('Wait for it: astrale execution result execution-1 --wait -i app')
+      expect(json).toMatchObject({ error: 'TIMEOUT', phase: 'timeout', execution: 'execution-1' })
+    }
+    const waited = await followed({ status: [SILENT] }, { waitMs: 110_000 })
+    expect(waited.seconds).toBeLessThanOrEqual(157)
+    expect(waited.reads).toEqual(['result', 'status', 'status'])
+  }, 60_000)
+
+  test('one lost status answer is asked again', async () => {
+    const early = { result: {}, status: [SILENT, {}] } as const
+    expect((await followed(early, { waitMs: 110_000 })).ended).toEqual({ state: 'running' })
+    const { ended, reads } = await followed({ status: [SILENT, { ms: 5_000 }] })
+    expect(ended).toEqual({ state: 'running' })
+    expect(reads).toEqual(['status', 'status'])
+  }, 60_000)
+
+  test('--timeout above the time of one request is all theirs, and the call has it too', async () => {
+    const slow = { result: { ms: 10_000 }, status: [{ ms: 100_000 }] }
+    for (const waitMs of [0, 300_000]) {
+      const { ended, calls } = await followed(slow, { waitMs, timeoutMs: 300_000 })
+      expect(ended).toEqual({ state: 'running' })
+      expect(calls[0]).toBeGreaterThan(299_000)
+    }
+    // Without it, the call takes the time of the Session.
+    expect((await followed({ status: [{}] })).calls).toEqual([undefined])
+  }, 60_000)
+
+  test('--timeout still ends them', async () => {
+    const { seconds, ended } = await followed(
+      { status: [SILENT] },
+      { waitMs: 5_000, timeoutMs: 5_000 },
+    )
+    expect(ended).toHaveProperty('failure')
+    expect(seconds).toBe(5)
+  }, 60_000)
+
+  test('a Kernel that answers that it cannot serve now is not said silent', async () => {
+    for (const refuses of ['SERVER_DRAINING', 'CAPACITY_EXHAUSTED']) {
+      // The last try is cut short by the bound: what the Kernel answered before is what is known.
+      const busy = { ms: 14_000, refuses }
+      const { text, json, seconds } = await followed({ status: [busy, busy, busy, SILENT] })
+      expect(seconds).toBeLessThanOrEqual(45)
+      expect(text).toContain(`reason: ${refuses}`)
+      expect(text).not.toMatch(/timed out|did not answer/u)
+      expect(json).toMatchObject({ error: 'RESPONSE_ERROR', reason: { code: refuses } })
+    }
+    const passed = { ms: 12_000, refuses: 'SERVER_DRAINING' }
+    expect((await followed({ status: [passed, passed, passed, {}] })).ended).toEqual({
+      state: 'running',
+    })
+  }, 60_000)
+
+  test('each answered read of a maintenance watch gives the next one its whole time', async () => {
+    const draining = { ms: 20_000 }
+    const { ended, reads } = await followed(
+      { status: [draining, draining, draining, { ms: 20_000, state: 'paused' }] },
+      { waitMs: 110_000, mode: 'maintenance' },
+    )
+    expect(ended).toEqual({ state: 'paused' })
+    expect(reads).toHaveLength(4)
+  }, 60_000)
+
+  test('the request an operation conflict names is asked again once, or has all of --timeout', async () => {
+    const conflict = new ResponseError(
+      4001 as never,
+      'Function execution conflicts with current state.',
+      { source: 'https://kernel.test', id: 'conflict' } as never,
+      { code: 'SCHEMA_OPERATION_CONFLICT', details: { execution: 'execution-9' } } as never,
+    )
+    const asks = async (lost: number, options?: { readonly timeoutMs: number }) => {
+      const asked: number[] = []
+      const status = async (_execution: unknown, { timeoutMs }: { readonly timeoutMs: number }) => {
+        asked.push(timeoutMs)
+        if (asked.length > lost) return { state: 'running' }
+        throw transportFailure('Lost.', 'timeout', { kind: 'invocation', delivery: 'unknown' })
+      }
+      const schema = { installation: { status }, uninstallation: { status } } as never
+      const failure = (await conflictFailure(conflict, schema, options)) as OperationConflict
+      return { asked, state: failure.other?.state }
+    }
+    expect(await asks(1)).toEqual({ asked: [30_000, 15_000], state: 'running' })
+    expect(await asks(9)).toEqual({ asked: [30_000, 15_000], state: undefined })
+    expect(await asks(0, { timeoutMs: 300_000 })).toEqual({ asked: [300_000], state: 'running' })
+  })
+})
+
 test('an install or uninstall that has not started when the wait ends says so', async () => {
   for (const [lifecycle, name] of [
     ['install', 'Installation'],
@@ -197,6 +398,19 @@ test('an install or uninstall that has not started when the wait ends says so', 
     )
     expect(await said(true)).not.toMatch(/still runs|already runs/u)
   }
+})
+
+test('only a running install is said to run: one whose Execution waits has not ended', async () => {
+  const context = { ...CONTEXT, started: 'execution-1' as never }
+  const said = async (state: string) =>
+    (
+      await shown((machine) =>
+        machine ? process.stderr.write('{}') : renderRunning(installation(state), context, true),
+      )
+    ).text
+  expect(await said('running')).toContain('Installation execution-1 still runs on the Kernel:')
+  expect(await said('waiting')).toContain('Installation execution-1 has not ended yet:')
+  expect(await said('waiting')).not.toMatch(/runs on the Kernel|still runs/u)
 })
 
 test("the lifecycle passes on the Kernel's replay marker only when it sends one", async () => {
@@ -242,6 +456,24 @@ describe('an Execution that ended used its operation', () => {
     })
     expect(json).not.toHaveProperty('target')
     expect(json).not.toHaveProperty('replay')
+  })
+
+  test('one the Kernel ended because it had stopped was not refused', async () => {
+    const stopped = {
+      kind: 'failed',
+      error: { code: 'SCHEMA_CHANGE_TIMED_OUT', message: 'This change had stopped.', details: {} },
+    }
+    for (const lifecycle of ['install', 'uninstall'] as const) {
+      const error = new IncompleteInstallation(installation('failed', stopped), lifecycle)
+      const { text } = await shown((machine) =>
+        renderIncompleteInstallation(error, machine, { ...CONTEXT, lifecycle }),
+      )
+      expect(text).toContain(
+        `The Kernel ended the ${lifecycle}, which had not committed: nothing was ${lifecycle}ed.`,
+      )
+      expect(text).not.toMatch(/refused/u)
+      expect(failureExitCode(error)).toBe(2)
+    }
   })
 
   test('an unfinished Execution is followed by its id, never by its operation', async () => {
@@ -1275,14 +1507,35 @@ describe('while the outcome is unknown, nothing advises a new install', () => {
     const { text, json } = await shown((machine) =>
       renderIncompleteInstallation(error, machine, CONTEXT),
     )
-    const said =
-      'The engine no longer holds its run, and no outcome was recorded: whether it changed the Instance is not known. Check what is installed: astrale domain list -i app'
+    const said = [
+      'Nothing runs it now and no outcome is recorded, so whether it changed the Instance is not known: check with astrale domain list -i app',
+      'Some Kernel releases start such a run again by themselves: read it again in a few minutes with astrale execution status execution-1 -i app',
+      'Only if it is still expired then, end it, as it can keep every other install or uninstall from starting: astrale execution cancel execution-1 -i app',
+      'The Kernel normally ends it by itself within about 12 hours, also where it refuses that.',
+    ]
     expect(text).toContain('INSTALLATION_EXPIRED: Installation execution-1 is expired.')
-    expect(text).toContain(said)
-    expect(text).not.toMatch(/still runs|Try again with a fresh/u)
-    expect(json).toMatchObject({ error: 'INSTALLATION_EXPIRED', hint: said })
+    for (const line of said) expect(text).toContain(line)
+    // The read comes before the cancel, and is not said twice.
+    expect(text.indexOf('execution status')).toBeLessThan(text.indexOf('execution cancel'))
+    expect(text.match(/execution status/gu)).toHaveLength(1)
+    // It may never have started: nothing says that it ran, nor that the engine lost its run.
+    expect(text).not.toMatch(/still runs|no longer|lost|Try again with a fresh/u)
+    expect(json).toMatchObject({ error: 'INSTALLATION_EXPIRED', hint: said.join(' ') })
     expect(outcomeKnown(CONTEXT, error)).toBe(false)
     expect(failureExitCode(error)).toBe(1)
+  })
+
+  test('an expired maintenance install can hold the Instance, and no cancel is promised', async () => {
+    const { text } = await shown((machine) =>
+      renderIncompleteInstallation(new IncompleteInstallation(installation('expired')), machine, {
+        ...CONTEXT,
+        maintenance: true,
+      }),
+    )
+    expect(text).toContain(
+      'If it is still expired then, its session can hold the Instance closed to other callers: the Host operator can end it.',
+    )
+    expect(text).not.toMatch(/execution cancel|12 hours/u)
   })
 })
 

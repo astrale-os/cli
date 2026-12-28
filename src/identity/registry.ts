@@ -1,4 +1,9 @@
-import { AstraleError, IdentityExistsError, IdentityNotFoundError } from '../errors'
+import {
+  AstraleError,
+  DefaultIdentityError,
+  IdentityExistsError,
+  IdentityNotFoundError,
+} from '../errors'
 import { persistKeypair, removeKeypair, type SigningAlgorithm } from '../keys/index'
 import { deleteIdpSession } from '../lib/idp/provider'
 import { validateName } from '../lib/validation'
@@ -109,7 +114,13 @@ export async function getDefault(): Promise<Identity & { readonly name: string }
   const store = await readIdentities()
   const identity = store.default === '' ? undefined : findIdentity(store, store.default)
   if (!identity) {
-    throw new AstraleError('NO_IDENTITY', 'No default identity.', 'Run: astrale identity list')
+    throw new DefaultIdentityError(
+      Object.keys(store.identities).length === 0
+        ? 'none'
+        : store.default === ''
+          ? 'undefaulted'
+          : { gone: store.default },
+    )
   }
   return { ...identity, name: store.default }
 }

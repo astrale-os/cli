@@ -78,6 +78,30 @@ export class IdentityNotFoundError extends AstraleError {
   }
 }
 
+/**
+ * This machine has no usable default identity: it has no identity at all (`none`), has some but none
+ * is the default (`undefaulted`), or its default names one that is gone.
+ */
+export class DefaultIdentityError extends AstraleError {
+  constructor(readonly missing: 'none' | 'undefaulted' | { readonly gone: string }) {
+    const [message, hint] =
+      missing === 'none'
+        ? ['No default identity.', 'Run: astrale identity list']
+        : missing === 'undefaulted'
+          ? [
+              'This machine has identities, but none of them is the default.',
+              `Set one ${USE_IDENTITY}`,
+            ]
+          : [
+              `The default identity "${missing.gone}" is no longer on this machine.`,
+              `Set another ${USE_IDENTITY}`,
+            ]
+    super('NO_IDENTITY', message, hint)
+  }
+}
+
+const USE_IDENTITY = 'with `astrale identity use <name>`; `astrale identity list` shows them.'
+
 /** A name the local IdP registry does not hold, and not the built-in IdP. */
 export class IdpNotFoundError extends AstraleError {
   constructor(name: string) {

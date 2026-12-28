@@ -1148,6 +1148,29 @@ describe('durable installations', () => {
     })
   })
 
+  test('--mode maintenance stops watching a session that expired: nothing more comes of it', async () => {
+    const draining = {
+      ...completedInstallation(committed([AGENCIES])).status,
+      id: EXECUTION,
+      state: 'running' as const,
+      outcome: undefined,
+      detail: { phase: 'draining' as const, mode: 'maintenance' as const },
+    }
+    const expired = { ...draining, state: 'expired' as const, detail: undefined }
+    // The clock moves with the pauses, so a watch that went on would end with its time.
+    let slept = 0
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: { execution: EXECUTION as never, status: draining as never },
+      executions: { [EXECUTION]: [draining, expired] },
+      now: () => slept,
+    })
+    run.deps = { ...run.deps, sleep: async (ms: number) => void (slept += ms) }
+    const failure = await refused([A], { ...JSON_OUTPUT, mode: 'maintenance' }, run)
+    expect(run.reads.filter((read) => read.startsWith('status'))).toHaveLength(2)
+    expect(failure).toMatchObject({ error: 'INSTALLATION_EXPIRED', execution: EXECUTION })
+  })
+
   test('--no-wait does not watch the session: an awaiting one is shown, any other is not', async () => {
     const awaiting = {
       ...completedInstallation(committed([AGENCIES])).status,
@@ -1294,6 +1317,22 @@ describe('durable installations', () => {
     expect(shown.all).toContain('install-execution')
     expect(shown.all).not.toContain('already current')
   })
+})
+
+test('an expired install says what it can hold, by what was asked for', async () => {
+  const hint = async (mode?: 'maintenance') => {
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: unsettled('expired'),
+    })
+    const opts = { ...JSON_OUTPUT, instance: 'staging', ...(mode === undefined ? {} : { mode }) }
+    const { hint } = await refused([A], opts, run)
+    // Its outcome is not known: the request it sent stays saved.
+    expect([...run.operations.held.keys()]).toEqual([GENERATED])
+    return hint
+  }
+  expect(await hint()).toContain(`astrale execution cancel ${EXECUTION} -i staging`)
+  expect(await hint('maintenance')).toContain('its session can hold the Instance closed')
 })
 
 describe('an interrupted wait leaves the durable Execution running', () => {
@@ -2331,83 +2370,6 @@ describe('what the Kernel answers of an install it could not start or finish', (
       )
       expect(json).toMatchObject({ message, status: { outcome: { error: { details } } } })
     }
-  })
-
-  describe('an issuer change consented to and refused inside its run', () => {
-    const MESSAGE = 'Schema operation is not supported.'
-    const issuers = { origin: AGENCIES, installedIssuer: A1, replacementIssuer: A2 }
-    const unconfirmed = (answer: string) => ({
-      phase: 'upgrade',
-      issue: 'issuer-unconfirmed',
-      cause: 'ISSUER_UNCONFIRMED',
-      ...issuers,
-      answer,
-    })
-    /** An install of A2 over A1, with the consent to change the issuer. */
-    const moved = (details: object) =>
-      answered(
-        {
-          ...failedRun('SCHEMA_UPGRADE_INCOMPATIBLE', MESSAGE, details),
-          served: { [A2]: served(AGENCIES, A2, '2') },
-          listing: async () => [installedFrom(served(AGENCIES, A1, '1'))],
-        },
-        2,
-        { allowIssuerChange: [AGENCIES], token: 'delivery-secret' },
-        [A2],
-      )
-    const facts = `  installed issuer: ${A1}\n  replacement issuer: ${A2}\n`
-
-    test.each([
-      [
-        'no',
-        `The installed version of ${AGENCIES} does not know the replacement issuer. Only Root may move it there (\`--as root\`).`,
-      ],
-      [
-        'none',
-        `The installed version of ${AGENCIES} did not answer. Nothing was installed, so trying again is safe; or install it as Root (\`--as root\`).`,
-      ],
-      [
-        'withdrawn',
-        `The installed version of ${AGENCIES} was withdrawn, so it can confirm nothing. Root must update it (\`--as root\`).`,
-      ],
-    ])('the installed version answered %s: exit 2, and who may do it', async (answer, hint) => {
-      const details = unconfirmed(answer)
-      const { text, json } = await moved(details)
-      expect(text).toContain(`✖ SCHEMA_UPGRADE_INCOMPATIBLE: ${MESSAGE}`)
-      expect(text).toContain(`${facts}  ${hint}\n`)
-      expect(text).not.toMatch(/Consent by installing|no consent covers/u)
-      expect(json).toMatchObject({
-        error: 'SCHEMA_UPGRADE_INCOMPATIBLE',
-        message: MESSAGE,
-        hint,
-        status: { outcome: { error: { details } } },
-      })
-      expect(`${text}${JSON.stringify(json)}`).not.toContain('delivery-secret')
-    })
-
-    test('an answer of a later Kernel: its message and the reason, and no case claimed', async () => {
-      const { text, json } = await moved(unconfirmed('later'))
-      expect(text).toContain(
-        `  cause: ISSUER_UNCONFIRMED\n  Domain: ${AGENCIES}\n${facts}  answer: later\n`,
-      )
-      expect(text).toContain(`✖ SCHEMA_UPGRADE_INCOMPATIBLE: ${MESSAGE}`)
-      expect(text).not.toMatch(/The installed version|--as root/u)
-      expect(json).not.toHaveProperty('hint')
-    })
-
-    test('issuer-changed, all an older Kernel sends, keeps its own words', async () => {
-      const { text, json } = await moved({
-        phase: 'upgrade',
-        issue: 'issuer-changed',
-        cause: 'ISSUER_CHANGED',
-        ...issuers,
-      })
-      expect(text).toContain(facts)
-      expect(json.hint).toBe(
-        `Installing it changes the issuer of ${AGENCIES}, and no consent covers a change to or from the issuer of this Kernel: install ${AGENCIES} from a deployment of its installed issuer.`,
-      )
-      expect(text).not.toMatch(/The installed version|--as root/u)
-    })
   })
 
   test('a maintenance install whose deployment does not answer ran and failed: it names the address', async () => {

@@ -578,7 +578,7 @@ async function sendInstall(
       } catch (error) {
         // A conflict over the operation refuses this install: the request it names is read only
         // to say which one it is.
-        throw await conflictFailure(error, session.schema)
+        throw await conflictFailure(error, session.schema, options)
       }
       // A maintenance session drains the Instance, then awaits Root's command: what it asked for.
       if (request.mode === 'maintenance') {

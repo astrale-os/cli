@@ -1,15 +1,20 @@
+import type { SchemaCall } from '@astrale-os/sdk/client/schema'
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
 import { ResponseError } from '@astrale-os/sdk/client'
 
 import { reasonCode } from './reasons'
+import { DEFAULT_TIMEOUT_MS } from './timeouts'
 
 /** The pause between two reads of an outcome the Kernel answered it does not hold yet. */
 const ASK_AGAIN_MS = 1_000
 
 /** The time the Client leaves the answer of a wait to come back before the call's timeout. */
 const ANSWER_MARGIN_MS = 2_000
+
+/** The time of a read that asks for no wait: one whole request, then half of one if it was lost. */
+const READ_AGAIN_WITHIN_MS = 1.5 * DEFAULT_TIMEOUT_MS
 
 type Executions = Pick<ClientSession['execution'], 'result' | 'status'>
 type Outcome = Awaited<ReturnType<Executions['result']>>
@@ -78,6 +83,55 @@ export async function askUntilEnded<Answer>(
   }
 }
 
+/** The end {@link boundedReads} put to a read: `last` is what the Kernel, or its silence, said. */
+export class ReadEnded extends Error {
+  constructor(readonly last: unknown) {
+    super('The time of the read has passed.', { cause: last })
+  }
+}
+
+/**
+ * `dispatch`, for the reads that follow a recorded install or uninstall. A command given --timeout is
+ * left as it is: the Client bounds every read by it. Without it, the Client sends a read that is not
+ * answered up to eight times, each for the time of a whole request. Here the attempts of one read
+ * share its time, which leaves room for a second one: past it, {@link ReadEnded} carries the last
+ * refusal of the Kernel, or how the last attempt failed when it answered none.
+ */
+export function boundedReads(dispatch: SchemaCall, now: () => number = Date.now): SchemaCall {
+  let bounds = false
+  let read: { readonly target: string; readonly ends: number; last?: unknown } | undefined
+  return async (call, options) => {
+    if (!bounds) {
+      const answer = await dispatch(call, options)
+      bounds = answer.kind === 'execution' && options?.timeoutMs === undefined
+      return answer
+    }
+    const target = String(call.target)
+    if (read?.target !== target) {
+      const { waitMs } = (call.input ?? {}) as { readonly waitMs?: unknown }
+      const time = typeof waitMs === 'number' ? waitMs + ANSWER_MARGIN_MS : READ_AGAIN_WITHIN_MS
+      read = { target, ends: now() + time }
+    }
+    const current = read
+    const left = current.ends - now()
+    // Not a failure of the wire, nor a refusal for now, which the Client would send again.
+    if (left <= 0) throw new ReadEnded(current.last)
+    try {
+      const answer = await dispatch(call, {
+        ...options,
+        timeoutMs: Math.min(options?.timeoutMs ?? DEFAULT_TIMEOUT_MS, left),
+      })
+      read = undefined
+      return answer
+    } catch (error) {
+      if (error instanceof ResponseError || !(current.last instanceof ResponseError)) {
+        current.last = error
+      }
+      throw error
+    }
+  }
+}
+
 /**
  * The outcome of an Execution, waited for as `waiting` says. One that has not ended by then throws
  * {@link ExecutionPending} with its state: the Kernel's answer is the same whether it runs or has
@@ -122,7 +176,10 @@ export function notStartedYet(state: string | undefined): boolean {
   return state === 'pending'
 }
 
-/** Whether the engine lost the run of an Execution that has no outcome: nothing more comes of it. */
+/**
+ * Whether nothing runs an Execution that has no outcome, so that a wait learns nothing more of it: the
+ * engine lost its run, never started it, or is between two of them.
+ */
 export function runLost(state: string | undefined): boolean {
   return state === 'expired'
 }
@@ -141,7 +198,7 @@ export function pendingSentence(
     return `Execution ${execution} has not started yet: the Kernel recorded it, and ${stopped}`
   }
   if (runLost(state)) {
-    return `Execution ${execution} has no run any more: the engine lost it, and ${stopped}`
+    return `Execution ${execution} is expired: nothing runs it now, and the Kernel holds no outcome of it.`
   }
   const stands = state === 'running' ? 'is still running' : 'has not ended yet'
   return `Execution ${execution} ${stands}: ${waited ? stopped : `it has no outcome yet, and ${stopped}`}`

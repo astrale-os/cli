@@ -208,7 +208,11 @@ export async function uninstallDomains(
             command
               .fn(deps.lifecycle(session, started), saved.request as unknown as UninstallRequest)
               .catch(async (error: unknown) => {
-                throw await conflictFailure(error, session.schema)
+                throw await conflictFailure(
+                  error,
+                  session.schema,
+                  commandWait(opts.timeout).options,
+                )
               }),
           outcome: (result) => ('running' in result ? 'running' : 'known'),
           format: (result, machine, context) => command.format(result, opts, machine, context),
