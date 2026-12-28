@@ -65,6 +65,20 @@ describe('gitFailure words each failure for a person running git', () => {
     expect(storage.message).toContain('tell the Astrale team')
   })
 
+  test('a GitHub repository names who decides on GitHub, never a role of the instance', () => {
+    const refused = (code: string) =>
+      gitFailure(Object.assign(kernel(3002), { reason: { code, details: {} } }), context)
+    const lost = refused('GITHUB_ACCESS_LOST')
+    expect(lost.code).toBe('GIT_GITHUB_ACCESS')
+    expect(lost.message).toBe(
+      'marc.eu.astrale.ai has no access to this GitHub repository. Someone who administers it on GitHub gives the access at https://console.astrale.ai/github, then try again.',
+    )
+    const readOnly = refused('GITHUB_READ_ONLY')
+    expect(readOnly.code).toBe('GIT_GITHUB_READ_ONLY')
+    expect(readOnly.message).toContain('or it is archived on GitHub')
+    expect(refused('GITHUB_UNAVAILABLE').message).toStartWith('GitHub does not answer')
+  })
+
   test('a push over the request limit is too large', () => {
     expect(gitFailure(kernel(4003), context).message).toContain('at most 64 MB')
   })

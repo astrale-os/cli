@@ -30,6 +30,9 @@ export type GitFailureKind =
   | 'not-found'
   | 'not-installed'
   | 'storage-unavailable'
+  | 'github-access'
+  | 'github-read-only'
+  | 'github-unavailable'
   | 'too-large'
   | 'invalid-url'
   | 'unavailable'
@@ -39,7 +42,7 @@ export class GitRemoteFailure extends AstraleError {
   readonly kind: GitFailureKind
 
   constructor(kind: GitFailureKind, message: string, options?: ErrorOptions) {
-    super(`GIT_${kind.toUpperCase().replace('-', '_')}`, message, undefined, options)
+    super(`GIT_${kind.toUpperCase().replaceAll('-', '_')}`, message, undefined, options)
     this.kind = kind
   }
 }
@@ -113,6 +116,40 @@ export function storageUnavailable(context: FailureContext, cause?: unknown): Gi
   )
 }
 
+/**
+ * The Repositories app reached for a repository that stays on GitHub, and says why it could not. Who
+ * administers that repository on GitHub decides, not an administrator of the instance.
+ */
+function githubFailure(
+  reason: string | undefined,
+  context: FailureContext,
+  cause: unknown,
+): GitRemoteFailure | undefined {
+  const instance = host(context.instanceUrl)
+  switch (reason) {
+    case 'GITHUB_ACCESS_LOST':
+      return new GitRemoteFailure(
+        'github-access',
+        `${instance} has no access to this GitHub repository. Someone who administers it on GitHub gives the access at https://console.astrale.ai/github, then try again.`,
+        { cause },
+      )
+    case 'GITHUB_READ_ONLY':
+      return new GitRemoteFailure(
+        'github-read-only',
+        `${instance} can only read this GitHub repository: it was given for reading, or it is archived on GitHub. Someone who administers it on GitHub changes the access at https://console.astrale.ai/github.`,
+        { cause },
+      )
+    case 'GITHUB_UNAVAILABLE':
+      return new GitRemoteFailure(
+        'github-unavailable',
+        `GitHub does not answer ${instance} right now. This is not your setup: try again later.`,
+        { cause },
+      )
+    default:
+      return undefined
+  }
+}
+
 /** The code of the reason a Kernel error carries, such as `DOMAIN_NOT_INSTALLED`. */
 function reasonCode(error: unknown): string | undefined {
   const reason = (error as { reason?: { code?: unknown } } | undefined)?.reason
@@ -143,6 +180,8 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
   const reason = reasonCode(error)
   if (reason === 'DOMAIN_NOT_INSTALLED') return notInstalled(context, error)
   if (reason === 'REPOSITORY_STORAGE_UNAVAILABLE') return storageUnavailable(context, error)
+  const github = githubFailure(reason, context, error)
+  if (github !== undefined) return github
   if (error instanceof ResponseError) {
     switch (error.code as number) {
       case AUTH_MISSING:
