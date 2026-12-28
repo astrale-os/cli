@@ -258,7 +258,7 @@ export async function runGitRemoteHelper(
           return relay(request)
         },
         maximumRequestBytes: deps.maximumRequestBytes ?? MAXIMUM_GIT_REQUEST_BYTES,
-        describe: (error, service) => gitFailure(error, context(service)),
+        describe: (error, { service, phase }) => gitFailure(error, { ...context(service), phase }),
         tooLarge: (service) => tooLarge(context(service)),
         report: (message) => deps.stderr(`git-remote-astrale: ${message}\n`),
       })

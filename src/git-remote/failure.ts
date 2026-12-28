@@ -50,6 +50,8 @@ export interface FailureContext {
   /** The repository path after the instance. */
   readonly path: string
   readonly service?: 'upload-pack' | 'receive-pack'
+  /** A push reads the refs (`advertise`), then sends its pack (`exchange`). */
+  readonly phase?: 'advertise' | 'exchange'
   /** The account the request ran as, as a person recognizes it. */
   readonly account?: string
 }
@@ -156,9 +158,10 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
         return notInstalled(context, error)
       case LIMIT_EXCEEDED:
         return tooLarge(context, error)
-      // The Domain was reached, and what it did of a push is not known.
+      // What the Domain did of a push is not known, once its pack was sent.
       case OUTCOME_UNKNOWN:
-        if (context.service === 'receive-pack') return pushUnconfirmed(context, error)
+        if (context.service === 'receive-pack' && context.phase === 'exchange')
+          return pushUnconfirmed(context, error)
     }
   }
   if (error instanceof AstraleError) {

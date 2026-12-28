@@ -70,7 +70,11 @@ describe('gitFailure words each failure for a person running git', () => {
   })
 
   test('a push of unknown outcome is not said to have failed to arrive', () => {
-    const push = gitFailure(kernel(5002), { ...context, service: 'receive-pack' })
+    const push = gitFailure(kernel(5002), {
+      ...context,
+      service: 'receive-pack',
+      phase: 'exchange',
+    })
     expect(push.kind).toBe('unavailable')
     expect(push.message).toBe(
       'marc.eu.astrale.ai did not confirm this push, which may have arrived. Run `git fetch` and look for your commits before you push again.',
