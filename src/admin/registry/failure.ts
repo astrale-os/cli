@@ -3,7 +3,7 @@ import { ResponseError, TransportError } from '@astrale-os/sdk/client'
 import { sentAgain, undispatched } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { publicationFromAdmin } from './decode'
-import { RegistryError, type RegistryErrorCode } from './model'
+import { ASTRALE_NAMESPACES, RegistryError, type RegistryErrorCode } from './model'
 
 /** The RELEASE_INVALID reasons that say Admin found nothing to read at the deployment. */
 const UNREACHABLE_REASONS = new Set(['release-absent', 'bundle-absent'])
@@ -27,6 +27,12 @@ const NOT_SUBMITTED_REASONS = new Set([
 /** The Kernel's `BACKEND_UNAVAILABLE`: the backend refuses now and may answer later. */
 const BACKEND_UNAVAILABLE = 5001
 
+/**
+ * The families a Domain can declare a refusal in: VALIDATION_ERROR, NOT_FOUND, CONFLICT and
+ * UNSUPPORTED. Such an answer with a reason is a decision: nothing of the change was made.
+ */
+const DECLARED_FAMILIES: ReadonlySet<number> = new Set([1003, 3002, 4001, 4002])
+
 /** What a registry command does: a claim is a change with its own refusals. */
 type RegistryAction = 'read' | 'change' | 'claim'
 
@@ -37,10 +43,11 @@ const MAY_HAVE_APPLIED = 'the change may have applied. Rerun the same command: i
 
 /**
  * Translate one failure of a registry read or change into the CT29 vocabulary. Admin's declared
- * refusals (CT27, as Admin's one `Domain` registry ships them) keep their details; Kernel protocol refusals keep their
- * numeric code in `details.status`. CLI errors (target, credential, input, local files) pass
- * through unchanged. Rerunning a command after REGISTRY_UNAVAILABLE is always safe; it can help
- * only when `details.retryable` is true.
+ * refusals (CT27, as Admin's one `Domain` registry ships them) keep their details, and one this CLI
+ * does not know is `REGISTRY_REFUSED` with Admin's own code, message and details; Kernel protocol
+ * refusals keep their numeric code in `details.status`. CLI errors (target, credential, input,
+ * local files) pass through unchanged. Rerunning a command after REGISTRY_UNAVAILABLE is always
+ * safe; it can help only when `details.retryable` is true.
  */
 export function registryFailure(error: unknown, action: RegistryAction): AstraleError {
   if (error instanceof AstraleError) return error
@@ -144,10 +151,12 @@ function responseFailure(error: ResponseError, action: RegistryAction): Registry
     case 'DOMAIN_ORIGIN_RESERVED':
       return new RegistryError(
         'REGISTRY_ORIGIN_RESERVED',
-        'Origins under astrale.ai are registered by Astrale operators.',
+        `Origins under ${NAMESPACES} are registered by Astrale operators.`,
         pick(details, ['origin']),
         options,
       )
+    case 'DOMAIN_ORIGIN_NOT_PROVEN':
+      return originNotProven(error, details)
     case 'DOMAIN_CONFLICT':
       if (details.reason === 'registered-to-another-administrator')
         return new RegistryError(
@@ -156,8 +165,9 @@ function responseFailure(error: ResponseError, action: RegistryAction): Registry
           {},
           options,
         )
-      // `changed-concurrently`, the only reason `publish`, `yank` and `unyank` throw: a
-      // concurrent change failed the one guarded commit, nothing changed and a rerun decides again.
+      if (details.reason !== 'changed-concurrently') break
+      // The only reason `publish`, `yank` and `unyank` throw: a concurrent change failed the one
+      // guarded commit, nothing changed and a rerun decides again.
       return new RegistryError(
         'REGISTRY_UNAVAILABLE',
         'Admin could not complete the change now; rerun the same command.',
@@ -167,6 +177,9 @@ function responseFailure(error: ResponseError, action: RegistryAction): Registry
     default:
       break
   }
+  // No Query of a read runs code of Admin: only a Method answers a refusal Admin declares.
+  if (action !== 'read' && error.reason !== undefined && DECLARED_FAMILIES.has(error.code))
+    return refusedByAdmin(error, error.reason)
   if (error.code >= 2001 && error.code <= 2004) {
     return new RegistryError(
       'REGISTRY_FORBIDDEN',
@@ -191,6 +204,86 @@ function responseFailure(error: ResponseError, action: RegistryAction): Registry
   }
   if (error.code >= 5000 && error.code < 6000) return serverFailure(error, action)
   return unavailable(error)
+}
+
+/**
+ * `DOMAIN_ORIGIN_NOT_PROVEN`, of a claim and of a new version: no verified domain proves the origin.
+ * The message says what is missing, what to do and where; a reason this CLI does not know is said
+ * in Admin's own words.
+ */
+function originNotProven(
+  error: ResponseError,
+  details: Readonly<Record<string, unknown>>,
+): RegistryError {
+  const origin = typeof details.origin === 'string' ? details.origin : undefined
+  const reason = typeof details.reason === 'string' ? details.reason : undefined
+  const verifyAt = webAddress(details.verifyAt)
+  const where = verifyAt === undefined ? 'in the Astrale Console' : `at ${verifyAt}`
+  const name = origin === undefined ? 'this origin' : outsideText(origin, 253)
+  return new RegistryError(
+    'REGISTRY_ORIGIN_NOT_PROVEN',
+    `Admin refuses ${name} until it is proven: ${missingProof(error, reason, where)}`,
+    {
+      ...(origin === undefined ? {} : { origin }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(verifyAt === undefined ? {} : { verifyAt }),
+    },
+    { cause: error },
+  )
+}
+
+function missingProof(error: ResponseError, reason: string | undefined, where: string): string {
+  switch (reason) {
+    case 'no-verified-domain':
+      return `no verified domain covers it. An administrator of your organization verifies it, or a parent of it, ${where}.`
+    case 'not-organization-administrator':
+      return `the verified domain that covers it belongs to an organization this identity does not administer. Claim it as one of its administrators (--as), who manage its domains ${where}.`
+    case 'operator-domain':
+      return `an Astrale operator recorded the domain that covers it, for no organization. Ask Astrale to give that domain to your organization, whose domains are ${where}.`
+    case 'proof-lost':
+      return `the organization of this Domain no longer holds the verified domain that decides for it. An administrator of that organization verifies that domain again, or a more specific one, ${where}.`
+    default: {
+      const named = reason === undefined ? '' : ` (${outsideText(reason, MAXIMUM_REASON)})`
+      return `${outsideText(error.message, 160)}${named} Domains are verified ${where}.`
+    }
+  }
+}
+
+/**
+ * A refusal Admin declares and this CLI does not know, such as one a later Admin adds: Admin's own
+ * code, reason and message, never a rerun, which nothing here says can help.
+ */
+function refusedByAdmin(
+  error: ResponseError,
+  reason: NonNullable<ResponseError['reason']>,
+): RegistryError {
+  const { code, details } = reason
+  const why = (details as Readonly<Record<string, unknown>>).reason
+  const named = typeof why === 'string' ? ` (${outsideText(why, MAXIMUM_REASON)})` : ''
+  return new RegistryError(
+    'REGISTRY_REFUSED',
+    `Admin refused: ${code}${named}: ${outsideText(error.message, 250)}`,
+    { status: error.code, refusal: { code, message: error.message, details } },
+    { cause: error },
+  )
+}
+
+/** The longest reason of Admin a message names; the SDK prints 500 characters of a message. */
+const MAXIMUM_REASON = 64
+
+const NAMESPACES = new Intl.ListFormat('en-GB').format(ASTRALE_NAMESPACES)
+
+/** Text written outside this CLI, on one line of a terminal: no control character, bounded. */
+function outsideText(text: string, maximum: number): string {
+  const line = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim()
+  return line.length > maximum ? `${line.slice(0, maximum - 1)}…` : line
+}
+
+/** An address of Admin a person can open, or `undefined` when it is not one. */
+function webAddress(input: unknown): string | undefined {
+  if (typeof input !== 'string' || input.length > 160 || !URL.canParse(input)) return undefined
+  const url = new URL(input)
+  return url.protocol === 'https:' ? url.href : undefined
 }
 
 /**
