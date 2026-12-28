@@ -309,7 +309,31 @@ async function refused(
   return io.failure()
 }
 
+const NOT_SENT = 'This command did not send the install.'
+
 describe('install by URL', () => {
+  test('a failure before the send says that this command did not send the install', async () => {
+    const lost = transportFailure('Timed out.', 'timeout', {
+      kind: 'invocation',
+      delivery: 'unknown',
+    })
+    for (const [listed, inspected] of [
+      [lost, notInstalled()],
+      [backendUnavailable(), notInstalled()],
+      [undefined, lost],
+    ]) {
+      const run = harness({
+        served: { [A]: served(AGENCIES, A, '1') },
+        listing: async () => (listed === undefined ? [] : Promise.reject(listed)),
+        inspect: async () => Promise.reject(inspected),
+      })
+      const failed = await refused([A], JSON_OUTPUT, run)
+      expect(failed.hint).toBe(NOT_SENT)
+      expect(failed).not.toHaveProperty('operation')
+      expect(run.requests).toEqual([])
+    }
+  })
+
   test('reports an install that ended without a result by its reason or its Execution', async () => {
     const refusal = { code: 'SCHEMA_MIGRATION_REQUIRED', message: 'A migration is required.' }
     for (const [answer, expected] of [
@@ -638,6 +662,7 @@ describe('install by version', () => {
     expect(await refused([`${AGENCIES}@1.5`], JSON_OUTPUT, versions)).toMatchObject({
       error: 'REGISTRY_UNAVAILABLE',
       details: { reason: 'transport' },
+      hint: NOT_SENT,
     })
     expect(versions.credentials).toEqual([])
 

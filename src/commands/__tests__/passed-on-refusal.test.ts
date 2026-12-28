@@ -100,9 +100,11 @@ test.each([
   expect(wire.sends.domain).toBe(2)
 })
 
-test('a refusal declared undispatched, a definite one and a read add nothing', async () => {
+test('a refusal declared undispatched and a definite one add nothing, and a read can be run again', async () => {
   for (const name of ['status', 'invitation'] as const) {
-    expect((await fails(name)).json).not.toHaveProperty('hint')
+    expect((await fails(name)).json.hint).toBe(
+      'This command only reads: it changed nothing, and you can run it again.',
+    )
   }
   const ends: WireAnswer[] = [
     refusedForNow('SERVER_DRAINING', true, 10_000),

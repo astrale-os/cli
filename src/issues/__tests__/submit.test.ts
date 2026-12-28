@@ -42,37 +42,40 @@ afterEach(async () => {
 })
 
 describe('issue delivery', () => {
-  it('retries backend unavailability once with the same request and stops if it persists', async () => {
-    const unavailable = new ResponseError(5001, 'Unavailable', {
-      source: issuer.accept('https://admin.test'),
-      id: 'submission',
-    })
-    const requests: IssuePayload[] = []
-    const send = mock(async (payload: IssuePayload) => {
-      requests.push(payload)
-      if (requests.length === 1) throw unavailable
-      return receipt
-    })
-    await expect(submitIssue({ content, scope, directory, send })).resolves.toEqual(receipt)
-    expect(requests).toHaveLength(2)
-    expect(requests[0]).toEqual(requests[1])
-    const alwaysUnavailable = mock(async () => {
-      if (alwaysUnavailable.mock.calls.length > 2) throw new Error('sent again without end')
-      throw unavailable
-    })
-    const failure = await submitIssue({
-      content,
-      scope,
-      directory,
-      send: alwaysUnavailable,
-    }).catch((error: unknown) => error)
-    const sends = alwaysUnavailable.mock.calls.length
-    expect(sends > 2 ? 'an issue report is sent again without end' : `${sends} sends`).toBe(
-      '2 sends',
-    )
-    expect(failure).toMatchObject({ code: 'ISSUE_NOT_CONFIRMED' })
-    expect(await readdir(directory)).toHaveLength(1)
-  })
+  it.each([5001, 5002] as const)(
+    'sends a report answered %i once more, under the same id',
+    async (code) => {
+      const unavailable = new ResponseError(code, 'Unavailable', {
+        source: issuer.accept('https://admin.test'),
+        id: 'submission',
+      })
+      const requests: IssuePayload[] = []
+      const send = mock(async (payload: IssuePayload) => {
+        requests.push(payload)
+        if (requests.length === 1) throw unavailable
+        return receipt
+      })
+      await expect(submitIssue({ content, scope, directory, send })).resolves.toEqual(receipt)
+      expect(requests).toHaveLength(2)
+      expect(requests[0]).toEqual(requests[1])
+      const alwaysUnavailable = mock(async () => {
+        if (alwaysUnavailable.mock.calls.length > 2) throw new Error('sent again without end')
+        throw unavailable
+      })
+      const failure = await submitIssue({
+        content,
+        scope,
+        directory,
+        send: alwaysUnavailable,
+      }).catch((error: unknown) => error)
+      const sends = alwaysUnavailable.mock.calls.length
+      expect(sends > 2 ? 'an issue report is sent again without end' : `${sends} sends`).toBe(
+        '2 sends',
+      )
+      expect(failure).toMatchObject({ code: 'ISSUE_NOT_CONFIRMED' })
+      expect(await readdir(directory)).toHaveLength(1)
+    },
+  )
   it('durably writes private exact input before sending and clears it only after a valid receipt', async () => {
     const send = mock(async (payload: IssuePayload) => {
       const path = join(directory, `${payload.requestId}.json`)
@@ -148,7 +151,7 @@ describe('issue delivery', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  /** Refusals of the report itself, which the same request meets for ever, as Admin gives them. */
+  /** Refusals of the report itself, which sending the same request again does not help, as Admin gives them. */
   const REJECTED = [
     answer(1003, {
       code: 'FUNCTION_INPUT_INVALID',
@@ -162,6 +165,8 @@ describe('issue delivery', () => {
         ],
       },
     }),
+    // The same check by the SDK, when the call went straight to the Domain.
+    answer(1003, { code: 'CALLABLE_INPUT_INVALID', details: {} }),
     answer(1003, { code: 'INVALID_REPORT', details: {} }),
     answer(4001, { code: 'REPORT_REQUEST_CONFLICT', details: {} }),
   ]
@@ -185,7 +190,6 @@ describe('issue delivery', () => {
     answer(2004),
     answer(3001),
     answer(3002),
-    answer(5000),
   ]
 
   it('shows a refusal of the report itself, sent once, as it is and keeps nothing', async () => {
@@ -233,7 +237,8 @@ describe('issue delivery', () => {
       delivery: 'unknown',
     })
     for (const [failure, summary] of [
-      [answer(5002, { code: 'FUNCTION_OUTCOME_UNKNOWN', details: {} }), '(5002)'],
+      // A defect of the Function can follow its write.
+      [answer(5000), '(5000)'],
       [answer(4005), '(4005)'],
       [answer(4004), '(4004)'],
       [lost, 'The response was lost (TRANSPORT_ERROR)'],
@@ -276,7 +281,7 @@ describe('issue delivery', () => {
           ? {
               code: 'ISSUE_REFUSED',
               message: `${refused}.`,
-              hint: 'Look for it with `astrale issue list`. The request is not kept: Admin refused the report itself, and would refuse the same one again.',
+              hint: 'Look for it with `astrale issue list`. The request is not kept: Admin refused the report itself.',
             }
           : {
               code: 'ISSUE_NOT_CONFIRMED',

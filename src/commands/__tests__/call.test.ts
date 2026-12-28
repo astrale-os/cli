@@ -13,7 +13,7 @@ import { transportFailure } from '../../connection/__tests__/failure-fixtures'
 import { formatKernelError } from '../../connection/errors'
 import { INSTALL_CAUSES } from '../../connection/install-causes'
 import { callCommand, materializeCallResult } from '../call'
-import { captureProcess, ExitError, human } from './fixtures/process'
+import { captureProcess, cliRuns, ExitError, human, runCli } from './fixtures/process'
 
 describe('call command target and dry run', () => {
   /** Run `call` with a dry-run connection that resolves @self to alice and never dispatches. */
@@ -454,6 +454,77 @@ describe('call command durable answer', () => {
     expect(refused.text).not.toContain('It may have run')
     expect(refused.json).not.toHaveProperty('hint')
   })
+
+  /** @evidence TEST-CLI-CALL-NOT-SENT */
+  test('a call that failed before its send says so, and only then', async () => {
+    const said = 'This command did not send the call.'
+    const run = (
+      session: unknown,
+      opts: Parameters<typeof callCommand>[2] = {},
+      before?: () => Promise<never>,
+    ) =>
+      failure(() =>
+        callCommand(
+          '/:jobs.example:function.hold',
+          [],
+          { json: true, data: '{}', ...opts },
+          {
+            runKernelCommand: async (input) => {
+              try {
+                await before?.()
+                await input.fn({ session } as unknown as ConnectionContext)
+              } catch (error) {
+                notSentYet = input.unsent?.()
+                throw error
+              }
+            },
+            sleep: async () => {},
+            output: () => {},
+          },
+        ),
+      )
+    let notSentYet: boolean | undefined
+    // The session never opened: nothing was dispatched.
+    await run({}, {}, async () => Promise.reject(lost))
+    expect(notSentYet).toBe(true)
+    // Dispatched, but it never left this machine.
+    const unsent = transportFailure('Send failed.', 'send', {
+      kind: 'invocation',
+      delivery: 'not-sent',
+    })
+    const { text, json } = await run({ dispatch: async () => Promise.reject(unsent) })
+    expect(notSentYet).toBe(false)
+    expect(text).toContain(said)
+    expect(json.hint).toBe(said)
+    // Sent once and answered: only the call sent again was not.
+    let sends = 0
+    const again = await run(
+      {
+        dispatch: async () => {
+          if (++sends > 1) throw unsent
+          return { kind: 'value', value: { retryAfterMs: 1 } }
+        },
+      },
+      { wait: true },
+    )
+    expect(sends).toBe(2)
+    expect(again.text).not.toContain(said)
+  })
+
+  test(
+    'the command itself says so when it fails before it opens a session',
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), 'astrale-call-'))
+      const args = ['call', '/:jobs.example:function.hold', '--url', 'http://127.0.0.1:1/api']
+      const { exitCode, stderr } = await runCli(home, [...args, '--json'])
+      expect(exitCode).toBe(1)
+      expect(JSON.parse(stderr)).toMatchObject({
+        error: 'NO_IDENTITY',
+        hint: expect.stringMatching(/This command did not send the call\.$/u),
+      })
+    },
+    cliRuns(1),
+  )
 
   /** @evidence TEST-CLI-CALL-RUNS-A-REFUSED-FUNCTION-ONCE */
   test('a Function refused after its write is run once, and the command does not say success', async () => {
@@ -897,7 +968,7 @@ describe('call --file', () => {
       expect(run.error).toMatchObject({
         code: 'FILE_UPLOAD_UNCONFIRMED',
         message: `The upload of ${path} was not confirmed: ${last}`,
-        hint: 'The call was not sent. Run the same command again: the Kernel stores the same bytes once.',
+        hint: 'Run the same command again: the Kernel stores the same bytes once.',
         details: { code: cause },
       })
     }

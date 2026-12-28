@@ -26,6 +26,8 @@ import {
   failureOf,
   installationCall,
   passedOnNotes,
+  readNotes,
+  UNREAD,
   RecordedFailure,
   type FailureNotes,
   type SentCall,
@@ -45,6 +47,7 @@ import {
   CREDENTIAL_REFUSED_HINT,
   functionInputIssues,
   operationConflict,
+  OUTCOME_UNKNOWN,
   queryInputRepair,
   reasonCode,
   scheduleRefusalHint,
@@ -80,9 +83,9 @@ export async function formatKernelError(
     fields?: Readonly<Record<string, unknown>>
     /** An install or uninstall: its operation, and the Execution the Kernel answered, if any. */
     lifecycle?: LifecycleContext
-    /** What the command knows of the one call it sends to a Domain, beside that it may have run. */
-    sent?: Parameters<typeof passedOnNotes>[1]
-    /** What the command adds after a failure that leaves nothing unknown. */
+    /** What the command knows of the one call it sends to a Domain, or that it only `reads`. */
+    sent?: SentCall & { readonly reads?: true }
+    /** What the command adds after a failure that leaves nothing unknown, as one before its send. */
     notes?: FailureNotes
   } = {},
 ): Promise<void> {
@@ -95,7 +98,9 @@ export async function formatKernelError(
   const effect =
     error instanceof EffectFailure
       ? effectNotes(error)
-      : (passedOnNotes(error, options.sent) ?? options.notes)
+      : options.sent?.reads === true
+        ? readNotes(error)
+        : (options.notes ?? passedOnNotes(error, options.sent))
   const sent = sentCall(error)
   const refused = refusedBy(sent, lifecycle)
   error = failureOf(error)
@@ -332,7 +337,7 @@ function joined(...hints: readonly (string | undefined)[]): string | undefined {
  * so the CLI sends it once and never again.
  */
 const INSTANCE_UNCERTIFIED_HINT =
-  'An operator (root) must validate this Instance, for example by installing its active release (`astrale domain install <release> --as root`), which revalidates it and lifts the mark. The Kernel refuses this read until then, so it was sent once and not retried.'
+  'An operator (root) must validate this Instance, for example by installing its active release with a full validation (`astrale domain install <release> --as root --validation-scope full`), or the Host operator must certify it: either lifts the mark. The Kernel refuses this read until then, so it was sent once and not retried.'
 
 function renderResponse(
   failure: Extract<FailureDiagnostic, { kind: 'response' }>,
@@ -355,7 +360,9 @@ function renderResponse(
     ? ADDRESS_NOT_PUBLIC_HINT
     : removalHint && !machine
       ? 'Existing business data still uses schema definitions being removed.'
-      : failure.message
+      : notes?.unread === true && failure.code === OUTCOME_UNKNOWN && !machine
+        ? UNREAD
+        : failure.message
   const hint = uncertified
     ? INSTANCE_UNCERTIFIED_HINT
     : receiptRefused(failure.reason)

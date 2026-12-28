@@ -1,4 +1,3 @@
-import { ResponseError } from '@astrale-os/sdk/client'
 import chalk from 'chalk'
 
 import type { KernelCommandOpts } from '../../connection'
@@ -7,7 +6,8 @@ import type { Column } from '../../lib/terminal/table'
 import type { CommandDefinition } from '../../program/index'
 
 import { formatInstanceState, type InstanceInfo } from '../../admin/instance'
-import { OUTCOME_UNKNOWN } from '../../connection/reasons'
+import { UNREAD } from '../../connection/effect'
+import { OUTCOME_UNKNOWN, unanswered } from '../../connection/reasons'
 import { repeatDelay } from '../../connection/resend'
 import { resolveTimeoutMs } from '../../connection/session'
 import { DEFAULT_TIMEOUT_MS } from '../../connection/timeouts'
@@ -386,19 +386,7 @@ function formatBookmarkConnection(bookmark: Bookmark): string {
     .join(' · ')
 }
 
-const BACKEND_UNAVAILABLE = 5001
 const ADMIN_INVENTORY_RETRY_DELAYS_MS = Object.freeze([100, 300, 900, 1_700])
-
-/**
- * Whether Admin could not answer the inventory now. An unknown outcome is one too: it is a read, and
- * Admin answers so when a call it made was refused for now or ran out of time.
- */
-function inventoryUnavailable(cause: unknown): cause is ResponseError {
-  return (
-    cause instanceof ResponseError &&
-    (cause.code === BACKEND_UNAVAILABLE || cause.code === OUTCOME_UNKNOWN)
-  )
-}
 
 type AdminInventoryRetryDependencies = Readonly<{
   /** The command's time: no pause ends after it, and each read is given what is left of it. */
@@ -427,7 +415,7 @@ export async function readAdminInventory<Value>(
     } catch (cause) {
       const leastMs = retryDelaysMs[attempt]
       const delayMs =
-        leastMs === undefined || !inventoryUnavailable(cause)
+        leastMs === undefined || !unanswered(cause)
           ? undefined
           : repeatDelay(cause, { sent, refused: Date.now(), deadline, leastMs })
       if (delayMs === undefined) throw cause
@@ -450,11 +438,11 @@ export function classifyAdminInventoryError(cause: unknown): AstraleError {
       'Without --admin-only, --fleet or --include-retired, `astrale instance list` reads your instances without Admin; `astrale instance list --bookmarked` shows local kernel bookmarks. Key-backed identities cannot mint an Admin Domain token.',
     )
   }
-  if (inventoryUnavailable(cause)) {
+  if (unanswered(cause)) {
     return new AstraleError(
       'ADMIN_BACKEND_UNAVAILABLE',
-      cause.message,
-      'The read-only Admin inventory remained unavailable across bounded retries. Retry later; local bookmarks remain available with `astrale instance list --bookmarked`.',
+      cause.code === OUTCOME_UNKNOWN ? UNREAD : cause.message,
+      'The Admin inventory, which is only read, is unavailable for now. Retry later; local bookmarks remain available with `astrale instance list --bookmarked`.',
       { cause },
     )
   }

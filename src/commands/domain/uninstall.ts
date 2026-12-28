@@ -204,16 +204,19 @@ export async function uninstallDomains(
           recovery: command.recovery,
           // A conflict over the operation refuses this uninstall: the request it names is read
           // only to say which one it is.
-          call: (started) =>
-            command
+          call: (started) => {
+            const began = Date.now()
+            return command
               .fn(deps.lifecycle(session, started), saved.request as unknown as UninstallRequest)
               .catch(async (error: unknown) => {
+                const { options } = commandWait(opts.timeout)
                 throw await conflictFailure(
                   error,
                   session.schema,
-                  commandWait(opts.timeout).options,
+                  options && (() => began + options.timeoutMs - Date.now()),
                 )
-              }),
+              })
+          },
           outcome: (result) => ('running' in result ? 'running' : 'known'),
           format: (result, machine, context) => command.format(result, opts, machine, context),
         })
@@ -221,7 +224,7 @@ export async function uninstallDomains(
       command.credential,
     )
     .catch((error: unknown): InstallFailure => ({ error, render: 'kernel' }))
-  if (failure !== undefined) await exitWithInstallFailure(failure, opts)
+  if (failure !== undefined) await exitWithInstallFailure(failure, opts, 'uninstall')
 }
 
 /** One uninstall: its label, its request, its operation recovery, and the call that sends it. */

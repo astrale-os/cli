@@ -1,6 +1,12 @@
 import { ResponseError, TransportError } from '@astrale-os/sdk/client'
 
-import { sentAgain, undispatched } from '../../connection/reasons'
+import {
+  BACKEND_UNAVAILABLE,
+  outcomeUnknown,
+  sentAgain,
+  unanswered,
+  undispatched,
+} from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { publicationFromAdmin } from './decode'
 import { ASTRALE_NAMESPACES, RegistryError, type RegistryErrorCode } from './model'
@@ -23,9 +29,6 @@ const NOT_SUBMITTED_REASONS = new Set([
   'MUTATION_CANCELLED',
   'MUTATION_DEADLINE_EXCEEDED',
 ])
-
-/** The Kernel's `BACKEND_UNAVAILABLE`: the backend refuses now and may answer later. */
-const BACKEND_UNAVAILABLE = 5001
 
 /**
  * The families a Domain can declare a refusal in: VALIDATION_ERROR, NOT_FOUND, CONFLICT and
@@ -202,7 +205,7 @@ function responseFailure(error: ResponseError, action: RegistryAction): Registry
       options,
     )
   }
-  if (error.code >= 5000 && error.code < 6000) return serverFailure(error, action)
+  if (outcomeUnknown(error.code)) return serverFailure(error, action)
   return unavailable(error)
 }
 
@@ -290,13 +293,14 @@ function webAddress(input: unknown): string | undefined {
  * A Kernel server-side refusal. On a change it is one of two cases: nothing changed (the call was
  * declared undispatched, or the Kernel refused the commit before sending it), or the outcome is
  * unknown (the Kernel could not report the commit's outcome to Admin, or Admin passed on a refusal
- * it met after its commit), which only a rerun settles. A read may be retried on 5001.
+ * it met after its commit), which only a rerun settles. A read may be run again when it was given
+ * no answer.
  */
 function serverFailure(error: ResponseError, action: RegistryAction): RegistryError {
   const reason = error.reason?.code
   const status = { status: error.code, ...(reason === undefined ? {} : { reason }) }
   if (action === 'read') {
-    return error.code === BACKEND_UNAVAILABLE
+    return unanswered(error)
       ? new RegistryError(
           'REGISTRY_UNAVAILABLE',
           'Admin cannot answer now; rerun the same command.',

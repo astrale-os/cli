@@ -436,7 +436,7 @@ export const CLI_CONNECTION_OUTCOME_WAIT = defineLaw({
 export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
   id: 'CLI-CONNECTION-REQUEST-STATE',
   statement:
-    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call recorded nothing: any other cause, one this CLI does not know included, leaves it unknown. A refusal its code alone shows says that nothing ran, never that no Execution was recorded or that the operation is unused. While the outcome is unknown, no line says that nothing was installed or advises a new install. An install, an uninstall or the creation of an Instance that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition, unless its command knows that one is safe; a refusal a Function of a Domain can have passed on is one of a call that may have run, whichever command met it, unless that command only reads; and an Execution already answered, or named by an unknown outcome, stays named.',
+    'One function decides, from a failure and what its command knows of the request, whether the request never left, was refused, may have had its effect or started. Only it makes the state that lets a command say nothing started. Where the code of an answer leaves the outcome unknown, only an entry of its closed list, held on a rule of the Kernel, proves that an install or uninstall call recorded nothing: any other cause, one this CLI does not know included, leaves it unknown. A refusal its code alone shows says that nothing ran, never that no Execution was recorded or that the operation is unused. While the outcome is unknown, no line says that nothing was installed or advises a new install. An install, an uninstall or the creation of an Instance that may have started names its own operation to send again, never a fresh one; any other call that may have run names no repetition, unless its command knows that one is safe; a refusal a Function of a Domain can have passed on is one of a call that may have run, whichever command met it, unless that command only reads: one that only reads and was given no answer says that it can be run again. A command that fails before it sends its call, install or uninstall says that it did not send it. An Execution already answered, or named by an unknown outcome, stays named.',
   tests: [
     {
       file: '__tests__/installation-result.test.ts',
@@ -453,6 +453,14 @@ export const CLI_CONNECTION_REQUEST_STATE = defineLaw({
     {
       file: '../commands/__tests__/passed-on-refusal.test.ts',
       id: 'TEST-CLI-CONNECTION-PASSED-ON-REFUSAL-MAY-HAVE-RUN',
+    },
+    {
+      file: '../commands/__tests__/call.test.ts',
+      id: 'TEST-CLI-CALL-NOT-SENT',
+    },
+    {
+      file: '__tests__/errors.test.ts',
+      id: 'TEST-CLI-CONNECTION-READ-CAN-BE-RUN-AGAIN',
     },
     {
       file: '../lib/__tests__/provision-instance.test.ts',

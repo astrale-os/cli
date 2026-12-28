@@ -5,6 +5,7 @@ import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { runCli } from '../../commands/__tests__/fixtures/process'
 import { FileSessionRouteStore } from '../session-routes'
 
 let directory: string
@@ -88,6 +89,15 @@ describe('session route file store', () => {
       destinationAttempts: 1,
     })
   }, 30_000) // nine Bun processes; one cold start takes about 1.5 s on a CI runner
+
+  test('auth logout without a default identity names what clears a session', async () => {
+    const { exitCode, stderr } = await runCli(directory, ['auth', 'logout', '--json'])
+    expect(exitCode).toBe(1)
+    expect(JSON.parse(stderr)).toMatchObject({
+      error: 'NO_IDENTITY',
+      hint: 'Pass --name <name> or --all.',
+    })
+  })
 
   test('auth logout clears every persisted bearer cache through the real CLI command', async () => {
     const routePath = join(directory, 'session', 'routes.json')

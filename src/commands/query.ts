@@ -51,6 +51,7 @@ export async function queryCommand(opts: QueryOpts): Promise<void> {
     return runKernelCommand({
       opts,
       label: 'Query',
+      reads: true,
       // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
       credential: { principal: 'caller' },
       fn: async (context) =>
@@ -72,6 +73,7 @@ export async function queryCommand(opts: QueryOpts): Promise<void> {
   await runKernelCommand({
     opts,
     label: 'Query',
+    reads: true,
     credential: { principal: 'caller' },
     fn: (context) => context.graph.query(legacy.ast, { page: legacy.page }),
     format: (response, format) => {

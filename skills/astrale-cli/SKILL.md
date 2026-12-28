@@ -239,7 +239,7 @@ astrale issue "Factual title" --body "$BODY" --project ./orders -i staging
   (`--channel beta` for a Domain on a beta SDK) and retry.
 - `INSTANCE_UNCERTIFIED`: a break-glass release left data the active Schema may refute; nothing was
   read. It lasts until an operator revalidates the instance, for example by installing its active
-  release.
+  release with `--validation-scope full`.
 - `IDP_SESSION_COPIED`: a copied `ASTRALE_HOME` cannot refresh another home's sign-in. Give each
   home its own `astrale auth login`.
 - State lives under `ASTRALE_HOME` (default `~/.astrale`). Its `exchange/` and `session/` files are

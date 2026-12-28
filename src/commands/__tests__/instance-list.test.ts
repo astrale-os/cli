@@ -111,8 +111,17 @@ describe('Admin inventory failures', () => {
     expect(classifyAdminInventoryError(unavailable)).toMatchObject({
       code: 'ADMIN_BACKEND_UNAVAILABLE',
       message: 'Authentication is unavailable.',
-      hint: expect.stringContaining('Retry later'),
+      hint: 'The Admin inventory, which is only read, is unavailable for now. Retry later; local bookmarks remain available with `astrale instance list --bookmarked`.',
     })
+
+    // A Kernel's "do not retry automatically" is no advice for a read.
+    const outcome = 'Function outcome is unknown; do not retry automatically.'
+    expect(classifyAdminInventoryError(new ResponseError(5002, outcome, INVOCATION))).toMatchObject(
+      {
+        code: 'ADMIN_BACKEND_UNAVAILABLE',
+        message: 'The Kernel could not say how this read ended.',
+      },
+    )
 
     // What Admin answers when a call it made was refused for now or ran out of time.
     const unknown = failing(new ResponseError(5002, 'Outcome unknown.', INVOCATION), 2)

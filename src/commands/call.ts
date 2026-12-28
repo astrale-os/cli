@@ -125,6 +125,7 @@ export async function callCommand(
     failInput(error, opts)
   }
 
+  let sent = false
   const expandParameterSelf = opts.data === undefined && rawParams.length > 0
   const expansionParams = expandParameterSelf ? params : {}
 
@@ -136,6 +137,7 @@ export async function callCommand(
   await adapters.runKernelCommand<CallOutcome>({
     opts,
     label: path,
+    unsent: () => opts.dryRun !== true && !sent,
     ...(admin === undefined ? {} : { admin }),
     credential: opts.dryRun
       ? { principal: 'caller' }
@@ -157,11 +159,19 @@ export async function callCommand(
         const request = createPathCall(expanded.path, withReceipts(input, files, uploaded))
         const began = Date.now()
         const callable = Path.parse(expanded.path)
-        const dispatch = () =>
-          reportingEffect(
-            { callable: callable.raw, ...namedDomains(input), target: targetFlags(opts) },
+        const dispatch = () => {
+          const repeated = sent ? { repeated: true as const } : {}
+          sent = true
+          return reportingEffect(
+            {
+              callable: callable.raw,
+              ...namedDomains(input),
+              target: targetFlags(opts),
+              ...repeated,
+            },
             () => ctx.session.dispatch(request),
           )
+        }
         let result = await dispatch()
         // A callable still at work answers `retryAfterMs` (a Services deployment `retiring`):
         // --wait calls it again after that delay, within --timeout, until it answers otherwise.
@@ -350,7 +360,7 @@ function uploadUnconfirmed(path: string, error: unknown): unknown {
   const failure = new AstraleError(
     'FILE_UPLOAD_UNCONFIRMED',
     `The upload of ${path} was not confirmed: ${last.message}`,
-    'The call was not sent. Run the same command again: the Kernel stores the same bytes once.',
+    'Run the same command again: the Kernel stores the same bytes once.',
     { cause: error },
   )
   failure.details = { code, ...(reason === undefined ? {} : { reason }) }

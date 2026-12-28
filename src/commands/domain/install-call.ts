@@ -8,6 +8,7 @@ import type { RequestGuards } from '../../connection/reasons'
 import type { InstallPrecheck } from './install-precheck'
 import type { SavedOperation, SavedOperations } from './saved-operation'
 
+import { notSent } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
 import {
   failureExitCode,
@@ -27,7 +28,10 @@ import { isMachine } from '../../lib/terminal/output'
 export interface InstallFailure {
   readonly error: unknown
   readonly render: 'input' | 'kernel'
-  /** The operation the failed call sent, and the Execution the Kernel answered for it, if any. */
+  /**
+   * The operation of the call that failed, and the Execution the Kernel answered for it, if any.
+   * Absent, the command failed before that call.
+   */
   readonly lifecycle?: LifecycleContext
   /**
    * The pre-check of an install the Kernel refused for dependency or dependent compatibility:
@@ -113,6 +117,7 @@ export async function runInstallCall<Result>(
   }
   process.once('SIGINT', interrupted)
   const startTime = performance.now()
+  const elapsed = () => chalk.dim(formatElapsed(performance.now() - startTime))
   const forget = () =>
     operations.forget(operation).catch(() => {
       if (!machine) log.warn(`The saved request of operation ${operation} could not be removed.`)
@@ -124,18 +129,17 @@ export async function runInstallCall<Result>(
         replayed = marker
       })
       .finally(() => process.off('SIGINT', interrupted))
-    const elapsed = chalk.dim(formatElapsed(performance.now() - startTime))
     const outcome = step.outcome(result)
     if (outcome === 'known') await forget()
     // A wait that ended before the Execution did is no failure: a neutral mark, not a cross.
-    if (outcome === 'running') spin?.info(`${step.label} not ended yet ${elapsed}`)
-    else spin?.succeed(`${step.label} ${elapsed}`)
+    if (outcome === 'running') spin?.info(`${step.label} not ended yet ${elapsed()}`)
+    else spin?.succeed(`${step.label} ${elapsed()}`)
     if (!machine) console.log('')
     await step.format(result, machine, context())
     return undefined
   } catch (error) {
     if (outcomeKnown(context(), error)) await forget()
-    if (!machine && spin) spin.fail(`${step.label} failed`)
+    if (!machine && spin) spin.fail(`${step.label} failed ${elapsed()}`)
     return { error, render: 'kernel', lifecycle: context() }
   }
 }
@@ -147,12 +151,15 @@ export async function runInstallCall<Result>(
 export async function exitWithInstallFailure(
   failure: InstallFailure,
   opts: KernelCommandOpts,
+  lifecycle: LifecycleContext['lifecycle'],
 ): Promise<never> {
   if (failure.render === 'input' && failure.error instanceof AstraleError)
     fatal(failure.error, { ...opts, exitCode: failure.exitCode })
   const machine = isMachine(opts)
   await formatKernelError(failure.error, machine, undefined, opts.debug, {
-    ...(failure.lifecycle === undefined ? {} : { lifecycle: failure.lifecycle }),
+    ...(failure.lifecycle === undefined
+      ? { notes: notSent(lifecycle) }
+      : { lifecycle: failure.lifecycle }),
     ...(failure.precheck === undefined ? {} : { fields: { precheck: failure.precheck } }),
   })
   if (!machine && failure.precheck?.command !== undefined) {

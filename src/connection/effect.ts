@@ -1,5 +1,6 @@
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
+import { TransportError } from '@astrale-os/sdk/client'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { install, uninstall } from '@astrale-os/sdk/schema/references'
 
@@ -7,7 +8,7 @@ import type { ExecutionReceipt } from './execution'
 
 import { AstraleError } from '../errors'
 import { executionResultCommand, executionStatusCommand } from './execution'
-import { MAY_HAVE_RUN, MAY_HAVE_RUN_HINT, passedOn, requestState } from './reasons'
+import { MAY_HAVE_RUN, MAY_HAVE_RUN_HINT, passedOn, requestState, unanswered } from './reasons'
 
 /** What a command knows of a call it sent that can change something. */
 export interface SentCall {
@@ -25,6 +26,8 @@ export interface SentCall {
   readonly again?: string
   /** An earlier send of the same call may have run, whatever this failure says of the last one. */
   readonly sentBefore?: boolean
+  /** The command sent the same call before and it was answered, so more than this send is known. */
+  readonly repeated?: true
   /** The operation that identifies a creation to Admin, and the command that sends it again. */
   readonly operation?: { readonly id: string; readonly resend: string }
 }
@@ -92,9 +95,34 @@ export interface FailureNotes {
    * outlives, does not hold.
    */
   readonly unknown?: true
+  /** The command only reads, and was given no answer. */
+  readonly unread?: true
 }
 
-/** What to say of such a call once it failed: nothing when it certainly did not run. */
+/**
+ * What a command that failed before it sent its request says of it, the one place that says so. It
+ * speaks of this command alone: the same request may have been sent by another.
+ */
+export function notSent(request: 'call' | 'install' | 'uninstall'): FailureNotes {
+  return { fields: {}, lines: [], hint: `This command did not send the ${request}.` }
+}
+
+/** What a person reads in place of a Kernel message that says not to retry a read. */
+export const UNREAD = 'The Kernel could not say how this read ended.'
+
+/** What a command that only reads adds when it was given no answer: nothing it did needs a check. */
+export function readNotes(failure: unknown): FailureNotes | undefined {
+  const lost = failure instanceof TransportError && requestState(failure).kind === 'unknown'
+  if (!lost && !unanswered(failure)) return undefined
+  return {
+    fields: {},
+    lines: [],
+    hint: 'This command only reads: it changed nothing, and you can run it again.',
+    unread: true,
+  }
+}
+
+/** What to say of such a call once it failed: whether it was sent, and nothing of one refused. */
 export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
   const { receipt, check, entries } = sent
   // The caller of an install operation chose its operation: a call sent before may use it too.
@@ -106,6 +134,8 @@ export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
   })
   switch (state.kind) {
     case 'unsent':
+      if (sent.repeated !== true) return notSent('call')
+    // falls through
     case 'refused':
       return { fields: {}, lines: [] }
     case 'unknown':
@@ -133,15 +163,10 @@ export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
 /**
  * What a command adds to a refusal that a Function can have passed on after it wrote, when nothing
  * wrapped the call that met it: the one place that says so for every command. `known` is what the
- * command knows of the one call it sends to a Domain; `reads` says that it changes nothing.
+ * command knows of the one call it sends to a Domain.
  */
-export function passedOnNotes(
-  failure: unknown,
-  known: SentCall & { readonly reads?: true } = {},
-): FailureNotes | undefined {
-  return passedOn(failure) && known.reads !== true
-    ? effectNotes(new EffectFailure(failure, known))
-    : undefined
+export function passedOnNotes(failure: unknown, known: SentCall = {}): FailureNotes | undefined {
+  return passedOn(failure) ? effectNotes(new EffectFailure(failure, known)) : undefined
 }
 
 /**

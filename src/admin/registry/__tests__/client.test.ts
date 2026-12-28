@@ -232,6 +232,10 @@ describe('registry index (Résolution [.78020] [.79495])', () => {
       declared(5001, 'CAPACITY_EXHAUSTED', { retryAfterMs: 1_000 }),
       { status: 5001, reason: 'CAPACITY_EXHAUSTED', retryable: true },
     ],
+    [
+      new ResponseError(5002 as never, 'unknown', 'inv' as never),
+      { status: 5002, retryable: true },
+    ],
     [new ResponseError(5000 as never, 'internal', 'inv' as never), { status: 5000 }],
   ])(
     'an unanswered or refused read is REGISTRY_UNAVAILABLE, retryable only when nothing ran (%#)',
@@ -617,6 +621,12 @@ describe('registry publish (Registry [.119344], CT27 publish)', () => {
         new ResponseError(5000 as never, 'outcome is unknown', 'inv' as never),
         'REGISTRY_UNAVAILABLE',
         { status: 5000, delivery: 'unknown', retryable: true },
+      ],
+      [
+        // What an older Host answers of a change that ran out of time: it may have applied.
+        new ResponseError(4005 as never, 'too late', 'inv' as never),
+        'REGISTRY_UNAVAILABLE',
+        { status: 4005, delivery: 'unknown', retryable: true },
       ],
       [
         // A request this CLI built and the Kernel refused: a rerun cannot help.
