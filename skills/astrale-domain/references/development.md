@@ -13,6 +13,8 @@ npx -y @astrale-os/create-astrale-domain@beta issues \
   --origin issues.example --dir issues --no-link
 ```
 
+- `--origin`: to publish versions, pick one under a domain your Organization can verify
+  (`deployment.md`, What an origin needs).
 - Keep an existing scaffold's plumbing. Reproducible checks: an exact scaffolder/SDK/adapter cohort
   and the lockfile.
 - An adapter release depends on one exact SDK version (`npm view @astrale-os/adapter-astrale@<version>
