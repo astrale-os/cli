@@ -47,7 +47,7 @@ export default {
         log.dim(`  organization: ${result.organizationId}`)
       if ('createdAt' in result && result.createdAt) log.dim(`  created: ${result.createdAt}`)
     } catch (e) {
-      await formatKernelError(e, isMachine(opts), undefined, opts.debug)
+      await formatKernelError(e, isMachine(opts), undefined, opts.debug, { sent: { reads: true } })
       process.exit(1)
     }
   },

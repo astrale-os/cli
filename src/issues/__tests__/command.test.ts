@@ -34,10 +34,12 @@ function fixture() {
     instances: { staging: { url: 'https://offline.test' } },
   }))
   const readBody = mock(async () => 'stdin body')
-  const submitIssue = mock(async (input: { send: (payload: IssuePayload) => Promise<unknown> }) => {
-    await input.send(payload)
-    return receipt
-  })
+  const submitIssue = mock(
+    async (input: { send: (payload: IssuePayload, timeoutMs: number) => Promise<unknown> }) => {
+      await input.send(payload, 1_234)
+      return receipt
+    },
+  )
   const optionsSeen: unknown[] = []
   const dependencies = {
     collectIssueContext,
@@ -73,17 +75,27 @@ describe('issue command', () => {
     await expect(
       reportIssueCommand(
         'Failure',
-        { body: 'Body', project: './orders', instance: 'staging', admin: 'control', as: 'alice' },
+        {
+          body: 'Body',
+          project: './orders',
+          instance: 'staging',
+          admin: 'control',
+          as: 'alice',
+          timeout: '9000',
+        },
         f.dependencies,
       ),
     ).resolves.toEqual(f.receipt)
-    expect(f.optionsSeen).toEqual([{ admin: 'control', as: 'alice' }])
+    expect(f.optionsSeen).toEqual([{ admin: 'control', as: 'alice', timeout: '9000' }])
     expect(f.collectIssueContext).toHaveBeenCalledWith(
       expect.objectContaining({ project: './orders', instance: 'staging' }),
     )
-    expect(f.call).toHaveBeenCalledWith(createPathCall(ISSUE_REPORT_PATH, f.payload))
+    expect(f.call).toHaveBeenCalledWith(createPathCall(ISSUE_REPORT_PATH, f.payload), {
+      timeoutMs: 1_234,
+    })
     expect(f.submitIssue).toHaveBeenCalledWith(
       expect.objectContaining({
+        timeoutMs: 9_000,
         scope: {
           principal: 'alice',
           kernelIssuer: 'https://admin.test/api',

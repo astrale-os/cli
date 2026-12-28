@@ -1,4 +1,4 @@
-import { ResponseError, retryAfterOf } from '@astrale-os/sdk/client'
+import { ResponseError } from '@astrale-os/sdk/client'
 import chalk from 'chalk'
 
 import type { KernelCommandOpts } from '../../connection'
@@ -7,6 +7,9 @@ import type { Column } from '../../lib/terminal/table'
 import type { CommandDefinition } from '../../program/index'
 
 import { formatInstanceState, type InstanceInfo } from '../../admin/instance'
+import { repeatDelay } from '../../connection/resend'
+import { resolveTimeoutMs } from '../../connection/session'
+import { DEFAULT_TIMEOUT_MS } from '../../connection/timeouts'
 import { AstraleError } from '../../errors'
 import {
   describeAge,
@@ -116,7 +119,11 @@ export default {
       const read = isMachine(opts) ? listInstanceInventoryWithOwnership : listInstanceInventory
       try {
         managed = await withSpinner('Fetching instances', !isMachine(opts), () =>
-          readAdminInventory(() => read(opts, opts.includeRetired ?? false)),
+          readAdminInventory(
+            (timeoutMs) =>
+              read({ ...opts, timeout: String(timeoutMs) }, opts.includeRetired ?? false),
+            { timeoutMs: resolveTimeoutMs(opts.timeout) },
+          ),
         )
       } catch (error) {
         throw classifyAdminInventoryError(error)
@@ -382,36 +389,39 @@ const BACKEND_UNAVAILABLE = 5001
 const ADMIN_INVENTORY_RETRY_DELAYS_MS = Object.freeze([100, 300, 900, 1_700])
 
 type AdminInventoryRetryDependencies = Readonly<{
+  /** The command's time: no pause ends after it, and each read is given what is left of it. */
+  timeoutMs?: number
   retryDelaysMs?: readonly number[]
   sleep?: (milliseconds: number) => Promise<void>
 }>
 
 /**
- * Retry the idempotent inventory read through a short, bounded backend recovery window. A refusal
- * with a retry delay was already resent until its request deadline by the Session's transport, so
- * it is not read again.
+ * Retry the idempotent inventory read through a short, bounded backend recovery window, within the
+ * command's time. `read` is given what is left of it. What the Session's transport already sent again
+ * is not read again, and a refusal is never read again before the delay it asks for.
  */
 export async function readAdminInventory<Value>(
-  read: () => Promise<Value>,
+  read: (timeoutMs: number) => Promise<Value>,
   dependencies: AdminInventoryRetryDependencies = {},
 ): Promise<Value> {
   const retryDelaysMs = dependencies.retryDelaysMs ?? ADMIN_INVENTORY_RETRY_DELAYS_MS
   const sleep = dependencies.sleep ?? wait
+  const deadline = Date.now() + (dependencies.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 
   for (let attempt = 0; ; attempt += 1) {
+    const sent = Date.now()
     try {
-      return await read()
+      return await read(Math.max(1, deadline - sent))
     } catch (cause) {
-      const retryDelayMs = retryDelaysMs[attempt]
-      if (
+      const leastMs = retryDelaysMs[attempt]
+      const delayMs =
+        leastMs === undefined ||
         !(cause instanceof ResponseError) ||
-        cause.code !== BACKEND_UNAVAILABLE ||
-        retryAfterOf(cause) !== undefined ||
-        retryDelayMs === undefined
-      ) {
-        throw cause
-      }
-      await sleep(retryDelayMs)
+        cause.code !== BACKEND_UNAVAILABLE
+          ? undefined
+          : repeatDelay(cause, { sent, refused: Date.now(), deadline, leastMs })
+      if (delayMs === undefined) throw cause
+      await sleep(delayMs)
     }
   }
 }

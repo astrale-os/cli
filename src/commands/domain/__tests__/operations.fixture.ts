@@ -20,6 +20,7 @@ export function heldOperations(): SavedOperations & {
   return {
     held,
     log,
+    path: (operation) => `${operation}.json`,
     read: async (operation) => {
       const saved = held.get(operation)
       if (saved === undefined) throw new Error(`No saved request ${operation}`)

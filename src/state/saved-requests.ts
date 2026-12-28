@@ -14,6 +14,8 @@ const MAXIMUM_BYTES = 1_000_000
  * only its owner can read and which never holds a credential. An `id` is a UUID its caller admitted.
  */
 export interface SavedRequests<Request> {
+  /** The file that holds the request saved as `id`, to name to a person who wants to drop it. */
+  readonly path: (id: string) => string
   /** The request saved as `id`; rejects when there is none, or when it cannot be read back whole. */
   readonly read: (id: string) => Promise<Request>
   readonly save: (id: string, request: Request) => Promise<void>
@@ -27,6 +29,7 @@ export function savedRequests<Schema extends z.ZodType>(
 ): SavedRequests<z.infer<Schema>> {
   const path = (id: string) => join(directory, `${id}.json`)
   return Object.freeze({
+    path,
     read: async (id: string) => {
       if ((await stat(path(id))).size > MAXIMUM_BYTES) throw new RangeError('Oversized request')
       return schema.parse(JSON.parse(await readFile(path(id), 'utf8')))

@@ -3,6 +3,12 @@ import { describe, expect, test } from 'bun:test'
 
 import type { InstanceInfo } from '../../admin/instance'
 
+import {
+  refusedForNow,
+  routedDomain,
+  type WireAnswer,
+} from '../../__tests__/fixtures/routed-domain'
+import { createPathCall } from '../../connection'
 import { AstraleError } from '../../errors'
 import {
   buildDirectoryRows,
@@ -112,17 +118,61 @@ describe('Admin inventory failures', () => {
     await expect(readAdminInventory(denied, { sleep })).rejects.toThrow('Access denied.')
     expect(denied.attempts()).toBe(1)
     expect(delays).toEqual([])
+  })
 
-    // The Session's transport already resent a refusal with a retry delay until its deadline.
-    const draining = failing(
-      new ResponseError(5001, 'Instance is unavailable; retry later.', INVOCATION, {
-        code: 'SERVER_DRAINING',
-        details: { retryAfterMs: 1_000 },
+  /** One inventory read over a real Session within `timeoutMs`: its sends, its pauses, its time. */
+  async function read(answer: WireAnswer, timeoutMs: number, from: 'kernel' | 'domain' = 'domain') {
+    const wire = routedDomain({
+      timeoutMs,
+      domain: () => answer,
+      ...(from === 'kernel' ? { kernel: () => answer } : {}),
+    })
+    const pauses: number[] = []
+    const began = performance.now()
+    const call = createPathCall('/:admin.example:function.list', {})
+    await expect(
+      readAdminInventory((left) => wire.session.call(call, { timeoutMs: left }), {
+        timeoutMs,
+        sleep: async (ms) => {
+          pauses.push(ms)
+          await Bun.sleep(ms)
+        },
       }),
-    )
-    await expect(readAdminInventory(draining, { sleep })).rejects.toThrow('retry later')
-    expect(draining.attempts()).toBe(1)
-    expect(delays).toEqual([])
+    ).rejects.toMatchObject({ code: 5001 })
+    wire.session.close()
+    return { sends: wire.sends[from], pauses, elapsed: performance.now() - began }
+  }
+
+  test('ends within --timeout and never before the delay a refusal asks for', async () => {
+    for (const [from, declared] of [
+      ['kernel', undefined],
+      ['kernel', true],
+      ['domain', undefined],
+      ['domain', true],
+    ] as const) {
+      const refusal = refusedForNow('SERVER_DRAINING', declared, 10_000)
+      const { sends, pauses, elapsed } = await read(refusal, 2_000, from)
+      expect([from, sends, pauses]).toEqual([from, 1, []])
+      expect(elapsed).toBeLessThan(2_000)
+    }
+    const passedOn = await read(refusedForNow('SERVER_DRAINING', undefined, 250), 1_400)
+    expect(passedOn.pauses).toEqual([250, 300])
+    expect(passedOn.elapsed).toBeLessThan(1_400)
+    // Without a delay of its own, a backend failure is still read again, within the same time.
+    const down = await read({ error: { code: 5001, message: 'Unavailable.' } }, 1_200)
+    expect(down.pauses).toEqual([100, 300])
+    expect(down.elapsed).toBeLessThan(1_200)
+  })
+
+  test('does not read again what the transport already sent again', async () => {
+    for (const [from, declared] of [
+      ['kernel', undefined],
+      ['kernel', true],
+      ['domain', true],
+    ] as const) {
+      const { sends, pauses } = await read(refusedForNow('SERVER_DRAINING', declared), 1_000, from)
+      expect([from, sends, pauses]).toEqual([from, 2, []])
+    }
   })
 })
 

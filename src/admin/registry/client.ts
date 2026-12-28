@@ -257,8 +257,9 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
 
     async publish(request: PublishRequestV1): Promise<PublishResultV1> {
       const { publication } = request
+      // Only the call that follows this read can change something.
+      const domain = await reading(() => domainOf(publication.origin))
       try {
-        const domain = await domainOf(publication.origin)
         const published = publishedFromAdmin(
           await callAdminMethod(
             context.session,
@@ -298,8 +299,8 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
       options: { readonly undo?: boolean } = {},
     ): Promise<YankResultV1> {
       const undo = options.undo === true
+      const before = await reading(() => publicationOf(origin, version))
       try {
-        const before = await publicationOf(origin, version)
         const after = publicationFromAdmin(
           await callAdminMethod(
             context.session,
@@ -405,6 +406,15 @@ function domainList(where?: ReturnType<typeof originEquals>): NodeListDocument {
       ...(where === undefined ? {} : { where }),
       select: 'value',
     },
+  }
+}
+
+/** One read a change starts from: its failure left everything as it was. */
+async function reading<Value>(read: () => Promise<Value>): Promise<Value> {
+  try {
+    return await read()
+  } catch (error) {
+    throw registryFailure(error, 'read')
   }
 }
 

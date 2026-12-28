@@ -57,7 +57,7 @@ export default withIssueAdminOptions({
       if (isMachine(options) || options.format !== undefined) output(issue, options)
       else log.success(`Edited: ${reference.trim().toUpperCase()}`)
     } catch (cause) {
-      await failIssueCommand(cause, options)
+      await failIssueCommand(cause, options, 'Run the same command again: it writes the same text.')
     }
   },
 } satisfies CommandDefinition)

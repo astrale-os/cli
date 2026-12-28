@@ -6,6 +6,7 @@ import type { CommandDefinition } from '../../program'
 
 import pkg from '../../../package.json' with { type: 'json' }
 import { createPathCall, withAdminClientSession } from '../../connection'
+import { resolveTimeoutMs } from '../../connection/session'
 import { AstraleError } from '../../errors'
 import { collectIssueContext } from '../../issues/context'
 import {
@@ -90,7 +91,9 @@ export async function reportIssueCommand(
         kernelIssuer: connection.target.kernelIssuer,
         domainIssuer: connection.target.domainIssuer,
       },
-      send: (payload) => connection.session.call(createPathCall(ISSUE_REPORT_PATH, payload)),
+      timeoutMs: resolveTimeoutMs(options.timeout),
+      send: (payload, timeoutMs) =>
+        connection.session.call(createPathCall(ISSUE_REPORT_PATH, payload), { timeoutMs }),
       warn: log.warn,
     })
   })
@@ -149,15 +152,16 @@ export default withIssueAdminOptions(
       },
       {
         flags: '--retry <request-id>',
-        description: 'Resend a report whose outcome is unknown, with its original context',
+        description: 'Resend a saved report, with its original context',
       },
     ],
     afterHelpText: `
   A title and body are enough. Prefer --project and -i when known.
   Body, one field per line: Type (bug, limitation, or friction), Context,
   Scenario (numbered steps), Observed, Expected, Impact, Workaround, Evidence.
-  If Admin's answer is lost, the request is saved: run the printed --retry
-  command. A refusal prints its code and failing input; nothing is saved.
+  Without a receipt from Admin, the request stays saved: run the printed --retry
+  command, or delete the printed file to drop it. Only a report whose content
+  Admin refused is not kept: the refusal prints its code and failing input.
 
   $ astrale issue "Short title" --body "Context and details"
   $ cat issue.md | astrale issue report "Short title" --project ./orders -i staging

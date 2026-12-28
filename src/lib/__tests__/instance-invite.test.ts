@@ -5,6 +5,9 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ConnectionContext, withClientSession } from '../../connection'
 
+import { refusedForNow, routedDomain } from '../../__tests__/fixtures/routed-domain'
+import { human } from '../../commands/__tests__/fixtures/process'
+import { formatKernelError } from '../../connection/errors'
 import { AstraleError } from '../../errors'
 import {
   inviteThroughShell,
@@ -338,6 +341,82 @@ describe('instance invite through the Instance Shell', () => {
     expect((failure as AstraleError).code).toBe('INVITATION_SEND_UNAVAILABLE')
     expect((failure as AstraleError).message).toContain('person@example.com is ready')
     expect((failure as AstraleError).hint).toContain('Run the same command again')
+  })
+
+  test('a refusal User.create passed on may follow a run, and a rerun is safe', async () => {
+    const { shell, caller } = fixture()
+    for (const [declared, said] of [
+      [
+        undefined,
+        'It may have run. Run the same command again: it finds the account by its email and finishes the invitation.',
+      ],
+      [true, undefined],
+    ] as const) {
+      const wire = routedDomain({
+        domain: () => refusedForNow('SERVER_DRAINING', declared, 10_000),
+      })
+      const failure = await inviteThroughShell({ ...shell, session: wire.session }, caller, {
+        email: 'person@example.com',
+        profile: 'member',
+      }).catch((error: unknown) => error)
+      const { all } = await human(() => formatKernelError(failure, false))
+      expect(wire.sends.domain).toBe(1)
+      if (said === undefined) expect(all).not.toContain('may have run')
+      else expect(all).toContain(said)
+      wire.session.close()
+    }
+  })
+
+  test('an invitation its Shell did not confirm is not said to have failed to start', async () => {
+    const { shell, caller } = fixture({
+      refuse: { step: 'send', code: 5001, data: { code: 'SERVER_DRAINING', details: {} } },
+    })
+    await expect(
+      inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
+    ).rejects.toMatchObject({
+      code: 'INVITATION_SEND_UNAVAILABLE',
+      message:
+        'The account of person@example.com is ready in the Instance, but its Shell did not confirm that the invitation started.',
+      hint: 'Run the same command again: it keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
+    })
+  })
+
+  /** An invitation whose Shell answers the step `refused` over a real Session. */
+  async function invitedOver(refused: 'call' | 'dispatch', from: 'kernel' | 'domain') {
+    const { shell, caller } = fixture()
+    const refusal = refusedForNow('SERVER_DRAINING', true, 10_000)
+    const wire = routedDomain({
+      domain: () => refusal,
+      ...(from === 'kernel' ? { kernel: () => refusal } : {}),
+    })
+    const { session } = shell
+    const failure = await inviteThroughShell(
+      {
+        ...shell,
+        session: {
+          call: session.call.bind(session),
+          dispatch: session.dispatch.bind(session),
+          [refused]: wire.session[refused].bind(wire.session),
+        } as never,
+      },
+      caller,
+      { email: 'person@example.com', profile: 'member' },
+    ).catch((error: unknown) => error)
+    wire.session.close()
+    return (await human(() => formatKernelError(failure, false))).all
+  }
+
+  test('a declaration of the Kernel proves nothing of the durable Invitation.send', async () => {
+    expect(await invitedOver('dispatch', 'domain')).toContain(
+      'The account of person@example.com is ready in the Instance, but its Shell could not start the invitation.',
+    )
+    expect(await invitedOver('dispatch', 'kernel')).toContain(
+      'its Shell did not confirm that the invitation started.',
+    )
+    // User.create is a plain Function: declared by either, it did not run.
+    for (const from of ['kernel', 'domain'] as const) {
+      expect(await invitedOver('call', from)).not.toContain('may have run')
+    }
   })
 
   test('refuses an account that is not an exact Node', async () => {

@@ -9,8 +9,9 @@ import type { ConnectionContext } from '../../connection'
 import type { ConnectionOptions } from '../../connection/target'
 
 import { withClientSession } from '../../connection'
+import { EffectFailure } from '../../connection/effect'
 import { acceptExecutionReceipt, type ExecutionReceipt } from '../../connection/execution'
-import { CREDENTIAL_REFUSED_HINT, credentialRefused } from '../../connection/reasons'
+import { CREDENTIAL_REFUSED_HINT, credentialRefused, requestState } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { inviteOwnedInstance } from '../admin/instances'
 import { readInstances, resolveInstanceKey, type InstanceStore } from './bookmarks'
@@ -181,7 +182,10 @@ export class ShellCannotInvite extends Error {
   }
 }
 
-/** `User.create` writes nothing when the Kernel refuses it, so an older Shell's refusal is a clean fallback. */
+/**
+ * `User.create` is a plain Function. It writes nothing when the Kernel refuses it, so an older
+ * Shell's refusal is a clean fallback.
+ */
 async function creatingUser<Value>(create: () => Promise<Value>): Promise<Value> {
   try {
     return await create()
@@ -191,6 +195,12 @@ async function creatingUser<Value>(create: () => Promise<Value>): Promise<Value>
     }
     if (cause instanceof ResponseError && refusesOlderUserCreate(cause)) {
       throw new ShellCannotInvite('its User.create takes another input')
+    }
+    if (requestState(cause, { plain: true }).kind === 'unknown') {
+      throw new EffectFailure(cause, {
+        again:
+          'Run the same command again: it finds the account by its email and finishes the invitation.',
+      })
     }
     throw cause
   }
@@ -271,9 +281,10 @@ function invitationStatus(output: unknown): string {
 }
 
 /**
- * `Invitation.send` runs once the account exists and holds its profile, so a failure here says what
- * already happened. A Shell older than `expiresInDays` has a strict input that refuses the field: the
- * CLI says so rather than dropping the lifetime the caller asked for.
+ * `Invitation.send` is durable, so a refusal of the Kernel, a declared one included, does not prove
+ * that no run was recorded. It runs once the account exists and holds its profile, so a failure here
+ * says what already happened. A Shell older than `expiresInDays` has a strict input that refuses the
+ * field: the CLI says so rather than dropping the lifetime the caller asked for.
  */
 async function sendingInvitation<Value>(
   request: InstanceInvitationRequest,
@@ -295,6 +306,14 @@ async function sendingInvitation<Value>(
       cause.code === BACKEND_UNAVAILABLE ||
       cause.reason?.code === WORKFLOW_ENDPOINT_UNAVAILABLE
     ) {
+      if (requestState(cause).kind === 'unknown') {
+        throw new AstraleError(
+          'INVITATION_SEND_UNAVAILABLE',
+          `The account of ${request.email} is ready in the Instance, but its Shell did not confirm that the invitation started.`,
+          'Run the same command again: it keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
+          { cause },
+        )
+      }
       throw new AstraleError(
         'INVITATION_SEND_UNAVAILABLE',
         `The account of ${request.email} is ready in the Instance, but its Shell could not start the invitation.`,
