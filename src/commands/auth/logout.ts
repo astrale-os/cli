@@ -1,6 +1,6 @@
 import type { CommandDefinition } from '../../program/index'
 
-import { AstraleError } from '../../errors'
+import { AstraleError, DefaultIdentityError } from '../../errors'
 import { findIdentity, getDefault, readIdentities } from '../../identity/index'
 import { deleteIdpSession, listIdpSessions } from '../../lib/idp/provider'
 import { log } from '../../lib/terminal/log'
@@ -22,7 +22,11 @@ export default {
     } else if (opts.name) {
       names = [opts.name]
     } else {
-      const identity = await getDefault()
+      const identity = await getDefault().catch((error: unknown) => {
+        if (!(error instanceof DefaultIdentityError)) throw error
+        // A session is cleared by its name: no default has to be set first.
+        throw new AstraleError(error.code, error.message, 'Pass --name <name> or --all.')
+      })
       if ((identity.source ?? 'key') !== 'idp') {
         throw new AstraleError(
           'AUTH_ERROR',

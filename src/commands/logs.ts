@@ -496,6 +496,7 @@ export async function readLogs(
   await dependencies.run({
     opts,
     label: 'Kernel journal',
+    reads: true,
     fn: async (context) => {
       const page = await fetchPage(context, await resolveLogsOpts(opts, context), read)
       return { page, notice: admitGap(page, read) }
@@ -604,6 +605,7 @@ export async function followLogs(
   await dependencies.run({
     opts,
     label: 'Kernel journal',
+    reads: true,
     fn: async (context): Promise<never> => {
       const resolved = await resolveLogsOpts(opts, context)
       const sink: JournalSink = {
@@ -648,6 +650,7 @@ export async function readInvocation(
   await dependencies.run({
     opts,
     label: 'Kernel journal',
+    reads: true,
     fn: async (context): Promise<InvocationRead> => {
       // With its source known, the --invocation flag always selects one Invocation.
       const invocation = buildJournalInput(opts, context.target.kernelIssuer).invocation!

@@ -96,6 +96,7 @@ export async function downloadCommand(
   await runKernelCommand({
     opts,
     label: `File ${property} of ${node}`,
+    reads: true,
     // A graph read: the file is served as what `astrale get` reads.
     credential: { principal: 'caller' },
     fn: async (context): Promise<Downloaded> => {

@@ -409,7 +409,7 @@ describe('the reads that follow a recorded install or uninstall', () => {
       { source: 'https://kernel.test', id: 'conflict' } as never,
       { code: 'SCHEMA_OPERATION_CONFLICT', details: { execution: 'execution-9' } } as never,
     )
-    const asks = async (lost: number, options?: { readonly timeoutMs: number }) => {
+    const asks = async (lost: number, left?: () => number) => {
       const asked: number[] = []
       const status = async (_execution: unknown, { timeoutMs }: { readonly timeoutMs: number }) => {
         asked.push(timeoutMs)
@@ -417,12 +417,14 @@ describe('the reads that follow a recorded install or uninstall', () => {
         throw transportFailure('Lost.', 'timeout', { kind: 'invocation', delivery: 'unknown' })
       }
       const schema = { installation: { status }, uninstallation: { status } } as never
-      const failure = (await conflictFailure(conflict, schema, options)) as OperationConflict
+      const failure = (await conflictFailure(conflict, schema, left)) as OperationConflict
       return { asked, state: failure.other?.state }
     }
     expect(await asks(1)).toEqual({ asked: [30_000, 15_000], state: 'running' })
     expect(await asks(9)).toEqual({ asked: [30_000, 15_000], state: undefined })
-    expect(await asks(0, { timeoutMs: 300_000 })).toEqual({ asked: [300_000], state: 'running' })
+    expect(await asks(0, () => 300_000)).toEqual({ asked: [300_000], state: 'running' })
+    // Each read has what is left of it then, never its whole time again.
+    expect(await asks(0, () => -5)).toEqual({ asked: [1], state: 'running' })
   })
 })
 
@@ -527,6 +529,34 @@ describe('an Execution that ended used its operation', () => {
       expect(text).not.toMatch(/refused/u)
       expect(failureExitCode(error)).toBe(2)
     }
+  })
+
+  test('a change the Kernel ended is worded by the Kernel, not by its cause', async () => {
+    const message = 'This change had stopped without committing.'
+    const details = { cause: 'CHANGE_TIMED_OUT' }
+    const error = { code: 'SCHEMA_CHANGE_TIMED_OUT', message, details }
+    const ended = new IncompleteInstallation(installation('failed', { kind: 'failed', error }))
+    const { text } = await shown((machine) => renderIncompleteInstallation(ended, machine, CONTEXT))
+    expect(text).toContain(message)
+    expect(text).not.toContain('cause:')
+  })
+
+  test('a validation that cannot resume names both ways out, never the install that stopped', async () => {
+    const error = {
+      code: 'SCHEMA_ACTIVATION_FAILED',
+      message: 'Incremental validation stopped. Request full validation with a new operation ID.',
+      details: { phase: 'validation', cause: 'VALIDATION_CANNOT_RESUME' },
+    }
+    const stopped = new IncompleteInstallation(installation('failed', { kind: 'failed', error }))
+    const { text, json } = await shown((machine) =>
+      renderIncompleteInstallation(stopped, machine, CONTEXT),
+    )
+    const hint =
+      'Ask the Host operator to certify this Instance. The other way is to install again with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance.'
+    expect(text).toContain(hint)
+    expect(text).not.toContain(CONTEXT.recovery.fresh)
+    expect(json).toMatchObject({ hint })
+    expect(json).not.toHaveProperty('fresh')
   })
 
   test('an unfinished Execution is followed by its id, never by its operation', async () => {
@@ -1701,6 +1731,23 @@ describe('a conflict or a pending result says what to do next', () => {
     expect(((await named({})) as OperationConflict).other).toBeUndefined()
     const other = refusal('SCHEMA_CHANGE_ACTIVE')
     expect(await conflictFailure(other, schema)).toBe(other)
+  })
+
+  test('a change ended without its request is not called another one, nor waited for', async () => {
+    const read = mock(async () => ({ state: 'deleted' }))
+    const schema = { installation: { status: read }, uninstallation: { status: read } } as never
+    const details = { execution: 'execution-9', mode: 'online', request: 'unkept' }
+    const conflict = await conflictFailure(refusal('SCHEMA_OPERATION_CONFLICT', details), schema)
+    expect(read).not.toHaveBeenCalled()
+    const { text, json } = await shown((machine) =>
+      formatKernelError(conflict, machine, undefined, false, { lifecycle: CONTEXT }),
+    )
+    const said = `Operation ${CONTEXT.recovery.operation} names a change that was ended without keeping its request, and whose Execution was deleted since. Nothing was started now.`
+    expect(text).toContain(said)
+    expect(text).toContain(`Run this install with a fresh operation: ${CONTEXT.recovery.fresh}`)
+    expect(text).not.toMatch(/another request|Wait for it|--wait/u)
+    expect(json).toMatchObject({ hint: said, fresh: CONTEXT.recovery.fresh })
+    expect(json).not.toHaveProperty('follow')
   })
 
   test('a result read before the Execution ended says to wait for it', async () => {

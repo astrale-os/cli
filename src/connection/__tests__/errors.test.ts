@@ -53,13 +53,16 @@ async function machine(
 }
 
 /** What an interactive failure prints, without styling. */
-async function human(error: unknown): Promise<string> {
+async function human(
+  error: unknown,
+  options: Parameters<typeof formatKernelError>[4] = {},
+): Promise<string> {
   const lines: string[] = []
   const originalError = console.error
   const originalLog = console.log
   console.error = console.log = (...values: unknown[]) => void lines.push(values.join(' '))
   try {
-    await formatKernelError(error, false)
+    await formatKernelError(error, false, undefined, false, options)
   } finally {
     console.error = originalError
     console.log = originalLog
@@ -87,6 +90,7 @@ describe('transport failures', () => {
       phase: 'connect',
       transport: { kind: 'acquisition', resource: 'release' },
       url: 'https://kernel.test',
+      hint: 'This command did not send the install.',
     })
     expect(text).not.toContain('private')
   })
@@ -111,6 +115,29 @@ describe('transport failures', () => {
       delivery: 'not-sent',
     })
     expect((await machine(notSent, { lifecycle: LIFECYCLE })).json).not.toHaveProperty('operation')
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-READ-CAN-BE-RUN-AGAIN */
+  test('a command that only reads is never told not to run again', async () => {
+    const again = 'This command only reads: it changed nothing, and you can run it again.'
+    const delivery = 'unknown' as const
+    const lost = transportFailure('Lost.', 'receive', { kind: 'invocation', delivery })
+    const kernel = 'Function outcome is unknown; do not retry automatically.'
+    const reads = { sent: { reads: true } } as const
+    const unknown = new ResponseError(5002, kernel, INVOCATION)
+    for (const error of [lost, unknown, refusal(5001)]) {
+      const text = await human(error, reads)
+      expect(text).toContain(again)
+      expect(text).not.toMatch(/do not/iu)
+      expect((await machine(error, reads)).json).toMatchObject({ hint: again })
+    }
+    // --json keeps the words of the Kernel; one that can change something is still warned.
+    expect((await machine(unknown, reads)).json.message).toBe(kernel)
+    expect(await human(lost)).toContain('do not automatically retry a mutating call')
+    // Nothing says that another read would be answered.
+    for (const error of [refusal(2004), refusal(5000), refusal(4001)]) {
+      expect(await human(error, reads)).not.toContain(again)
+    }
   })
 })
 
@@ -170,8 +197,10 @@ describe('Kernel refusals', () => {
     expect(printed).toContain(`INSTANCE_UNCERTIFIED: ${message}`)
     expect(printed).not.toContain('RESPONSE_ERROR')
     expect(printed).not.toContain('reason: INSTANCE_UNCERTIFIED')
-    expect(printed).toContain('An operator (root) must validate this Instance')
-    expect(printed).toContain('installing its active release')
+    expect(printed).toContain(
+      'Ask the Host operator to certify this Instance. The other way is for root to install its active release with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance.',
+    )
+    expect(printed).not.toContain('astrale domain install')
     expect(printed).toContain('lifts the mark')
     // --json keeps the Kernel's code and reason object, beside the same hint.
     expect((await machine(uncertified)).json).toEqual({
@@ -179,7 +208,7 @@ describe('Kernel refusals', () => {
       code: 4001,
       message,
       reason,
-      hint: expect.stringContaining('An operator (root) must validate this Instance'),
+      hint: expect.stringContaining('Ask the Host operator to certify this Instance.'),
     })
     expect(failureExitCode(uncertified)).toBe(1)
     // The reason names it only on the Kernel's CONFLICT, as isInstanceUncertified reads it.

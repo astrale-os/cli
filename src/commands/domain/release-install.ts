@@ -53,7 +53,7 @@ import {
   type ServedDeployment,
 } from '../../lib/deployment/release'
 import { shellCommand } from '../../lib/shell-command'
-import { fatal, log } from '../../lib/terminal/log'
+import { log } from '../../lib/terminal/log'
 import { isMachine, output } from '../../lib/terminal/output'
 import { exitWithInstallFailure, runInstallCall } from './install-call'
 import {
@@ -295,7 +295,7 @@ export async function installByReference(
   const failure = await deps
     .withClientSession(opts, install, { principal: 'caller' })
     .catch((error: unknown): InstallFailure => ({ error, render: 'kernel' }))
-  if (failure !== undefined) await exitWithInstallFailure(failure, opts)
+  if (failure !== undefined) await exitWithInstallFailure(failure, opts, 'install')
 }
 
 type InstallConnection = Pick<ConnectionContext, 'session' | 'target' | 'identity'>
@@ -324,7 +324,11 @@ async function planning(
     })
     refuseRepeated(sources.map(({ url, reference }) => [new URL(url).origin, reference]))
   } catch (error) {
-    fatal(registryFailure(error, 'read'), opts)
+    return exitWithInstallFailure(
+      { error: registryFailure(error, 'read'), render: 'kernel' },
+      opts,
+      'install',
+    )
   }
   if (!isMachine(opts)) {
     for (const { publication } of sources) {
@@ -578,7 +582,7 @@ async function sendInstall(
       } catch (error) {
         // A conflict over the operation refuses this install: the request it names is read only
         // to say which one it is.
-        throw await conflictFailure(error, session.schema, options)
+        throw await conflictFailure(error, session.schema, options && (() => deadline - deps.now()))
       }
       // A maintenance session drains the Instance, then awaits Root's command: what it asked for.
       if (request.mode === 'maintenance') {

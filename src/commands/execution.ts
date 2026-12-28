@@ -110,6 +110,7 @@ export async function executionCommand(
     opts,
     label: `Execution ${method}: ${id}`,
     credential,
+    ...(method === 'status' || method === 'result' ? { reads: true as const } : {}),
     ...(method === 'result'
       ? {
           pending: {

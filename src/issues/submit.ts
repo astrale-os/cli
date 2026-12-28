@@ -3,8 +3,9 @@ import { acceptImmutable, BoundaryError } from '@astrale-os/sdk/value'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
+import { NO_OUTCOME } from '../connection/effect'
 import { classifyFailure } from '../connection/errors'
-import { INTERNAL_ERROR, outcomeUnknown, requestState, sentAgain } from '../connection/reasons'
+import { OUTCOME_UNKNOWN, outcomeUnknown, requestState, unanswered } from '../connection/reasons'
 import { repeatDelay } from '../connection/resend'
 import { DEFAULT_TIMEOUT_MS } from '../connection/timeouts'
 import { AstraleError } from '../errors'
@@ -96,8 +97,8 @@ export class ReportRefused extends Error {
 
 /**
  * Persist before dispatch. This receipt log belongs only to issue reporting: it keeps for `--retry`
- * every request without a receipt, since its text may exist nowhere else, and drops only one that
- * can never be accepted: it cannot be sent, or Admin refused the report itself ({@link rejected}).
+ * every request without a receipt, since its text may exist nowhere else, and drops only one
+ * that no retry is for: it cannot be sent, or Admin refused the report itself ({@link rejected}).
  * What it says of a kept one is what is known: that the report may exist, or only the refusal.
  */
 export async function submitIssue(input: {
@@ -182,13 +183,14 @@ export async function submitIssue(input: {
     if (dropped) await forget()
     if (dropped && !mayExist) throw cause
     const failure = classifyFailure(cause)
-    const summary = `${failure.message.replace(/\.$/, '')} (${failure.code})`
+    const said = failure.code === OUTCOME_UNKNOWN ? NO_OUTCOME : failure.message
+    const summary = `${said.replace(/\.$/, '')} (${failure.code})`
     const retry = `astrale issue --retry ${requestId}`
     if (dropped) {
       throw new AstraleError(
         'ISSUE_REFUSED',
         `Admin refused the report when it was sent again: ${summary}. An earlier send may have created it.`,
-        'Look for it with `astrale issue list`. The request is not kept: Admin refused the report itself, and would refuse the same one again.',
+        'Look for it with `astrale issue list`. The request is not kept: Admin refused the report itself.',
         { cause },
       )
     }
@@ -212,7 +214,7 @@ export async function submitIssue(input: {
         )
       : new AstraleError(
           'ISSUE_NOT_CONFIRMED',
-          `Admin has not confirmed the report: ${summary}. The original request is saved.`,
+          `Admin has not confirmed the report: ${summary}.${mayExist ? ' It may already exist.' : ''} The original request is saved.`,
           `${saved} Retry without changing its context: ${retry}`,
           { cause },
         )
@@ -266,8 +268,7 @@ async function deliver(
       return { receipt: receiptSchema.parse(await send(payload, Math.max(1, deadline - sent))) }
     } catch (cause) {
       mayExist ||= mayHaveCreated(cause)
-      const repeatable =
-        cause instanceof ResponseError && (cause.code === 5001 || isSnapshotStale(cause))
+      const repeatable = unanswered(cause) || isSnapshotStale(cause)
       const delayMs =
         resent || !repeatable
           ? undefined
@@ -283,21 +284,21 @@ const REPORT_ISSUE = { plain: true } as const
 
 /** Whether the send `cause` ended, or one the transport sent before it, may have created the report. */
 function mayHaveCreated(cause: unknown): boolean {
-  return refused(cause)
-    ? sentAgain(cause, REPORT_ISSUE)
-    : requestState(cause, REPORT_ISSUE).kind === 'unknown'
+  return requestState(cause, REPORT_ISSUE).kind === 'unknown'
 }
 
 /** The refusals of Admin and of its Issues Domain that judge the report itself, each by its reason. */
 const REJECTED: ReadonlyMap<string, number> = new Map([
   ['FUNCTION_INPUT_INVALID', 1003],
+  // The same check by the SDK, when the call went straight to the Domain.
+  ['CALLABLE_INPUT_INVALID', 1003],
   ['INVALID_REPORT', 1003],
-  // Its request id already carries another report, for ever.
+  // Its request id already carries another report.
   ['REPORT_REQUEST_CONFLICT', 4001],
 ])
 
 /**
- * Whether Admin refused the report itself, so that the same request can never be accepted. Any other
+ * Whether Admin refused the report itself, so that sending the same request again does not help. Any other
  * refusal can pass with time, a grant or an operator, or is one this CLI does not know.
  */
 function rejected({ code, reason }: ResponseError): boolean {
@@ -306,13 +307,13 @@ function rejected({ code, reason }: ResponseError): boolean {
 
 /**
  * Whether Admin refused this send, so that it created nothing: every Kernel answer that leaves no
- * unknown outcome, and INTERNAL_ERROR, which projects a defect of the callable, not a lost answer. A
- * failure that is no Kernel answer (transport loss, a closed session, an unreadable answer) leaves
- * the outcome unknown. It speaks of its own send alone.
+ * unknown outcome. INTERNAL_ERROR leaves one: a defect of the callable can follow its write. So does
+ * a failure that is no Kernel answer (transport loss, a closed session, an unreadable answer). It
+ * speaks of its own send alone.
  */
 function refused(cause: unknown): cause is ResponseError {
   if (!(cause instanceof ResponseError)) return false
-  return (cause.code === INTERNAL_ERROR || !outcomeUnknown(cause.code)) && !isSnapshotStale(cause)
+  return !outcomeUnknown(cause.code) && !isSnapshotStale(cause)
 }
 
 /** Refuse, before anything is saved or sent, a request the Kernel client would never send. */

@@ -194,7 +194,19 @@ function failedSend(
 export const OUTCOME_UNKNOWN = 5002
 
 /** BACKEND_UNAVAILABLE: a backend of the Kernel, or a deployment it reads, did not answer. */
-const BACKEND_UNAVAILABLE = 5001
+export const BACKEND_UNAVAILABLE = 5001
+
+/**
+ * Whether a refusal gives no answer now where another send may get one: what only a read, or a call
+ * that is safe to repeat, may conclude. A Function also answers OUTCOME_UNKNOWN when a call it made
+ * was refused for now.
+ */
+export function unanswered(error: unknown): error is ResponseError {
+  return (
+    error instanceof ResponseError &&
+    (error.code === BACKEND_UNAVAILABLE || error.code === OUTCOME_UNKNOWN)
+  )
+}
 
 /**
  * The causes that show an install or uninstall call recorded nothing, so started nothing, although
@@ -799,6 +811,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   ),
   GATE_STALE: said('The schema of this Instance moved while this change waited for it: try again.'),
   CHANGE_ACTIVE: asItsCode,
+  CHANGE_TIMED_OUT: asItsCode,
   CHANGE_SUPERSEDED: composed,
   PLANNER_INPUT_MALFORMED: defect('PLANNER_INPUT_MALFORMED'),
   ROOT_REPEATED: defect('ROOT_REPEATED'),
@@ -822,7 +835,9 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     "Whether the activation took effect is not known yet: read this run's status before trying again.",
   ),
   VALIDATION_INTERRUPTED: composed,
-  VALIDATION_CANNOT_RESUME: composed,
+  VALIDATION_CANNOT_RESUME: said(
+    'Ask the Host operator to certify this Instance. The other way is to install again with --validation-scope full, which reads all of the stored data; ask the Host operator before you run it on a large Instance.',
+  ),
   DATA_CHANGED_TOO_FAST: composed,
   GATE_UNAVAILABLE: said(
     'The schema gate of this Instance closed or timed out while the change waited: try again.',
@@ -1362,17 +1377,20 @@ export function operationConflict(reason: unknown): boolean {
 
 /**
  * What an operation conflict names of the request the operation already belongs to: its Execution
- * and, for an install, the mode it was requested in, when the Kernel names them.
+ * and, for an install, the mode it was requested in, when the Kernel names them. `unkept` says that
+ * it was ended without keeping its request, so that this one may be the same.
  */
 export function conflictDetails(reason: unknown): {
   readonly execution?: string
   readonly mode?: string
+  readonly unkept?: true
 } {
   if (!operationConflict(reason) || !record(reason) || !record(reason.details)) return {}
-  const { execution, mode } = reason.details
+  const { execution, mode, request } = reason.details
   return {
     ...(executionId(execution) === undefined ? {} : { execution: executionId(execution) }),
     ...(typeof mode === 'string' && mode.length > 0 ? { mode } : {}),
+    ...(request === 'unkept' ? { unkept: true } : {}),
   }
 }
 

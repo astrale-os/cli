@@ -38,6 +38,7 @@ export async function introspectCommand(
   await introspect.runKernelCommand({
     opts,
     label: `Introspect ${origin}`,
+    reads: true,
     fn: async ({ session }) => {
       if (wantsCallable) {
         const result = await readInstalledDomain(session.schema, origin, true)

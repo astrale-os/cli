@@ -10,7 +10,7 @@ import { shellCommand } from '../lib/shell-command'
 import { formatElapsed } from '../lib/terminal/format'
 import { spinner } from '../lib/terminal/log'
 import { isMachine, present } from '../lib/terminal/output'
-import { failureOf } from './effect'
+import { EffectFailure, failureOf, notSent } from './effect'
 import { formatKernelError, renderPendingResult } from './errors'
 import { failureExitCode } from './installation-result'
 import { ExecutionPending, notStartedYet } from './outcome'
@@ -88,6 +88,10 @@ export async function runKernelCommand<T>(input: {
    * whether it runs or has not started, the commands that follow it, and exit {@link TRY_LATER_EXIT}.
    */
   readonly pending?: PendingFollowUp
+  /** The command only reads, so a failure leaves nothing to check before it is run again. */
+  readonly reads?: true
+  /** Whether the call this command is run for has not been sent yet, once it failed. */
+  readonly unsent?: () => boolean
   readonly fn: (context: ConnectionContext) => Promise<T>
   readonly format?: (
     result: T,
@@ -132,8 +136,14 @@ export async function runKernelCommand<T>(input: {
       await renderPendingResult(error, input.pending, isRaw, opts.debug)
       process.exit(TRY_LATER_EXIT)
     }
-    if (!isRaw && spin) spin.fail(`${label} failed`)
-    await formatKernelError(error, isRaw, undefined, opts.debug)
+    if (!isRaw && spin) {
+      spin.fail(`${label} failed ${chalk.dim(formatElapsed(performance.now() - startTime))}`)
+    }
+    const unsent = !(error instanceof EffectFailure) && input.unsent?.() === true
+    await formatKernelError(error, isRaw, undefined, opts.debug, {
+      ...(input.reads === true ? { sent: { reads: true } } : {}),
+      ...(unsent ? { notes: notSent('call') } : {}),
+    })
     process.exit(failureExitCode(failureOf(error)))
   }
 }

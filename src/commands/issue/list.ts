@@ -53,7 +53,7 @@ export default withIssueAdminOptions({
       }))
       process.stdout.write(renderTable(rows, { columns: COLUMNS, showHeader: true }) + '\n')
     } catch (cause) {
-      await failIssueCommand(cause, options)
+      await failIssueCommand(cause, options, { reads: true })
     }
   },
 } satisfies CommandDefinition)

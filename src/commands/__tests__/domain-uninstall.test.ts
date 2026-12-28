@@ -238,6 +238,23 @@ test('a completed uninstall names its operation and its Execution', async () => 
   expect(JSON.parse(printed[1]!)).not.toHaveProperty('replayed')
 })
 
+test('a session that cannot open says that this command did not send the uninstall', async () => {
+  const lost = transportFailure('Timed out.', 'timeout', {
+    kind: 'acquisition',
+    resource: 'release',
+  })
+  const run = uninstallDomains(
+    ['app.example'],
+    { yes: true, json: true },
+    { withClientSession: async () => Promise.reject(lost), operations: heldOperations() },
+  )
+  await expect(run).rejects.toEqual(new ExitError(1))
+  expect(io.failure()).toMatchObject({
+    error: 'TIMEOUT',
+    hint: 'This command did not send the uninstall.',
+  })
+})
+
 describe('the uninstall command keeps its request until its outcome is known', () => {
   const RETRY = '139137b5-af47-47ce-92b2-b64a2b0c63d7'
   const INVOCATION = { source: 'https://kernel.test', id: 'uninstall' } as never

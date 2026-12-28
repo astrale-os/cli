@@ -33,11 +33,9 @@ export default withIssueAdminOptions({
       if (isMachine(options) || options.format !== undefined) output(result, options)
       else log.success(`Archived: ${result.reference}`)
     } catch (cause) {
-      await failIssueCommand(
-        cause,
-        options,
-        'Run the same command again: a report already archived stays archived.',
-      )
+      await failIssueCommand(cause, options, {
+        again: 'Run the same command again: a report already archived stays archived.',
+      })
     }
   },
 } satisfies CommandDefinition)

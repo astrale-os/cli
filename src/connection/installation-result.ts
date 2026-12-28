@@ -12,10 +12,10 @@ import { ResponseError, TransportError } from '@astrale-os/sdk/client'
 import { createSchema } from '@astrale-os/sdk/client/schema'
 
 import type { OperationRecovery } from './command'
-import type { FailureNotes } from './effect'
 
 import { shellCommand } from '../lib/shell-command'
 import { log } from '../lib/terminal/log'
+import { notSent, type FailureNotes } from './effect'
 import { executionResultCommand, executionStatusCommand } from './execution'
 import {
   askUntilEnded,
@@ -410,7 +410,9 @@ export function renderIncompleteInstallation(
   const recovery = context?.recovery
   const observe = executionStatusCommand(execution, recovery?.target)
   const ended = outcome !== undefined
-  const fresh = ended ? recovery?.fresh : undefined
+  // Sent again as it was, that one ends the same way: its hint says what to change.
+  const { cause } = (failure?.details ?? {}) as { readonly cause?: unknown }
+  const fresh = ended && cause !== 'VALIDATION_CANNOT_RESUME' ? recovery?.fresh : undefined
   const replayed = context === undefined ? undefined : replayLine(context, status)
   const guards = context === undefined ? undefined : recordedGuards(context)
   const refusal = schemaRefusal('installation', failure?.code, failure?.details, guards)
@@ -507,6 +509,8 @@ export interface ConflictingRequest {
   readonly state?: string
   /** How its Execution ended, as the Kernel recorded it; absent while it has not ended. */
   readonly outcome?: Installation['status']['outcome'] | Uninstallation['status']['outcome']
+  /** It was ended without keeping its request, and its Execution deleted: this one may be the same. */
+  readonly unkept?: true
 }
 
 /**
@@ -526,21 +530,22 @@ export class OperationConflict extends Error {
 /**
  * The failure an install or uninstall call ended with, an operation conflict made an
  * {@link OperationConflict} that reads the Execution it names: an install names its mode, an
- * uninstall none, unless its node was deleted. Each read may take the time of --timeout, in `options`.
+ * uninstall none, unless its node was deleted. The reads take what is left of --timeout, `left`.
  * Any other failure is returned as it is.
  */
 export async function conflictFailure(
   error: unknown,
   schema: Pick<SchemaApi, 'installation' | 'uninstallation'>,
-  options?: { readonly timeoutMs: number },
+  left?: () => number,
 ): Promise<unknown> {
   if (!(error instanceof ResponseError) || !operationConflict(error.reason)) return error
   const named = conflictDetails(error.reason)
   if (named.execution === undefined) return new OperationConflict(error)
   const execution = named.execution as NodeId
+  // Nothing of it is left to read or to wait for.
+  if (named.unkept === true) return new OperationConflict(error, { ...named, execution })
   // Without --timeout, a lost answer is asked again once, in half the time.
-  const times =
-    options === undefined ? [DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS / 2] : [options.timeoutMs]
+  const times = left === undefined ? [DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS / 2] : [left]
   let silent = false
   const read = async (reads: {
     readonly status: (
@@ -548,7 +553,8 @@ export async function conflictFailure(
       options: { readonly timeoutMs: number },
     ) => Promise<Pick<ConflictingRequest, 'outcome' | 'state'>>
   }) => {
-    for (const timeoutMs of silent ? [] : times) {
+    for (const time of silent ? [] : times) {
+      const timeoutMs = typeof time === 'number' ? time : Math.max(1, time())
       try {
         const { state, outcome } = await reads.status(execution, { timeoutMs })
         return { state, ...(outcome === undefined ? {} : { outcome }) }
@@ -615,7 +621,8 @@ function recordedOutcome({ state, outcome }: ConflictingRequest): string {
 
 /**
  * Present an operation conflict as the refusal of this command: the operation is already recorded
- * with another request, how that one ended, and that nothing started now. Only once it ended is a
+ * with another request, how that one ended, and that nothing started now. One the Kernel kept no
+ * request of is not called another: it can be this very request, sent before. Only once it ended is a
  * fresh operation the way on: until then that request can still change the Instance after this one.
  * `--json` keeps the Kernel refusal and adds `conflict`, `observe` and then `fresh`, or `follow`.
  */
@@ -627,13 +634,15 @@ export function renderOperationConflict(
   const { lifecycle, recovery } = context
   const { other, refusal } = error
   const code = reasonCode(refusal.reason) ?? 'SCHEMA_OPERATION_CONFLICT'
-  const message =
-    `Operation ${recovery.operation} is already recorded with another request` +
-    (other === undefined ? '' : `, ${requestLabel(other)}: ${recordedOutcome(other)}`) +
-    '. Nothing was started now.'
+  const unkept = other?.unkept === true
+  const message = unkept
+    ? `Operation ${recovery.operation} names a change that was ended without keeping its request, and whose Execution was deleted since. Nothing was started now.`
+    : `Operation ${recovery.operation} is already recorded with another request` +
+      (other === undefined ? '' : `, ${requestLabel(other)}: ${recordedOutcome(other)}`) +
+      '. Nothing was started now.'
   const observe =
     other === undefined ? undefined : executionStatusCommand(other.execution, recovery.target)
-  const ended = other?.outcome !== undefined || other?.state === 'deleted'
+  const ended = unkept || other?.outcome !== undefined || other?.state === 'deleted'
   const follow =
     other === undefined || ended
       ? undefined
@@ -657,6 +666,10 @@ export function renderOperationConflict(
     return
   }
   log.error(`${code}: ${message}`)
+  if (unkept) {
+    log.dim(`  Run this ${lifecycle} with a fresh operation: ${recovery.fresh}`)
+    return
+  }
   if (observe !== undefined) log.dim(`  Read that request's run: ${observe}`)
   if (ended) {
     log.dim(
@@ -678,7 +691,7 @@ export function lifecycleFailureNotes(context: LifecycleContext, error: unknown)
   const state = lifecycleState(context, error)
   switch (state.kind) {
     case 'unsent':
-      return { fields: {}, lines: [] }
+      return notSent(context.lifecycle)
     case 'refused':
       return notStarted(context, state)
     case 'unknown':

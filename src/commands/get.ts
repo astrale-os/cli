@@ -32,6 +32,7 @@ export async function getCommand(target: string, opts: GetOpts): Promise<void> {
   await runKernelCommand({
     opts,
     label: `Node ${target}`,
+    reads: true,
     // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
     credential: { principal: 'caller' },
     fn: async (context) => {

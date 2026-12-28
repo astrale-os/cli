@@ -33,7 +33,7 @@ async function runInstalledList(
     )
   } catch (error) {
     if (error instanceof AstraleError) fatal(error, opts)
-    await formatKernelError(error, machine, undefined, opts.debug)
+    await formatKernelError(error, machine, undefined, opts.debug, { sent: { reads: true } })
     process.exit(1)
   }
   if (machine) output(list, opts)
