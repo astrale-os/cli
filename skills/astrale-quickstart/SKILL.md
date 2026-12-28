@@ -140,6 +140,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
 ```
 
 - Code: one folder per Domain inside the clone. The origin must sit under the instance host, e.g. `crm.lea.eu.astrale.ai`.
+  Under `astrale.ai` it runs on this instance but only Astrale operators publish it as a version: for an app meant for other instances, read "What an origin needs" in astrale-domain's `references/deployment.md` first.
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
