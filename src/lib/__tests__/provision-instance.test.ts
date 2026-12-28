@@ -1,4 +1,4 @@
-import { ResponseError } from '@astrale-os/sdk/client'
+import { ResponseError, SessionError } from '@astrale-os/sdk/client'
 import { invocation } from '@astrale-os/sdk/invocation'
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
@@ -147,6 +147,45 @@ describe('instance creation journey', () => {
     expect(result.created).toEqual(ready)
     expect(fleets).toEqual([undefined, '@shared', '@shared', '@shared'])
     expect(run.dependencies.sleep).toHaveBeenCalledTimes(3)
+  })
+
+  test('waits longer between the repeats of a failing creation, and never past its own time', async () => {
+    const timeout = new SessionError('Timed out.', { failure: 'timeout' })
+    for (const failure of [refusal(5002), refusal(5000), timeout]) {
+      let now = 0
+      const pauses: number[] = []
+      const run = journey({
+        now: () => now,
+        sleep: async (ms) => {
+          pauses.push(ms)
+          now += ms
+        },
+        createOwnedInstance: mock(async (_opts, _slug, operation, _selected, sending) => {
+          expect(operation).toBe(OPERATION)
+          sending?.()
+          throw failure
+        }),
+      })
+      await expect(provision({}, run)).rejects.toMatchObject({ failure })
+      expect(pauses.slice(0, 6)).toEqual([1_000, 2_000, 4_000, 8_000, 15_000, 15_000])
+      expect(Math.max(...pauses)).toBe(15_000)
+      expect(now).toBeLessThan(10 * 60_000)
+      expect(run.dependencies.createOwnedInstance).toHaveBeenCalledTimes(43)
+    }
+  })
+
+  test('an answer of Admin between two failures starts the pauses again', async () => {
+    const fail = () => {
+      throw refusal(5002)
+    }
+    const answers = [fail, fail, () => pending, fail, () => ready]
+    const pauses: number[] = []
+    const run = journey({
+      createOwnedInstance: mock(async () => answers.shift()!()),
+      sleep: async (ms) => void pauses.push(ms),
+    })
+    await provision({}, run)
+    expect(pauses).toEqual([1_000, 2_000, 1_000, 1_000])
   })
 
   test('reuses an explicit operation and refuses a malformed one before contacting Admin', async () => {

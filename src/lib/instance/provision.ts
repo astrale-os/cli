@@ -55,7 +55,10 @@ export type ProvisionResult = {
 /** Provisioning a child instance runs a multi-step saga. */
 const SAGA_TIMEOUT_MS = '120000'
 const PROVISION_WINDOW_MS = 10 * 60_000
+/** The pause between two reads of a creation Admin says is under way, and the first after a failure. */
 const RETRY_DELAY_MS = 1_000
+/** The longest pause between two sends of a creation that keeps failing. */
+const MAXIMUM_RETRY_DELAY_MS = 15_000
 /** What is known of Admin's `Fleet.createInstance`. */
 const CREATE_INSTANCE = { plain: true } as const
 const INSTANCE_CREATE_OPERATION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u
@@ -125,6 +128,7 @@ export async function provisionInstance(
         let created: InstanceInfo
         // Whether a send so far may have started the creation, whatever a later one answers.
         let maybeStarted = false
+        let failures = 0
         while (true) {
           if (pending !== undefined && deps.now() >= deadline) return pending
           let sending = false
@@ -151,7 +155,9 @@ export async function provisionInstance(
               organization: createOpts.organization,
             })
             if (refused !== undefined) throw refused
-            if (!retryableCreate(error) || deps.now() >= deadline) {
+            // Doubled at each failure in a row, and never taken past the time of the command.
+            const pause = Math.min(RETRY_DELAY_MS * 2 ** failures, MAXIMUM_RETRY_DELAY_MS)
+            if (!retryableCreate(error) || deps.now() + pause >= deadline) {
               if (pending !== undefined) return pending
               if (!maybeStarted) throw error
               throw new EffectFailure(error, {
@@ -162,9 +168,11 @@ export async function provisionInstance(
                 },
               })
             }
-            await deps.sleep(RETRY_DELAY_MS)
+            failures += 1
+            await deps.sleep(pause)
             continue
           }
+          failures = 0
           progress = 'accepted'
           if (created.state === 'ready') break
           if (created.state !== 'provisioning') {
@@ -175,8 +183,9 @@ export async function provisionInstance(
             )
           }
           pending = created
-          if (deps.now() >= deadline) return created
-          await deps.sleep(RETRY_DELAY_MS)
+          const left = deadline - deps.now()
+          if (left <= 0) return created
+          await deps.sleep(Math.min(RETRY_DELAY_MS, left))
         }
         return created
       },
