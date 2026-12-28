@@ -33,19 +33,23 @@ type CacheRecord = {
 
 const DIRECTORY_INPUTS = [
   { path: 'skills', excludedDirectories: new Set<string>() },
+  { path: 'notices', excludedDirectories: new Set<string>() },
   // The node selector island, with its stylesheet, which no module imports.
   { path: join('viewer', 'finder'), excludedDirectories: new Set<string>() },
 ] as const
 
 const FILE_INPUTS = [
   '.bun-version',
+  'THIRD-PARTY-NOTICES.md',
   'package.json',
   'pnpm-lock.yaml',
   'tsconfig.json',
   join('scripts', 'build-embedded-assets.ts'),
   join('scripts', 'build-viewer.ts'),
+  join('scripts', 'bundled-notices.ts'),
   join('scripts', 'embedded-assets-cache.ts'),
   join('scripts', 'generate-embedded-assets.ts'),
+  join('scripts', 'studio-notices.mjs'),
   join('scripts', 'studio-package.ts'),
   join('src', 'lib', 'view', 'viewer-bundle.ts'),
   join('viewer', 'index.html'),

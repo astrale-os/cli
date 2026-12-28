@@ -465,6 +465,11 @@ Instance; version installs resolve their deployment in the Admin registry first.
 Fleet membership does not transfer personal Instance ownership.
 
 
+## Licenses
+
+`astrale licenses` prints the license of the CLI and the notices of everything the executable
+carries: Domain Studio, the Bun runtime and each bundled npm package.
+
 ## View external navigation
 
 The View viewer admits external navigation origins declared by the installed View's release.

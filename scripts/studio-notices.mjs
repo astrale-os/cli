@@ -17,7 +17,7 @@ export const MARKER =
 const NOTICES = 'THIRD-PARTY-NOTICES.md'
 
 /** A fence that `text` cannot close: longer than any run of backticks it starts a line with. */
-function fenced(text, info = 'text') {
+export function fenced(text, info = 'text') {
   const longest = Math.max(
     0,
     ...[...text.matchAll(/^ {0,3}(`+)/gmu)].map((match) => match[1].length),
