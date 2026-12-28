@@ -25,8 +25,11 @@ const FUNCTIONS: Readonly<Record<GitService, string>> = {
   'receive-pack': 'gitReceivePack',
 }
 
-/** How long one git request may take: a 64 MB push or a large clone outlasts a usual call. */
-export const GIT_REQUEST_TIMEOUT = '120000'
+/**
+ * How long one git request may take. The largest push, 64 MB, is sent whole before its answer: at
+ * 1 Mbit/s it takes nine minutes, and one given up on would arrive all the same.
+ */
+export const GIT_REQUEST_TIMEOUT = '600000'
 
 /** The CLI session options for an instance: its bookmark when one has this address, else the URL. */
 export async function connectionFor(

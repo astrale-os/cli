@@ -26,11 +26,22 @@ describe('gitFailure words each failure for a person running git', () => {
     }
   })
 
-  test('no access names the role a fetch or a push needs', () => {
-    expect(gitFailure(kernel(2004), context).message).toContain('repository.reader role')
-    expect(gitFailure(kernel(2004), { ...context, service: 'receive-pack' }).message).toContain(
-      'cannot push to this repository on marc.eu.astrale.ai',
+  test('no access says who shares the repository, for reading or for writing', () => {
+    expect(gitFailure(kernel(2004), context).message).toBe(
+      'Your account cannot read this repository on marc.eu.astrale.ai. Ask someone who administers it to share it with you.',
     )
+    const notWritable = Object.assign(kernel(4001), {
+      reason: { code: 'REPOSITORY_NOT_WRITABLE', details: {} },
+    })
+    for (const failure of [
+      gitFailure(notWritable, context),
+      gitFailure(kernel(2004), { ...context, service: 'receive-pack' }),
+    ]) {
+      expect(failure.kind).toBe('no-access')
+      expect(failure.message).toBe(
+        'Your account cannot push to this repository on marc.eu.astrale.ai. Ask someone who administers it to share it with you for writing.',
+      )
+    }
   })
 
   test('repository not found names the path', () => {
@@ -40,6 +51,7 @@ describe('gitFailure words each failure for a person running git', () => {
       `Repository not found, or your account cannot see it: ${context.path}`,
     )
     // The Kernel answers a hidden repository as a missing one: say what to ask for, and who asked.
+    expect(failure.message).toContain('ask someone who administers it to share it with you')
     expect(failure.message).toContain("the Studio's builder role")
     expect(gitFailure(kernel(3002), { ...context, account: 'lea@acme.com' }).message).toContain(
       'or your account (lea@acme.com) cannot see it',
@@ -84,15 +96,13 @@ describe('gitFailure words each failure for a person running git', () => {
   })
 
   test('a push of unknown outcome is not said to have failed to arrive', () => {
-    const push = gitFailure(kernel(5002), {
-      ...context,
-      service: 'receive-pack',
-      phase: 'exchange',
-    })
-    expect(push.kind).toBe('unavailable')
-    expect(push.message).toBe(
-      'marc.eu.astrale.ai did not confirm this push, which may have arrived. Run `git fetch` and look for your commits before you push again.',
-    )
+    for (const error of [kernel(5002), new Error('The operation timed out.')]) {
+      const push = gitFailure(error, { ...context, service: 'receive-pack', phase: 'exchange' })
+      expect(push.kind).toBe('unavailable')
+      expect(push.message).toBe(
+        'marc.eu.astrale.ai did not confirm this push, which may have arrived. Run `git fetch` and look for your commits before you push again.',
+      )
+    }
   })
 
   test('anything else says the repository could not be reached, with its cause', () => {

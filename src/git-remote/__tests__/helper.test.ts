@@ -197,11 +197,11 @@ test('connectionFor selects the bookmark of the instance, else its Kernel URL', 
   })
   expect(await connectionFor('https://marc.eu.astrale.ai', store as never)).toEqual({
     instance: 'marc',
-    timeout: '120000',
+    timeout: '600000',
   })
   expect(await connectionFor('https://anna.eu.astrale.ai', store as never)).toEqual({
     url: 'https://anna.eu.astrale.ai/api',
-    timeout: '120000',
+    timeout: '600000',
   })
 })
 

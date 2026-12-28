@@ -80,12 +80,13 @@ export function signedOut(context: FailureContext, cause?: unknown): GitRemoteFa
   )
 }
 
+/** The caller may not, or not to push: whoever administers the repository shares it. */
 export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFailure {
-  const role = context.service === 'receive-pack' ? 'repository.writer' : 'repository.reader'
-  const action = context.service === 'receive-pack' ? 'push to' : 'read'
+  const [action, purpose] =
+    context.service === 'receive-pack' ? ['push to', ' for writing'] : ['read', '']
   return new GitRemoteFailure(
     'no-access',
-    `${capitalized(accountOf(context))} cannot ${action} this repository on ${host(context.instanceUrl)}. Ask an administrator of the instance for the ${role} role.`,
+    `${capitalized(accountOf(context))} cannot ${action} this repository on ${host(context.instanceUrl)}. Ask someone who administers it to share it with you${purpose}.`,
     { cause },
   )
 }
@@ -93,7 +94,7 @@ export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFai
 export function notFound(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'not-found',
-    `Repository not found, or ${accountOf(context)} cannot see it: ${context.path} on ${host(context.instanceUrl)}. If it exists, ask an administrator of the instance for the Studio's builder role. Otherwise check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
+    `Repository not found, or ${accountOf(context)} cannot see it: ${context.path} on ${host(context.instanceUrl)}. If it exists, ask someone who administers it to share it with you; for the instance's Domains, ask an administrator of the instance for the Studio's builder role. Otherwise check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
     { cause },
   )
 }
@@ -164,7 +165,7 @@ export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFai
   )
 }
 
-/** The instance answered that the push may have arrived. */
+/** Nobody knows whether the push arrived. */
 function pushUnconfirmed(context: FailureContext, cause: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'unavailable',
@@ -180,6 +181,8 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
   const reason = reasonCode(error)
   if (reason === 'DOMAIN_NOT_INSTALLED') return notInstalled(context, error)
   if (reason === 'REPOSITORY_STORAGE_UNAVAILABLE') return storageUnavailable(context, error)
+  if (reason === 'REPOSITORY_NOT_WRITABLE')
+    return noAccess({ ...context, service: 'receive-pack' }, error)
   const github = githubFailure(reason, context, error)
   if (github !== undefined) return github
   if (error instanceof ResponseError) {
@@ -218,6 +221,13 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
   if (/astrale (auth )?login|not signed in|no default identity/iu.test(message)) {
     return signedOut(context, error)
   }
+  // The connection was lost, or the wait was over, once the pack was on its way.
+  if (
+    !(error instanceof ResponseError) &&
+    context.service === 'receive-pack' &&
+    context.phase === 'exchange'
+  )
+    return pushUnconfirmed(context, error)
   return new GitRemoteFailure(
     'unavailable',
     `Astrale could not reach the repository on ${host(context.instanceUrl)}: ${message}`,
