@@ -8,7 +8,7 @@ import type { ImportedInstanceRootIdentity } from './root-identity'
 
 import { EffectFailure, operationUnknown, type FailureNotes } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
-import { reasonCode, requestState } from '../../connection/reasons'
+import { INTERNAL_ERROR, OUTCOME_UNKNOWN, reasonCode, requestState } from '../../connection/reasons'
 import { targetFlags } from '../../connection/target'
 import { AstraleError, AuthError } from '../../errors'
 import { findIdentity, readIdentities, type IdentityStore } from '../../identity/index'
@@ -448,9 +448,14 @@ function reasonDetail(reason: unknown, name: string): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
+/**
+ * Whether the same creation is sent again under its operation, which starts it once at most. A slow
+ * Admin answers an unknown outcome just before the request times out, so it counts as the timeout.
+ */
 function retryableCreate(error: unknown): boolean {
   if (error instanceof TransportError) return true
-  if (error instanceof ResponseError) return error.code === 5000
+  if (error instanceof ResponseError)
+    return error.code === INTERNAL_ERROR || error.code === OUTCOME_UNKNOWN
   if (!(error instanceof ClientError)) return false
   const failure = (error as ClientError & { readonly failure?: unknown }).failure
   return failure === 'timeout' || failure === 'closed'

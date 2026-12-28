@@ -11,7 +11,12 @@ import type { ConnectionOptions } from '../../connection/target'
 import { withClientSession } from '../../connection'
 import { EffectFailure } from '../../connection/effect'
 import { acceptExecutionReceipt, type ExecutionReceipt } from '../../connection/execution'
-import { CREDENTIAL_REFUSED_HINT, credentialRefused, requestState } from '../../connection/reasons'
+import {
+  CREDENTIAL_REFUSED_HINT,
+  credentialRefused,
+  OUTCOME_UNKNOWN,
+  requestState,
+} from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { inviteOwnedInstance } from '../admin/instances'
 import { readInstances, resolveInstanceKey, type InstanceStore } from './bookmarks'
@@ -304,13 +309,14 @@ async function sendingInvitation<Value>(
     }
     if (
       cause.code === BACKEND_UNAVAILABLE ||
+      cause.code === OUTCOME_UNKNOWN ||
       cause.reason?.code === WORKFLOW_ENDPOINT_UNAVAILABLE
     ) {
       if (requestState(cause).kind === 'unknown') {
         throw new AstraleError(
           'INVITATION_SEND_UNAVAILABLE',
           `The account of ${request.email} is ready in the Instance, but its Shell did not confirm that the invitation started.`,
-          'Run the same command again: it keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
+          'It may have started: check whether the email arrived before you run the same command again. That keeps the account and its profile, and starts the invitation or, if it had started, sends its email again.',
           { cause },
         )
       }

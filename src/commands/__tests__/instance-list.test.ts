@@ -114,6 +114,11 @@ describe('Admin inventory failures', () => {
       hint: expect.stringContaining('Retry later'),
     })
 
+    // What Admin answers when a call it made was refused for now or ran out of time.
+    const unknown = failing(new ResponseError(5002, 'Outcome unknown.', INVOCATION), 2)
+    expect(await readAdminInventory(unknown, { sleep })).toEqual(['bryan'])
+    expect(delays.splice(0)).toEqual([100])
+
     const denied = failing(new ResponseError(2004, 'Access denied.', INVOCATION))
     await expect(readAdminInventory(denied, { sleep })).rejects.toThrow('Access denied.')
     expect(denied.attempts()).toBe(1)

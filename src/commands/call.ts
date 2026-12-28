@@ -1,3 +1,4 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { acceptImmutable, BoundaryError } from '@astrale-os/sdk/value'
@@ -22,6 +23,7 @@ import { RecordedFailure, reportingEffect } from '../connection/effect'
 import { renderPendingResult } from '../connection/errors'
 import { executionResultCommand, executionStatusCommand } from '../connection/execution'
 import { ExecutionPending, outcomeWithin, pendingSentence } from '../connection/outcome'
+import { OUTCOME_UNKNOWN } from '../connection/reasons'
 import { commandWait } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
@@ -325,8 +327,30 @@ export async function uploadCallFiles(
     checkFileContract(file.pointer, file.file, fileContract(schemaAt(input, file.pointer)))
   }
   const uploaded: Uploaded[] = []
-  for (const file of files) uploaded.push(await uploadFile(caller.session, file.file))
+  for (const { file } of files) {
+    uploaded.push(
+      await uploadFile(caller.session, file).catch((error: unknown) => {
+        throw uploadUnconfirmed(file.path, error)
+      }),
+    )
+  }
   return Object.freeze(uploaded)
+}
+
+/**
+ * An upload of unknown outcome says nothing of the call it serves, which was not sent. Any other
+ * failure is told as it is.
+ */
+function uploadUnconfirmed(path: string, error: unknown): unknown {
+  if (!(error instanceof ResponseError) || error.code !== OUTCOME_UNKNOWN) return error
+  // The client gives the failure of the last attempt as the cause of what they leave unknown.
+  const last = error.cause instanceof Error ? error.cause : error
+  return new AstraleError(
+    'FILE_UPLOAD_UNCONFIRMED',
+    `The upload of ${path} was not confirmed: ${last.message}`,
+    'The call was not sent. Run the same command again: the Kernel stores the same bytes once.',
+    { cause: error },
+  )
 }
 
 /**

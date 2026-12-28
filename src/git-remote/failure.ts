@@ -13,6 +13,7 @@ const ACCESS_DENIED = 2004
 const METHOD_NOT_FOUND = 3001
 const NOT_FOUND = 3002
 const LIMIT_EXCEEDED = 4003
+const OUTCOME_UNKNOWN = 5002
 
 /** Local codes that mean the CLI holds no usable sign-in for the instance. */
 const SIGNED_OUT_CODES = new Set([
@@ -124,6 +125,15 @@ export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFai
   )
 }
 
+/** The instance answered that the push may have arrived. */
+function pushUnconfirmed(context: FailureContext, cause: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'unavailable',
+    `${host(context.instanceUrl)} did not confirm this push, which may have arrived. Run \`git fetch\` and look for your commits before you push again.`,
+    { cause },
+  )
+}
+
 /** Word any failure of a git request: the helper prints this, never a stack. */
 export function gitFailure(error: unknown, context: FailureContext): GitRemoteFailure {
   if (error instanceof GitRemoteFailure) return error
@@ -146,6 +156,9 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
         return notInstalled(context, error)
       case LIMIT_EXCEEDED:
         return tooLarge(context, error)
+      // The Domain was reached, and what it did of a push is not known.
+      case OUTCOME_UNKNOWN:
+        if (context.service === 'receive-pack') return pushUnconfirmed(context, error)
     }
   }
   if (error instanceof AstraleError) {
