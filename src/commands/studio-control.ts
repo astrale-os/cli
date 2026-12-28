@@ -102,13 +102,7 @@ export function statusLines(studios: readonly StudioStatus[]): string[] {
 function workOf(work: readonly StudioWork[]): string {
   return work
     .map((item) =>
-      item.kind === 'agent-turn'
-        ? item.count === 1
-          ? 'an agent turn'
-          : `${item.count} agent turns`
-        : item.kind === 'publish'
-          ? `a Publish of ${item.domains.join(', ')}`
-          : 'a Project opening',
+      item.kind === 'publish' ? `a Publish of ${item.domains.join(', ')}` : 'a Project opening',
     )
     .join(', ')
 }
@@ -186,7 +180,7 @@ const stopCommand = {
     { flags: '--all', description: 'Stop every Studio a terminal or --background started' },
     {
       flags: '--force',
-      description: 'Stop it even while an agent turn or a Publish is under way',
+      description: 'Stop it even while a Publish is under way',
     },
     ...RAW_OUTPUT_OPTIONS,
   ],
@@ -194,8 +188,8 @@ const stopCommand = {
 Behavior:
   Stops the Studios open on the Project, whether \`astrale studio legacy\`
   runs them in a terminal or --background started them. The desktop app's
-  Studio is never stopped: it ends with the app. A Studio with an agent turn
-  or a Publish under way is left running, and the command fails, unless --force.
+  Studio is never stopped: it ends with the app. A Studio with a Publish
+  under way is left running, and the command fails, unless --force.
   Stopping what does not run succeeds and prints nothing.
 
   Prints one line per Studio stopped; --json prints { "stopped": [ { project,
