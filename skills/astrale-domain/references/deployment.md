@@ -182,7 +182,7 @@ An administrator of the Organization adds the domain and verifies its DNS at
 | `no-verified-domain` | Verify the origin or a parent of it. A Domain claimed before this rule has no Organization: its next version then gives it to the one that holds the deciding domain |
 | `not-organization-administrator` (claim only) | Claim as an administrator of the Organization that holds the domain (`--as`) |
 | `operator-domain` | Ask Astrale: an operator recorded the domain, for no Organization |
-| `proof-lost` | The Domain's Organization no longer holds the deciding domain: it verifies its domain again. If another Organization verified a more specific one, that Organization removes it, or yours verifies one more specific still |
+| `proof-lost` | The Domain's Organization no longer holds the deciding domain: it verifies its domain again. If another Organization verified a more specific one, that Organization removes it, or, when that domain is not the origin itself, yours verifies one more specific still |
 
 - `publish` does not print this refusal yet: it shows `REGISTRY_UNAVAILABLE: Admin did not give a
   usable answer (4001)`. For an origin outside Astrale's namespaces, check the proof before a rerun;
