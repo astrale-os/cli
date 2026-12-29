@@ -30,7 +30,11 @@ export type GitFailureKind =
   | 'not-found'
   | 'not-installed'
   | 'storage-unavailable'
+  | 'github-access'
+  | 'github-read-only'
+  | 'github-unavailable'
   | 'too-large'
+  | 'too-slow'
   | 'invalid-url'
   | 'unavailable'
 
@@ -39,7 +43,7 @@ export class GitRemoteFailure extends AstraleError {
   readonly kind: GitFailureKind
 
   constructor(kind: GitFailureKind, message: string, options?: ErrorOptions) {
-    super(`GIT_${kind.toUpperCase().replace('-', '_')}`, message, undefined, options)
+    super(`GIT_${kind.toUpperCase().replaceAll('-', '_')}`, message, undefined, options)
     this.kind = kind
   }
 }
@@ -77,12 +81,13 @@ export function signedOut(context: FailureContext, cause?: unknown): GitRemoteFa
   )
 }
 
+/** The caller may not, or not to push: whoever administers the repository shares it. */
 export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFailure {
-  const role = context.service === 'receive-pack' ? 'repository.writer' : 'repository.reader'
-  const action = context.service === 'receive-pack' ? 'push to' : 'read'
+  const [action, purpose] =
+    context.service === 'receive-pack' ? ['push to', ' for writing'] : ['read', '']
   return new GitRemoteFailure(
     'no-access',
-    `${capitalized(accountOf(context))} cannot ${action} this repository on ${host(context.instanceUrl)}. Ask an administrator of the instance for the ${role} role.`,
+    `${capitalized(accountOf(context))} cannot ${action} this repository on ${host(context.instanceUrl)}. Ask someone who administers it to share it with you${purpose}.`,
     { cause },
   )
 }
@@ -90,7 +95,7 @@ export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFai
 export function notFound(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'not-found',
-    `Repository not found, or ${accountOf(context)} cannot see it: ${context.path} on ${host(context.instanceUrl)}. If it exists, ask an administrator of the instance for the Studio's builder role. Otherwise check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
+    `Repository not found, or ${accountOf(context)} cannot see it: ${context.path} on ${host(context.instanceUrl)}. If it exists, ask someone who administers it to share it with you; for the instance's Domains, ask an administrator of the instance for the Studio's builder role. Otherwise check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
     { cause },
   )
 }
@@ -113,6 +118,40 @@ export function storageUnavailable(context: FailureContext, cause?: unknown): Gi
   )
 }
 
+/**
+ * The Repositories app reached for a repository that stays on GitHub, and says why it could not. Who
+ * administers that repository on GitHub decides, not an administrator of the instance.
+ */
+function githubFailure(
+  reason: string | undefined,
+  context: FailureContext,
+  cause: unknown,
+): GitRemoteFailure | undefined {
+  const instance = host(context.instanceUrl)
+  switch (reason) {
+    case 'GITHUB_ACCESS_LOST':
+      return new GitRemoteFailure(
+        'github-access',
+        `${instance} has no access to this GitHub repository. Someone who administers it on GitHub gives the access at https://console.astrale.ai/github, then try again.`,
+        { cause },
+      )
+    case 'GITHUB_READ_ONLY':
+      return new GitRemoteFailure(
+        'github-read-only',
+        `${instance} can only read this GitHub repository: it was given for reading, or it is archived on GitHub. Someone who administers it on GitHub changes the access at https://console.astrale.ai/github.`,
+        { cause },
+      )
+    case 'GITHUB_UNAVAILABLE':
+      return new GitRemoteFailure(
+        'github-unavailable',
+        `GitHub does not answer ${instance} right now. This is not your setup: try again later.`,
+        { cause },
+      )
+    default:
+      return undefined
+  }
+}
+
 /** The code of the reason a Kernel error carries, such as `DOMAIN_NOT_INSTALLED`. */
 function reasonCode(error: unknown): string | undefined {
   const reason = (error as { reason?: { code?: unknown } } | undefined)?.reason
@@ -127,11 +166,20 @@ export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFai
   )
 }
 
-/** The instance answered that the push may have arrived. */
+/** The credential ended while the pack was on its way: the refs were read with it just before. */
+function tooSlow(context: FailureContext, cause: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'too-slow',
+    `This push took more than five minutes to reach ${host(context.instanceUrl)}, which refused it. Push fewer commits at a time, or from a faster connection.`,
+    { cause },
+  )
+}
+
+/** Nobody knows whether the push arrived. */
 function pushUnconfirmed(context: FailureContext, cause: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'unavailable',
-    `${host(context.instanceUrl)} did not confirm this push, which may have arrived. Run \`git fetch\` and look for your commits before you push again.`,
+    `${host(context.instanceUrl)} did not confirm this push, which may have arrived. Run \`git fetch\` and look for your commits before you push again. A push has five minutes: if yours is large, push fewer commits at a time.`,
     { cause },
   )
 }
@@ -143,12 +191,18 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
   const reason = reasonCode(error)
   if (reason === 'DOMAIN_NOT_INSTALLED') return notInstalled(context, error)
   if (reason === 'REPOSITORY_STORAGE_UNAVAILABLE') return storageUnavailable(context, error)
+  if (reason === 'REPOSITORY_NOT_WRITABLE')
+    return noAccess({ ...context, service: 'receive-pack' }, error)
+  const github = githubFailure(reason, context, error)
+  if (github !== undefined) return github
   if (error instanceof ResponseError) {
     switch (error.code as number) {
       case AUTH_MISSING:
       case AUTH_INVALID:
       case AUTH_EXPIRED:
-        return signedOut(context, error)
+        return context.service === 'receive-pack' && context.phase === 'exchange'
+          ? tooSlow(context, error)
+          : signedOut(context, error)
       case ACCESS_DENIED:
         return noAccess(context, error)
       case NOT_FOUND:
@@ -179,6 +233,13 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
   if (/astrale (auth )?login|not signed in|no default identity/iu.test(message)) {
     return signedOut(context, error)
   }
+  // The connection was lost, or the wait was over, once the pack was on its way.
+  if (
+    !(error instanceof ResponseError) &&
+    context.service === 'receive-pack' &&
+    context.phase === 'exchange'
+  )
+    return pushUnconfirmed(context, error)
   return new GitRemoteFailure(
     'unavailable',
     `Astrale could not reach the repository on ${host(context.instanceUrl)}: ${message}`,

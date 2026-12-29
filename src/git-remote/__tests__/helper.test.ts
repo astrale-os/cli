@@ -4,7 +4,14 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { accountFor, connectionFor, runGitRemoteHelper } from '../helper'
+import { exchangeCredentialTtlSeconds } from '../../connection/lifetime'
+import {
+  accountFor,
+  connectionFor,
+  GIT_SESSION_TIMEOUT,
+  runGitRemoteHelper,
+  sessionRelay,
+} from '../helper'
 
 const URL_PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
 const GIT_URL = `astrale::https://marc.eu.astrale.ai${URL_PATH}`
@@ -203,6 +210,36 @@ test('connectionFor selects the bookmark of the instance, else its Kernel URL', 
     url: 'https://anna.eu.astrale.ai/api',
     timeout: '120000',
   })
+})
+
+test('a session asks no more of a credential than the five minutes it lives', () => {
+  expect(exchangeCredentialTtlSeconds(Number(GIT_SESSION_TIMEOUT))).toBeLessThan(5 * 60)
+})
+
+test('a request has the five minutes its credential lives, whatever the session has', async () => {
+  const sent: unknown[] = []
+  const relay = sessionRelay(
+    {
+      graph: { getOrThrow: async () => ({ id: 'repository-1' }) },
+      session: {
+        dispatch: async (_call: unknown, options: { timeoutMs?: number }) => {
+          sent.push(options.timeoutMs)
+          return { kind: 'binary', value: { mediaType: 'text/plain', body: null } }
+        },
+      },
+    } as never,
+    {
+      instanceUrl: 'https://marc.eu.astrale.ai',
+      origin: 'repositories.astrale.ai',
+      path: URL_PATH,
+    } as never,
+  )
+  await relay({
+    service: 'receive-pack',
+    phase: 'exchange',
+    body: new Uint8Array(),
+  } as never)
+  expect(sent).toEqual([300_000])
 })
 
 test('accountFor words the identity named, before the one the instance records', async () => {
