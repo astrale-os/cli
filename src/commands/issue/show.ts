@@ -15,7 +15,7 @@ export async function showReportedIssueCommand(
 ): Promise<ReportedIssue> {
   return withReporter(
     options,
-    async (reporter) => findReportedIssue(await reporter.issues(), reference),
+    async (reporter) => findReportedIssue((await reporter.issues()).issues, reference),
     dependencies,
   )
 }
