@@ -36,7 +36,10 @@ mock.module('../issue/session', () => ({
     action({
       issues: async () => {
         if (unread !== undefined) throw unread
-        return [{ id: 'issue-1', reference: 'DEV-12' }]
+        return {
+          origin: 'issues.astrale.app',
+          issues: [{ id: 'issue-1', reference: 'DEV-12' }],
+        }
       },
       call: send,
     }),
