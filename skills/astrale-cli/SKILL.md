@@ -137,6 +137,8 @@ instance runs. Reinstalling the running release changes nothing.
   development loop), `--allow-issuer-change=<origin>` for any other change.
 - The compatibility pre-check is advisory: it proposes the grouped install that fixes broken
   dependents; the Kernel still decides.
+- `domain install <reference> --dry-run` asks whether that install would be accepted now and installs
+  nothing: exit 0 yes or nothing to install, 2 no, 5 another schema change is active, 75 ask again.
 - A Domain's schedules (`onSchedule`) run on the instance as the Domain: the CLI lists new and
   changed ones and asks once at a terminal (`--yes` in automation).
 - `uninstall` is safe by default and refused while the Domain's Classes hold facts; `--destructive`

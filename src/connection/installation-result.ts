@@ -144,6 +144,8 @@ export interface LifecycleContext {
   readonly entries?: number
   /** The install opens a Root maintenance session. */
   readonly maintenance?: true
+  /** The install was only asked about: its command says itself that nothing was installed. */
+  readonly dryRun?: true
   /** The Execution the Kernel answered for the operation; absent when it never answered one. */
   readonly started?: NodeId
   /** The Kernel's `replayed` marker on that answer, as it sent it; absent when it sent none. */
@@ -381,7 +383,7 @@ export function completedExecutionLine(installation: Installation | Uninstallati
 const DONE = { install: 'installed', uninstall: 'uninstalled' } as const
 
 /** The recorded end of a change that had stopped, which the Kernel ended itself: no refusal. */
-const STOPPED = 'SCHEMA_CHANGE_TIMED_OUT'
+export const STOPPED = 'SCHEMA_CHANGE_TIMED_OUT'
 
 /**
  * Present an install or uninstall that ended without a result, from its admitted Execution status:
@@ -444,7 +446,7 @@ export function renderIncompleteInstallation(
   for (const line of explained?.lines ?? []) log.dim(`  ${line}`)
   for (const line of expired) log.dim(`  ${line}`)
   if (replayed !== undefined) log.dim(`  ${replayed}`)
-  if (outcome?.kind === 'failed') {
+  if (outcome?.kind === 'failed' && context?.dryRun !== true) {
     log.dim(
       outcome.error.code === STOPPED
         ? `  The Kernel ended the ${error.kind}, which had not committed: nothing was ${DONE[error.kind]}.`
@@ -461,7 +463,7 @@ export function renderIncompleteInstallation(
       `  Repair session is waiting for command:${status.detail.command}. Read its status before applying or cancelling.`,
     )
   }
-  if (recovery !== undefined && replayed === undefined) {
+  if (recovery !== undefined && replayed === undefined && context?.dryRun !== true) {
     log.dim(
       ended
         ? `  operation: ${recovery.operation} is used: this ${outcome.kind === 'failed' ? 'failure' : 'cancellation'} is its final outcome.`
@@ -469,7 +471,8 @@ export function renderIncompleteInstallation(
     )
   }
   if (!lost) log.dim(`  Read this run: ${observe}`)
-  if (fresh !== undefined) log.dim(`  Try again with a fresh operation: ${fresh}`)
+  if (fresh !== undefined)
+    log.dim(`  ${context?.dryRun ? 'Ask again' : 'Try again with a fresh operation'}: ${fresh}`)
 }
 
 /**
@@ -731,7 +734,7 @@ export function outcomeKnown(context: LifecycleContext, error: unknown): boolean
  * named may already name a request sent elsewhere, so it is kept.
  */
 export function notStarted(
-  { lifecycle, recovery }: LifecycleContext,
+  { lifecycle, recovery, dryRun }: LifecycleContext,
   { recordedNothing }: Extract<RequestState, { readonly kind: 'refused' }>,
 ): FailureNotes {
   const { operation, named } = recovery
@@ -743,12 +746,14 @@ export function notStarted(
       operation,
       ...(named === true ? { resend: again } : { fresh: again }),
     },
-    lines: [
-      recordedNothing === true
-        ? `Not started: the Kernel refused this ${lifecycle} before creating an Execution, so operation ${operation} was not used.`
-        : `Not started: the Kernel refused this ${lifecycle} and ran nothing of it.`,
-      `Run it again once that is resolved: ${again}`,
-    ],
+    lines: dryRun
+      ? [`Ask again once that is resolved: ${again}`]
+      : [
+          recordedNothing === true
+            ? `Not started: the Kernel refused this ${lifecycle} before creating an Execution, so operation ${operation} was not used.`
+            : `Not started: the Kernel refused this ${lifecycle} and ran nothing of it.`,
+          `Run it again once that is resolved: ${again}`,
+        ],
   }
 }
 
@@ -883,7 +888,7 @@ function installDataInvalid(
   )
   if (fresh !== undefined && !fresh.includes('--mode')) {
     lines.push(
-      `Or repair it in a Root maintenance session, the Instance closed meanwhile: ${fresh} --mode maintenance`,
+      `Or repair it in a Root maintenance session, the Instance closed meanwhile: ${fresh.replace(' --dry-run', '')} --mode maintenance`,
     )
   }
   const count = `${broken}${truncated ? ' or more' : ''}`
