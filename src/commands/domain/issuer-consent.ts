@@ -177,7 +177,7 @@ interface UnconsentedIssuerChange {
  * to, all of them at once (CT24 `details.origins`), refused before any install is sent.
  */
 class IssuerChangeNotConsentedError extends AstraleError {
-  constructor(changes: readonly [IssuerChange, ...IssuerChange[]]) {
+  constructor(changes: readonly [IssuerChange, ...IssuerChange[]], dryRun = false) {
     const [first] = changes
     const kind = (change: IssuerChange) =>
       change.line === 'same' ? 'a new deployment of the same line' : 'another line'
@@ -197,7 +197,7 @@ class IssuerChangeNotConsentedError extends AstraleError {
               .map((change) => `${change.origin} ${change.from} -> ${change.to} (${kind(change)})`)
               .join('; ') +
             '.',
-      `Pass ${flags.join(' ')}, or run interactively to confirm` +
+      `Pass ${flags.join(' ')}${dryRun ? '' : ', or run interactively to confirm'}` +
         (changes.some((change) => change.line === 'cross')
           ? '; --allow-issuer-change alone covers only a new deployment of the same line.'
           : '.'),
@@ -221,14 +221,14 @@ class IssuerChangeNotConsentedError extends AstraleError {
  * Admit every planned issuer change of one install: first by the flags, then, for the rest, by
  * the operator typing each origin at a terminal. Nothing is asked without one, nor in machine
  * mode or when the command's `gate` opts out of prompts (--ci, --no-prompt, or their programmatic
- * options). Whatever stays unconsented, the declined change and every change not asked yet, is
+ * options), nor for a dry run. Whatever stays unconsented, the declined change and every change not asked yet, is
  * refused in one error before any install is sent.
  */
 export async function admitIssuerChanges(
   changes: readonly IssuerChange[],
   consent: IssuerChangeConsent,
   machine: boolean,
-  gate: PromptGate = {},
+  gate: PromptGate & { readonly dryRun?: boolean } = {},
   confirm: (
     banner: string,
     expected: string,
@@ -246,8 +246,8 @@ export async function admitIssuerChanges(
     }
   }
   const [first] = unconsented
-  if (first !== undefined && (machine || !canPrompt(gate))) {
-    throw new IssuerChangeNotConsentedError([first, ...unconsented.slice(1)])
+  if (first !== undefined && (machine || gate.dryRun || !canPrompt(gate))) {
+    throw new IssuerChangeNotConsentedError([first, ...unconsented.slice(1)], gate.dryRun)
   }
   for (const [index, change] of unconsented.entries()) {
     if (!(await confirm(issuerChangeBanner(change, consent), change.origin, gate))) {

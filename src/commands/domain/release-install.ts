@@ -8,7 +8,6 @@ import type {
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
-import { ResponseError } from '@astrale-os/sdk/client'
 import { parseReference } from '@astrale-os/sdk/versioning'
 import chalk from 'chalk'
 
@@ -29,7 +28,6 @@ import {
   announcingLifecycle,
   answerMembers,
   completedExecutionLine,
-  IncompleteInstallation,
   installationResult,
   openSessionReport,
   renderOpenSession,
@@ -41,7 +39,6 @@ import {
   stillRunning,
   type Lifecycle,
 } from '../../connection/installation-result'
-import { reasonCode } from '../../connection/reasons'
 import { commandWait } from '../../connection/session'
 import { targetFlags } from '../../connection/target'
 import { AstraleError } from '../../errors'
@@ -55,7 +52,8 @@ import {
 import { shellCommand } from '../../lib/shell-command'
 import { log } from '../../lib/terminal/log'
 import { isMachine, output } from '../../lib/terminal/output'
-import { exitWithInstallFailure, runInstallCall } from './install-call'
+import { exitWithInstallFailure, predictedRefusal, runInstallCall } from './install-call'
+import { askInstall, DRY_RUN_ASKS } from './install-dry-run'
 import {
   isAbsentDomain,
   precheckInstall,
@@ -107,6 +105,8 @@ export type ReferenceInstallOpts = KernelCommandOpts &
     readonly validationCounts?: 'sample' | 'exact'
     readonly wait?: boolean
     readonly operation?: string
+    /** `--dry-run`: ask whether the install would be accepted; nothing is installed. */
+    readonly dryRun?: boolean
     readonly token?: string
     /** Every `--allow-issuer-change` occurrence: `''` without an origin, else the origin it names. */
     readonly allowIssuerChange?: readonly string[]
@@ -250,6 +250,7 @@ export async function installByReference(
   dependencies: Partial<ReferenceInstallDependencies> = {},
 ): Promise<void> {
   const deps = { ...defaultDependencies, ...dependencies }
+  if (opts.dryRun) refuseDryRunFlags(opts)
   const consent = issuerChangeConsent(opts.allowIssuerChange, opts.revokePrevious)
   const written = references.map((reference): WrittenReference =>
     isVersionReference(reference)
@@ -334,18 +335,33 @@ async function planning(
     for (const { publication } of sources) {
       if (publication?.yanked === true) {
         log.warn(
-          `${publication.origin} ${publication.version} is yanked: it is installed only because ${publication.reference} names it exactly.`,
+          `${publication.origin} ${publication.version} is yanked: ${opts.dryRun ? 'it is accepted' : 'it is installed'} only because ${publication.reference} names it exactly.`,
         )
       }
     }
   }
 
   return async ({ session, target, identity }) =>
-    installReleases(session, sources, await session.schema.installed(), {
+    (opts.dryRun ? askReleases : installReleases)(session, sources, {
       ...run,
       instance: instanceName(opts, target),
       sender: sender(target, identity),
     })
+}
+
+/** The flags that contradict one question, answered now, under an operation of its own. */
+function refuseDryRunFlags(opts: ReferenceInstallOpts): void {
+  const refused =
+    opts.mode === 'maintenance'
+      ? '--mode maintenance'
+      : opts.operation !== undefined
+        ? '--operation'
+        : opts.wait === false
+          ? '--no-wait'
+          : undefined
+  if (refused !== undefined) {
+    throw new AstraleError('INVALID_FLAG', `--dry-run cannot be used with ${refused}.`)
+  }
 }
 
 /** What every step of one install shares. */
@@ -358,6 +374,8 @@ interface InstallRun {
   readonly instance: string
   /** The Instance and the identity its saved request names. */
   readonly sender: Pick<SavedInstall, 'instance' | 'identity'>
+  /** The plan was already shown: this one is made again without showing it. */
+  readonly shown?: true
 }
 
 /** The instance an install targets, named as the operator selected it. */
@@ -386,20 +404,84 @@ const WATCH_PAUSE_MS = 1_000
 /** What a status read of a session watch has past the command's deadline to come back. */
 const WATCH_READ_GRACE_MS = 1_000
 
-/** Plan one install from what its references serve and what is installed now, then send it. */
+/** How long a dry run waits for its answer before it reads its status. */
+const FIRST_ANSWER_MS = 1_000
+
+/** One install as it is sent, with what only its plan knows. */
+interface InstallPlan {
+  readonly saved: SavedInstall
+  readonly planned: {
+    readonly before: readonly InstalledRelease[]
+    readonly precheck: InstallPrecheck
+  }
+}
+
+/** Plan one install, then send it. */
 async function installReleases(
   session: ClientSession,
   sources: readonly ReleaseSource[],
-  before: readonly InstalledRelease[],
   run: InstallRun,
 ): Promise<InstallFailure | undefined> {
+  const plan = await planInstall(session, sources, run)
+  return 'error' in plan ? plan : sendInstall(session, plan, run)
+}
+
+/**
+ * Plan one install, then ask whether the Kernel would accept it (`--dry-run`). An answer that says
+ * nothing of it, because the Instance or its Kernel changed meanwhile, is asked for again from a new
+ * plan and under a new operation, {@link DRY_RUN_ASKS} times in all.
+ */
+async function askReleases(
+  session: ClientSession,
+  sources: readonly ReleaseSource[],
+  run: InstallRun,
+): Promise<InstallFailure | undefined> {
+  const { opts, deps } = run
+  let spent = 0
+  for (let ask = 1; ; ask += 1) {
+    const plan = await planInstall(
+      session,
+      sources,
+      ask === 1 ? run : { ...run, operation: deps.createOperationId(), shown: true },
+    )
+    if ('error' in plan) return plan
+    const { saved, planned } = plan
+    const { wait, options } = commandWait(opts.timeout, spent)
+    const began = deps.now()
+    const asked = await askInstall(opts, {
+      saved,
+      ...planned,
+      last: ask === DRY_RUN_ASKS,
+      recovery: installRecovery(saved, opts),
+      guards: installGuards(saved),
+      // The first answer is waited for; past it the status is read, which shows a lost run at once.
+      call: async (started) => {
+        const waitMs = Math.min(wait.waitMs, FIRST_ANSWER_MS)
+        const answer = await deps
+          .lifecycle(session, started)
+          .install(sentRequest(saved, opts, waitMs), options)
+        return watchSession(session, answer, began + wait.waitMs, deps)
+      },
+    })
+    if (asked !== 'again') return asked
+    spent += deps.now() - began
+  }
+}
+
+/** Plan one install from what its references serve and what is installed now. */
+async function planInstall(
+  session: ClientSession,
+  sources: readonly ReleaseSource[],
+  run: InstallRun,
+): Promise<InstallPlan | InstallFailure> {
   const { operation, consent, opts } = run
-  const machine = isMachine(opts)
+  const before = await session.schema.installed()
+  const machine = isMachine(opts) || run.shown === true
   const knownIssuers = new Map(before.map(({ origin, issuer }) => [origin, issuer]))
   let roots: readonly PlannedRoot[]
   let states: readonly PlannedState[]
   try {
-    roots = plannedRoots(sources, await readServed(sources, run.deps, machine))
+    roots = plannedRoots(sources, await readServed(sources, run.deps, machine, opts.dryRun))
     refuseRepeated(roots.map(({ origin, source }) => [origin, source.reference]))
     refuseUnknownConsentOrigins(consent, roots)
     states = await Promise.all(
@@ -427,7 +509,7 @@ async function installReleases(
   const precheck = await precheckReferences(session, roots, before, changes, run).catch(() =>
     failedPrecheck(roots),
   )
-  if (!machine) presentPrecheck(precheck)
+  if (!machine) presentPrecheck(precheck, opts.dryRun)
   try {
     await admitIssuerChanges(
       changes.filter((change): change is IssuerChange => change !== undefined),
@@ -450,7 +532,7 @@ async function installReleases(
   try {
     await confirmSchedules(schedules, {
       subject: installSubject(roots),
-      yes: opts.yes === true,
+      yes: opts.yes === true || opts.dryRun === true,
       machine,
       gate: opts,
       ask: run.deps.ask,
@@ -459,29 +541,25 @@ async function installReleases(
     return { error, render: 'input' }
   }
 
-  return sendInstall(
-    session,
-    {
-      saved: {
-        version: 1,
-        lifecycle: 'install',
-        ...run.sender,
-        request: plannedRequest(
-          operation,
-          opts,
-          roots.map(({ source, expected }, index) => ({
-            url: source.url,
-            digest: expected?.release,
-            ...states[index]!,
-          })),
-          consent,
-        ),
-        references: plannedReferences(roots, before, changes, consent),
-      },
-      planned: { before, precheck },
+  return {
+    saved: {
+      version: 1,
+      lifecycle: 'install',
+      ...run.sender,
+      request: plannedRequest(
+        operation,
+        opts,
+        roots.map(({ source, expected }, index) => ({
+          url: source.url,
+          digest: expected?.release,
+          ...states[index]!,
+        })),
+        consent,
+      ),
+      references: plannedReferences(roots, before, changes, consent),
     },
-    run,
-  )
+    planned: { before, precheck },
+  }
 }
 
 /**
@@ -519,38 +597,64 @@ function plannedRequest(
 }
 
 /**
+ * The request as the Kernel receives it, the only one this command sends: with `--dry-run` it always
+ * says so, and nothing else in it differs. The delivery token joins it only here, so what is saved
+ * never holds it.
+ */
+function sentRequest(
+  { request }: SavedInstall,
+  { dryRun, token }: ReferenceInstallOpts,
+  waitMs: number,
+): InstallRequest {
+  return {
+    ...request,
+    ...(dryRun ? { dryRun: true } : {}),
+    waitMs,
+    domains: request.domains.map((root) =>
+      token === undefined ? root : { ...root, release: { ...root.release, token } },
+    ),
+  } as unknown as InstallRequest
+}
+
+/** What the request expects of the Domains it installs. */
+function installGuards({ request, references }: SavedInstall) {
+  return {
+    revisions: request.domains.flatMap(({ currentRevision }) => currentRevision ?? []),
+    releases: request.domains.flatMap(({ release }) => release.digest ?? []),
+    consents: consentedOrigins(references),
+    addresses: request.domains.map(({ release }) => release.url),
+  }
+}
+
+/**
+ * The commands that ask for this install again. A version is named by the exact one it resolved to:
+ * a line could resolve to a newer version meanwhile.
+ */
+function installRecovery({ request, references }: SavedInstall, opts: ReferenceInstallOpts) {
+  return operationRecovery({
+    operation: request.operation,
+    fresh: installCommand(references.map(exactName), opts, consentedOrigins(references)),
+    named: opts.operation !== undefined,
+    target: targetFlags(opts),
+  })
+}
+
+/**
  * Send one install, planned now or saved when its operation was first sent, wait for its outcome
  * and present it. `planned` is what only the plan knows; without it, the request is the saved one.
  */
 async function sendInstall(
   session: ClientSession,
-  {
-    saved,
-    planned,
-  }: {
-    readonly saved: SavedInstall
-    readonly planned?: {
-      readonly before: readonly InstalledRelease[]
-      readonly precheck: InstallPrecheck
-    }
-  },
+  { saved, planned }: Pick<InstallPlan, 'saved'> & Partial<InstallPlan>,
   { opts, deps }: Pick<InstallRun, 'opts' | 'deps'>,
 ): Promise<InstallFailure | undefined> {
   const { request, references } = saved
   const { operation } = request
-  const { token } = opts
   const machine = isMachine(opts)
   const precheck = planned === undefined ? {} : { precheck: planned.precheck }
   // --timeout bounds the whole install, its wait included; --no-wait answers at once.
   const { wait, options } = commandWait(opts.timeout)
-  // The delivery token joins the request only here, so what is saved never holds it.
-  const sent = {
-    ...request,
-    waitMs: opts.wait === false ? 0 : wait.waitMs,
-    domains: request.domains.map((root) =>
-      token === undefined ? root : { ...root, release: { ...root.release, token } },
-    ),
-  } as unknown as InstallRequest
+  const sent = sentRequest(saved, opts, opts.wait === false ? 0 : wait.waitMs)
   let mismatched: readonly InstallReference[] = []
   const failure = await runInstallCall<InstallAnswer>(opts, {
     label:
@@ -560,20 +664,8 @@ async function sendInstall(
     operations: deps.operations,
     saved,
     again: planned === undefined,
-    guards: {
-      revisions: request.domains.flatMap(({ currentRevision }) => currentRevision ?? []),
-      releases: request.domains.flatMap(({ release }) => release.digest ?? []),
-      consents: consentedOrigins(references),
-      addresses: request.domains.map(({ release }) => release.url),
-    },
-    // A version is named again by the exact one it resolved to: a line could resolve to a newer
-    // version meanwhile.
-    recovery: operationRecovery({
-      operation,
-      fresh: installCommand(references.map(exactName), opts, consentedOrigins(references)),
-      named: opts.operation !== undefined,
-      target: targetFlags(opts),
-    }),
+    guards: installGuards(saved),
+    recovery: installRecovery(saved, opts),
     call: async (started) => {
       const deadline = deps.now() + wait.waitMs
       let installation: Installation
@@ -663,22 +755,10 @@ async function sendInstall(
     },
   })
   if (failure !== undefined) {
-    // Only a refusal the pre-check predicts is shown beside it, and only one that ended this
-    // install: beside an unknown outcome, the proposed install could be a second one.
-    const predicted = [
-      'SCHEMA_ARTIFACT_INVALID',
-      'SCHEMA_DEPENDENCY_INCOMPATIBLE',
-      'SCHEMA_DEPENDENTS_INCOMPATIBLE',
-    ].includes(
-      failure.error instanceof IncompleteInstallation &&
-        failure.error.installation.status.outcome?.kind === 'failed'
-        ? failure.error.installation.status.outcome.error.code
-        : failure.error instanceof ResponseError
-          ? (reasonCode(failure.error.reason) ?? '')
-          : '',
-    )
+    // Only a refusal that ended this install: beside an unknown outcome, the proposed install could
+    // be a second one.
     const ended = failure.lifecycle !== undefined && outcomeKnown(failure.lifecycle, failure.error)
-    return predicted && ended ? { ...failure, ...precheck } : failure
+    return ended && predictedRefusal(failure.error) ? { ...failure, ...precheck } : failure
   }
   if (mismatched.length > 0) return { error: pinMismatchError(mismatched), render: 'input' }
   return undefined
@@ -695,6 +775,7 @@ async function readServed(
   sources: readonly ReleaseSource[],
   deps: ReferenceInstallDependencies,
   machine: boolean,
+  dryRun = false,
 ): Promise<readonly (ServedDeployment | undefined)[]> {
   let deadline: number | undefined
   return Promise.all(
@@ -715,9 +796,11 @@ async function readServed(
           if (!machine) {
             log.warn(
               `Could not read what ${url} serves (${error instanceof Error ? error.message : 'unreadable'}) — ` +
-                (publication === undefined
-                  ? 'installing it without an expected release digest; the installed pin is reported after install.'
-                  : `installing it with the release digest ${publication.origin} ${publication.version} names; the Kernel refuses any other release.`),
+                (dryRun
+                  ? 'the Kernel reads it itself.'
+                  : publication === undefined
+                    ? 'installing it without an expected release digest; the installed pin is reported after install.'
+                    : `installing it with the release digest ${publication.origin} ${publication.version} names; the Kernel refuses any other release.`),
             )
           }
           return undefined
@@ -997,7 +1080,7 @@ function failedPrecheck(roots: readonly PlannedRoot[]): InstallPrecheck {
  * The pre-check for a human, before the install is sent: what the engine predicts the Kernel will
  * refuse, the grouped install that would pass, and what it could not evaluate.
  */
-function presentPrecheck(precheck: InstallPrecheck): void {
+function presentPrecheck(precheck: InstallPrecheck, dryRun = false): void {
   for (const finding of precheck.invalid) {
     log.warn(
       `Pre-check: ${finding.origin} is invalid on the closure it was built against ` +
@@ -1050,6 +1133,8 @@ function presentPrecheck(precheck: InstallPrecheck): void {
         `${count === 1 ? 'its' : 'their'} installed Schema, or one it imports, is not readable here, or the SDK could not judge it.`,
     )
   }
+  // The Kernel's own answer follows a dry run at once.
+  if (dryRun) return
   if (
     precheck.invalid.length > 0 ||
     precheck.dependencies.length > 0 ||
@@ -1141,7 +1226,7 @@ function warnUnreadableConsentOrigins(
 }
 
 /**
- * Follow a maintenance session until it awaits Root's command, ends or pauses, within `deadline`,
+ * Follow an install until it ends or pauses, or its session awaits Root's command, within `deadline`,
  * at the pace of the Kernel client's `installation.watch`: each status read follows the last one
  * after a quarter of the time watched, never less than that read took nor 1 ms, and never more
  * than a second, so the session is seen within a quarter of the time it took to await. A session
@@ -1261,6 +1346,7 @@ function installCommand(
     'domain',
     'install',
     ...references,
+    ...(opts.dryRun ? ['--dry-run'] : []),
     ...flag('--mode', opts.mode),
     ...flag('--validation-scope', opts.validationScope),
     ...flag('--validation-counts', opts.validationCounts),

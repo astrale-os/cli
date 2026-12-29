@@ -42,6 +42,13 @@ Behavior:
   the Kernel recorded, the CLI prints the commands that follow it instead
   (--json: "execution", "follow", "observe").
 
+  --dry-run asks the Kernel whether this same install would be accepted now, and
+  installs nothing; the Domain's server still receives POST /install. Nothing
+  is confirmed or saved. Exit 0: accepted, or nothing to install; 2: refused, 5
+  while another schema change is active; 75: could not be told, ask again; 1:
+  not asked, or a Kernel too old to answer. --json: "dryRun": true and "answer":
+  "yes" or "nothing" on stdout, "no" or "unknown" on stderr.
+
   --mode maintenance opens a Root-only repair session; other callers are
   blocked while it is open. The CLI watches it within --timeout while it
   drains the Instance, until it awaits its first command, then prints the
@@ -119,6 +126,7 @@ Examples:
   $ astrale domain installation apply <execution-id> -i staging --as root --json
   $ astrale execution result <execution-id> --wait -i staging --as root --json
   $ astrale domain install issues.astrale.ai@1.5 -i acme-prod            # highest stable 1.5.x
+  $ astrale domain install crm.acme.dev@1.5.0 -i acme-prod --dry-run     # would it be accepted?
   $ astrale domain install crm.acme.dev@1.5.0 https://employees.example -i staging  # mixed, atomic
   $ astrale domain install https://crm.workers.dev -i staging            # one URL, to the instance kernel
   $ astrale domain install https://agencies.example https://employees.example -i staging  # grouped, atomic
@@ -154,6 +162,10 @@ Examples:
     {
       flags: '--no-wait',
       description: 'Return the durable execution state without waiting for completion',
+    },
+    {
+      flags: '--dry-run',
+      description: 'Ask whether this install would be accepted, without installing',
     },
     {
       flags: '--token <token>',

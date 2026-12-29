@@ -1,5 +1,6 @@
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
+import { ResponseError } from '@astrale-os/sdk/client'
 import chalk from 'chalk'
 
 import type { KernelCommandOpts, OperationRecovery } from '../../connection'
@@ -12,9 +13,11 @@ import { notSent } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
 import {
   failureExitCode,
+  IncompleteInstallation,
   outcomeKnown,
   renderInterruptedWait,
 } from '../../connection/installation-result'
+import { reasonCode } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { formatElapsed } from '../../lib/terminal/format'
 import { fatal, log, spinner } from '../../lib/terminal/log'
@@ -39,8 +42,12 @@ export interface InstallFailure {
    * under the refusal.
    */
   readonly precheck?: InstallPrecheck
-  /** The exit status of an `input` failure, when it is not 1. */
+  /** The exit status, when the failure alone does not decide it. */
   readonly exitCode?: number
+  /** Members `--json` adds beside the failure. */
+  readonly fields?: Readonly<Record<string, unknown>>
+  /** What a human reads above the failure. */
+  readonly headline?: string
 }
 
 /**
@@ -145,6 +152,24 @@ export async function runInstallCall<Result>(
 }
 
 /**
+ * Whether the Kernel refused for what the pre-check predicts: only then is the pre-check shown beside
+ * the refusal.
+ */
+export function predictedRefusal(error: unknown): boolean {
+  const code =
+    error instanceof IncompleteInstallation && error.installation.status.outcome?.kind === 'failed'
+      ? error.installation.status.outcome.error.code
+      : error instanceof ResponseError
+        ? reasonCode(error.reason)
+        : undefined
+  return [
+    'SCHEMA_ARTIFACT_INVALID',
+    'SCHEMA_DEPENDENCY_INCOMPATIBLE',
+    'SCHEMA_DEPENDENTS_INCOMPATIBLE',
+  ].includes(code ?? '')
+}
+
+/**
  * Render one install or uninstall failure and exit: 2 for an Execution that ended `failed`, 5 for a
  * conflict over its operation or while another schema change is active, else 1.
  */
@@ -156,14 +181,22 @@ export async function exitWithInstallFailure(
   if (failure.render === 'input' && failure.error instanceof AstraleError)
     fatal(failure.error, { ...opts, exitCode: failure.exitCode })
   const machine = isMachine(opts)
+  if (!machine && failure.headline !== undefined) log.warn(failure.headline)
   await formatKernelError(failure.error, machine, undefined, opts.debug, {
-    ...(failure.lifecycle === undefined
-      ? { notes: notSent(lifecycle) }
-      : { lifecycle: failure.lifecycle }),
-    ...(failure.precheck === undefined ? {} : { fields: { precheck: failure.precheck } }),
+    ...(failure.lifecycle !== undefined
+      ? { lifecycle: failure.lifecycle }
+      : failure.fields === undefined
+        ? { notes: notSent(lifecycle) }
+        : {}),
+    fields: {
+      ...failure.fields,
+      ...(failure.precheck === undefined ? {} : { precheck: failure.precheck }),
+    },
   })
   if (!machine && failure.precheck?.command !== undefined) {
     log.dim(`  The pre-check proposes: ${failure.precheck.command}`)
   }
-  process.exit(failure.render === 'kernel' ? failureExitCode(failure.error) : 1)
+  process.exit(
+    failure.exitCode ?? (failure.render === 'kernel' ? failureExitCode(failure.error) : 1),
+  )
 }

@@ -409,6 +409,9 @@ with `astrale domain versions <origin>`, and install `<origin>@<version>` or dep
 list` lists the selected instance's readable installed releases, using the active instance unless
 `-i` or `--url` selects one explicitly.
 
+`astrale domain install <reference> --dry-run` asks whether that install or update would be accepted
+now, without installing it (exit 0 yes, 2 no, 75 ask again).
+
 ## Fleet selection
 
 `instance list` shows the instances of every organization you belong to, read from the sign-in
