@@ -73,7 +73,7 @@ This combined example stands for separate Schema owner files; imports between th
 
 ```ts
 import { S, ShellSchema } from '@astrale-domains/shell'
-import type { NamedPolicy, NodeClass } from '@astrale-os/sdk/schema'
+import type { NamedPolicy, NodeClass, Policy } from '@astrale-os/sdk/schema'
 import {
   K,
   KernelSchema,
@@ -106,7 +106,7 @@ export const Role = nodeClass({
   policies: {
     read: ({ anyOf, check, ref, self }) =>
       anyOf(check(hasRole, ref(K.core.nodes['authority.reader'].ref)), check(hasRole, self)),
-    traverse: true,
+    traverse: true, // every caller learns that each Role exists, as for Kernel Roles
   },
 })
 
@@ -116,7 +116,7 @@ const role = (name: string) =>
 export const roles = {
   administrator: role('administrator'),
   reader: role('reader'),
-  worker_operator: role('worker_operator'),
+  'worker.operator': role('worker.operator'),
 }
 
 // schema/modules/employee/classes/employee.ts: the business record, not an Identity.
@@ -131,8 +131,18 @@ export const Employee = nodeClass({
   policies: {
     read: ({ anyOf, check, ref, self }) =>
       anyOf(check(hasRole, ref(roles.reader)), check(signsInAsEmployee, { employee: self })),
-    traverse: true,
+    // The same rule: `true` would tell every caller that each Employee exists.
+    traverse: ({ anyOf, check, ref, self }) =>
+      anyOf(check(hasRole, ref(roles.reader)), check(signsInAsEmployee, { employee: self })),
   },
+})
+
+// schema/modules/employee/policies/is-account.ts: an Edge Policy on the end `account`.
+// Typed `Policy`, it is checked on `self`, the Edge.
+export const isAccount: Policy = policy({
+  description: 'The caller is the Shell account this Edge links.',
+  input: { target: S.classes.User },
+  match: ({ input, sameNode, subject }) => sameNode(subject, input.target),
 })
 
 // schema/modules/employee/classes/holds-account.ts: deleting the account keeps the record.
@@ -142,6 +152,12 @@ export const holds_account = edgeClass.directed({
   description: 'The Shell account this Employee signs in with.',
   source: { as: 'employee', accepts: [Employee], outgoing: '0..1', onDelete: 'detach' },
   target: { as: 'account', accepts: [S.classes.User], incoming: '0..1', onDelete: 'detach' },
+  policies: {
+    read: ({ anyOf, check, ref, self }) =>
+      anyOf(check(hasRole, ref(roles.reader)), check(isAccount, self)),
+    traverse: ({ anyOf, check, ref, self }) =>
+      anyOf(check(hasRole, ref(roles.reader)), check(isAccount, self)),
+  },
 })
 
 // schema/modules/employee/policies/signs-in-as-employee.ts: "it is me".
@@ -152,11 +168,27 @@ export const signsInAsEmployee: NamedPolicy<'employee'> = policy({
     edge(holds_account, { employee: input.employee, account: subject }),
 })
 
+// schema/modules/team/policies/belongs-to-team.ts
+export const belongsToTeam: NamedPolicy<'team'> = policy({
+  description: 'The caller is this Team or belongs to it, at any depth.',
+  input: { team: () => Team },
+  match: ({ input, sameNode, subject }) => sameNode(subject, input.team),
+})
+
 // schema/modules/team/classes/team.ts: a business grouping that holds Roles.
 export const Team = nodeClass({
   icon: classIcon.lucide(Users),
   extends: [K.classes.Identity, K.classes.Named, K.classes.Descriptable, K.classes.Timestamped],
-  policies: { read: ({ check, ref }) => check(hasRole, ref(roles.reader)), traverse: true },
+  policies: {
+    read: ({ check, ref }) => check(hasRole, ref(roles.reader)),
+    // Whoever reads also traverses. Shell walks memberships as `authority.reader` to protect a group
+    // that holds a Role, and its administrators hold it too; a member reaches the Views of its Team.
+    traverse: ({ anyOf, check, ref, self }) =>
+      anyOf(
+        check(hasRole, ref(K.core.nodes['authority.reader'].ref)),
+        check(belongsToTeam, { team: self }),
+      ),
+  },
   methods: {
     setMembership: method({
       description: 'Add a Shell account or group to this Team, or remove it.',
@@ -178,20 +210,22 @@ export const schema = defineSchema('employees.example', {
   name: 'Employees',
   dependencies: { kernel: KernelSchema, shell: ShellSchema },
   classes: { Employee, holds_account, Team, Role },
-  policies: { hasRole, signsInAsEmployee },
+  policies: { belongsToTeam, hasRole, isAccount, signsInAsEmployee },
   core: { nodes: { ...roles, ...teams } },
 })
 ```
 
 - Test a Role with a fixed `ref`: the composition includes the caller itself, so an input Role would
   admit anyone who passes their own id. Combine a Role with a business fact as two checks:
-  `allOf(check(hasRole, ref(roles.worker_operator)), check(coversAgency, input.agency))`, where
+  `allOf(check(hasRole, ref(roles['worker.operator'])), check(coversAgency, input.agency))`, where
   `coversAgency` is one Edge from `subject`. The subject already covers its Teams and groups; never
   walk `extends_with` by hand (see `policies.md`).
 - `Team.setMembership` writes or deletes `member -[extends_with]-> team` with an `executor` Mutation: the
   Domain owns the Team Class. Guard it with an administrator check, since the Kernel admits any write
   the Team's owner makes. An administrator adds a provided Shell group (`Sales`) to a Team this
   way, and its members follow the directory.
+- Keep a Team traversable by Kernel `authority.reader` and by its members. Otherwise Shell cannot see
+  that a group in the Team holds a Role, and a `group.writer` could add themselves to it.
 - A Shell administrator reads your data only through your Roles: declare `read` on every Class
   whose nodes are not for every holder of Kernel `reader`.
 
@@ -228,7 +262,7 @@ export const domain = defineDomain({
         granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
       },
       {
-        role: language.resolve(schema).core.nodes.worker_operator,
+        role: language.resolve(schema).core.nodes['worker.operator'],
         members: [language.resolve(schema).core.nodes.sales],
         granters: [language.resolve(schema).dependencies.shell.core.nodes['workspace.admin']],
       },
