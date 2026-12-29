@@ -70,7 +70,7 @@ being the Node, or the Edge in an Edge Class rule.
 | Slot | Accepts | Absent |
 | --- | --- | --- |
 | Node `read`, `traverse` | a Policy, `false`, or checks over `self` and `ref` members | every caller |
-| Edge `read`, `traverse` | a Policy or `false` | every caller |
+| Edge `read`, `traverse` | a Policy, `false`, or checks over `self`, the Edge, and `ref` members | every caller |
 | `update`, `delete` | a Policy, `true`, or checks over `self` and `ref` members | the owning Domain only |
 | Node `create` | `true`, or checks over `ref` members only (no `self` yet) | the owning Domain only |
 | Edge `create` | a Policy, `true`, or checks over `self`, the Edge | the owning Domain only |
