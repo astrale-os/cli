@@ -1,3 +1,4 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,9 +12,11 @@ import {
   GIT_SESSION_TIMEOUT,
   runGitRemoteHelper,
   sessionRelay,
+  underEitherName,
 } from '../helper'
+import { parseGitUrl } from '../url'
 
-const URL_PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
+const URL_PATH = '/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)'
 const GIT_URL = `astrale::https://marc.eu.astrale.ai${URL_PATH}`
 const hasGit = spawnSync('git', ['--version']).status === 0
 
@@ -230,7 +233,7 @@ test('a request has the five minutes its credential lives, whatever the session 
     } as never,
     {
       instanceUrl: 'https://marc.eu.astrale.ai',
-      origin: 'repositories.astrale.ai',
+      origin: 'repositories.astrale.app',
       path: URL_PATH,
     } as never,
   )
@@ -250,4 +253,62 @@ test('accountFor words the identity named, before the one the instance records',
   // Neither identity exists here: nothing is claimed about an account that cannot be read.
   expect(await accountFor({ instance: 'marc' }, store as never)).toBeUndefined()
   expect(await accountFor({ as: 'nobody-here' }, store as never)).toBeUndefined()
+})
+
+describe('underEitherName', () => {
+  const now = parseGitUrl(GIT_URL)
+  const former = parseGitUrl(
+    GIT_URL.replaceAll('repositories.astrale.app', 'repositories.astrale.ai'),
+  )
+  const refused = (code: number) => new ResponseError(code as never, 'x', 'invocation' as never)
+  /** An instance that answers each origin with a value or a failure. */
+  const instance = (answers: Record<string, unknown>) => {
+    const tried: string[] = []
+    const open = async (target: { origin: string }, found: () => void) => {
+      tried.push(target.origin)
+      const answer = answers[target.origin]
+      if (answer instanceof Error) throw answer
+      found()
+      return answer
+    }
+    return { tried, open }
+  }
+
+  test('a clone made before the instance moved keeps working, and a new URL works before it', async () => {
+    const moved = instance({ [former.origin]: refused(3001), [now.origin]: 'moved' })
+    expect(await underEitherName(former, moved.open)).toBe('moved')
+    const waiting = instance({ [now.origin]: refused(3001), [former.origin]: 'waiting' })
+    expect(await underEitherName(now, waiting.open)).toBe('waiting')
+  })
+
+  test('the name of the URL is used alone when its repository is there', async () => {
+    const both = instance({ [former.origin]: 'former', [now.origin]: 'now' })
+    expect(await underEitherName(former, both.open)).toBe('former')
+    expect(both.tried).toEqual([former.origin])
+  })
+
+  test('only a repository that is not there is looked for elsewhere', async () => {
+    const denied = refused(2004)
+    const world = instance({ [former.origin]: denied, [now.origin]: 'now' })
+    await expect(underEitherName(former, world.open)).rejects.toBe(denied)
+    const late = refused(3002)
+    const tried: string[] = []
+    const failing = underEitherName(former, async (target, found) => {
+      tried.push(target.origin)
+      found()
+      throw late
+    })
+    await expect(failing).rejects.toBe(late)
+    expect(tried).toEqual([former.origin])
+  })
+
+  test('nowhere: the failure is that of the Domain which is installed, else of the URL', async () => {
+    const [absent, unseen, missing] = [refused(3001), refused(3002), refused(3001)]
+    const one = instance({ [now.origin]: absent, [former.origin]: unseen })
+    await expect(underEitherName(now, one.open)).rejects.toBe(unseen)
+    const other = instance({ [former.origin]: unseen, [now.origin]: missing })
+    await expect(underEitherName(former, other.open)).rejects.toBe(unseen)
+    const none = instance({ [former.origin]: absent, [now.origin]: missing })
+    await expect(underEitherName(former, none.open)).rejects.toBe(absent)
+  })
 })

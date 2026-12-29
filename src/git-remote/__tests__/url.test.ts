@@ -1,15 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 
-import { domainsRepositoryPath, gitUrl, instanceRootUrl, parseGitUrl } from '../url'
+import {
+  domainsRepositoryPath,
+  gitUrl,
+  instanceRootUrl,
+  parseGitUrl,
+  renamedRepository,
+} from '../url'
 
-const PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
+const PATH = '/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)'
 
 describe('parseGitUrl', () => {
   test('splits the instance and the Kernel path of the canonical URL', () => {
     expect(parseGitUrl(`https://marc.eu.astrale.ai${PATH}`)).toEqual({
       instanceUrl: 'https://marc.eu.astrale.ai',
       path: PATH,
-      origin: 'repositories.astrale.ai',
+      origin: 'repositories.astrale.app',
     })
   })
 
@@ -24,15 +30,15 @@ describe('parseGitUrl', () => {
   test('takes the origin of the path, so any Domain with git Functions works', () => {
     expect(
       parseGitUrl(
-        'https://x.test/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(a)',
+        'https://x.test/:repositories.astrale.app~"repositories.astrale.app:class.repository"(a)',
       ).origin,
-    ).toBe('repositories.astrale.ai')
+    ).toBe('repositories.astrale.app')
   })
 
   test('accepts a node id after the instance', () => {
     expect(parseGitUrl('https://x.test/@abc123')).toMatchObject({
       path: '@abc123',
-      origin: 'repositories.astrale.ai',
+      origin: 'repositories.astrale.app',
     })
   })
 
@@ -46,7 +52,7 @@ describe('parseGitUrl', () => {
     ['https://x.test/', /names no repository/],
     [`https://token@x.test${PATH}`, /user name or a token/],
     ['https://x.test/not a path', /not a Kernel path/],
-    ['https://x.test/:repositories.astrale.ai:function.gitUploadPack', /not a callable/],
+    ['https://x.test/:repositories.astrale.app:function.gitUploadPack', /not a callable/],
     ['https://x.test/%E0%A4%A', /percent-encoding/],
   ])('refuses %s', (url, message) => {
     expect(() => parseGitUrl(url)).toThrow(message)
@@ -65,4 +71,19 @@ test('instanceRootUrl turns the Kernel URL of a routed instance back into the br
   expect(instanceRootUrl('https://acme.on.astrale.cloud/api')).toBe('https://acme.on.astrale.cloud')
   expect(instanceRootUrl('https://kernel.example.com/')).toBe('https://kernel.example.com')
   expect(instanceRootUrl('http://localhost:8787')).toBe('http://localhost:8787')
+})
+
+describe('renamedRepository', () => {
+  const FORMER = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
+  const at = (path: string) => parseGitUrl(`https://marc.eu.astrale.ai${path}`)
+
+  test('names the same repository under the other name of the Repositories Domain', () => {
+    expect(renamedRepository(at(FORMER))).toEqual(at(PATH))
+    expect(renamedRepository(at(PATH))).toEqual(at(FORMER))
+  })
+
+  test('leaves a node id and any other Domain alone', () => {
+    expect(renamedRepository(at('/@abc'))).toBeUndefined()
+    expect(renamedRepository(at('/:git.acme.com~"git.acme.com:class.repo"(a)'))).toBeUndefined()
+  })
 })
