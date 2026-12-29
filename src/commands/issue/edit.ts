@@ -33,8 +33,9 @@ export async function editReportedIssueCommand(
   return withReporter(
     options,
     async (reporter) => {
-      const issue = findReportedIssue(await reporter.issues(), reference)
-      return reporter.call(reportedIssueMethodPath(issue.id, 'edit'), changes)
+      const { origin, issues } = await reporter.issues()
+      const issue = findReportedIssue(issues, reference)
+      return reporter.call(reportedIssueMethodPath(origin, issue.id, 'edit'), changes)
     },
     dependencies,
   )

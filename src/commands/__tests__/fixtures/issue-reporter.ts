@@ -25,7 +25,7 @@ if (adminIssuer === undefined || issuesIssuer === undefined)
 const REPORTER = 'alice-identity'
 const QUERY = '/:kernel.astrale.ai:function.query'
 const WHOAMI = '/:kernel.astrale.ai:class.Identity:whoami'
-const ISSUE = 'issues.astrale.ai:class.Issue'
+const ISSUE = 'issues.astrale.app:class.Issue'
 const REPORTED_ISSUE = Object.freeze({
   id: 'issue-1',
   class: ISSUE,

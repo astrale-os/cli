@@ -24,8 +24,8 @@ export async function listReportedIssuesCommand(
   { all, ...options }: ListOptions,
   dependencies = reporterSession,
 ): Promise<ReportedIssue[]> {
-  const issues = await withReporter(options, (reporter) => reporter.issues(), dependencies)
-  return all ? issues : issues.filter((issue) => !issue.archived)
+  const { issues } = await withReporter(options, (reporter) => reporter.issues(), dependencies)
+  return all ? [...issues] : issues.filter((issue) => !issue.archived)
 }
 
 export default withIssueAdminOptions({

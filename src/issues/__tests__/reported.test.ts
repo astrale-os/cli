@@ -1,5 +1,6 @@
 import type { Node } from '@astrale-os/sdk/graph/node'
 
+import { ResponseError } from '@astrale-os/sdk/client'
 import { NodeId, node } from '@astrale-os/sdk/graph/node'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { normalizeProperties } from '@astrale-os/sdk/graph/properties'
@@ -13,10 +14,15 @@ import { editReportedIssueCommand } from '../../commands/issue/edit'
 import { listReportedIssuesCommand } from '../../commands/issue/list'
 import { showReportedIssueCommand } from '../../commands/issue/show'
 import { createPathCall } from '../../connection'
-import { readReportedIssues, reportedIssueMethodPath } from '../reported'
+import {
+  FORMER_ISSUES_ORIGIN,
+  ISSUES_ORIGIN,
+  readReportedIssues,
+  reportedIssueMethodPath,
+} from '../reported'
 
-const ISSUE = 'issues.astrale.ai:class.Issue'
-const COMMENT = 'issues.astrale.ai:class.Comment'
+const ISSUE = 'issues.astrale.app:class.Issue'
+const COMMENT = 'issues.astrale.app:class.Comment'
 type ListDocument = { readonly list: Readonly<Record<string, unknown>> }
 
 function issueNode(reference: string, updatedAt: string, overrides = {}): Node {
@@ -59,7 +65,7 @@ function commentsAnswer(issueId: string, comments: readonly Node[]) {
       complete: true,
       items: list.items.map((target) => ({
         fact: {
-          class: 'issues.astrale.ai:class.issue_has_comment',
+          class: 'issues.astrale.app:class.issue_has_comment',
           source: issueId,
           target: target.fact,
         },
@@ -94,8 +100,7 @@ function graph() {
   return { query }
 }
 
-function fixture() {
-  const kernel = graph()
+function fixture(kernel = graph()) {
   const call = mock(async (_request: unknown) => ({ ok: true }))
   const connection = {
     self: async () => ({ id: 'alice' }),
@@ -121,10 +126,10 @@ function fixture() {
 describe('reported issues read', () => {
   it('walks from the caller Identity through the reporting and Comment Edges', async () => {
     const kernel = graph()
-    const issues = await readReportedIssues(kernel as never, 'alice')
+    const { origin, issues } = await readReportedIssues(kernel as never, 'alice')
     const reported = {
       op: 'exists',
-      via: ['issues.astrale.ai:class.issue_reported_by'],
+      via: ['issues.astrale.app:class.issue_reported_by'],
       direction: 'incoming',
       node: { op: 'id', ids: ['alice'] },
     }
@@ -136,12 +141,13 @@ describe('reported issues read', () => {
       {
         query: 'astrale.query/7',
         list: {
-          edges: ['issues.astrale.ai:class.issue_has_comment'],
+          edges: ['issues.astrale.app:class.issue_has_comment'],
           where: { op: 'source', operand: reported },
           select: { edge: 'reference', source: 'reference', target: 'value' },
         },
       },
     ])
+    expect(origin).toBe(ISSUES_ORIGIN)
     expect(issues).toEqual([
       {
         id: 'astrale-2-id',
@@ -185,13 +191,80 @@ describe('reported issues read', () => {
     const query = mock(async (document: ListDocument) =>
       'nodes' in document.list ? nodeListAnswer(issues) : commentsAnswer('astrale-1-id', []),
     )
-    const read = await readReportedIssues({ query } as never, 'alice')
+    const { issues: read } = await readReportedIssues({ query } as never, 'alice')
     expect(read.map(({ reference, description }) => [reference, description])).toEqual([
       ['ASTRALE-1', '# Body only'],
       ['ASTRALE-2', 'Stored before body'],
       ['ASTRALE-3', 'Revised'],
       ['ASTRALE-4', ''],
     ])
+  })
+})
+
+/** The Kernel's refusal of a Query, as Admin answers it for a Class its schema does not declare. */
+function queryRefusal(code: string) {
+  return new ResponseError(
+    1003 as never,
+    'Query is invalid',
+    'inv-test' as never,
+    {
+      code: 'QUERY_INPUT_INVALID',
+      details: {
+        phase: 'decode',
+        refusals: [
+          { code, path: '/document/list/nodes/0', fix: 'Use a Class the schema declares.' },
+        ],
+      },
+    } as never,
+  )
+}
+
+/** An Admin whose Issues Domain still has its former name. */
+function formerGraph() {
+  const text = (value: unknown) => JSON.stringify(value)
+  const kernel = graph()
+  const query = mock(async (document: ListDocument, options: { paging: { after?: string } }) => {
+    if (text(document).includes(`${ISSUES_ORIGIN}:`)) throw queryRefusal('QUERY_CLASS')
+    const answer = await kernel.query(document, options)
+    return JSON.parse(text(answer).replaceAll(`${ISSUES_ORIGIN}:`, `${FORMER_ISSUES_ORIGIN}:`))
+  })
+  return { query }
+}
+
+describe('an Admin that has not moved its Issues Domain', () => {
+  it('reads the reports under the former name', async () => {
+    const moved = await readReportedIssues(graph() as never, 'alice')
+    const former = await readReportedIssues(formerGraph() as never, 'alice')
+    expect(former).toEqual({ origin: FORMER_ISSUES_ORIGIN, issues: moved.issues })
+  })
+
+  it('edits and archives through the former name', async () => {
+    const f = fixture(formerGraph())
+    await editReportedIssueCommand('ASTRALE-2', { title: 'Clearer title' }, f.dependencies)
+    await archiveReportedIssueCommand('ASTRALE-2', {}, f.dependencies)
+    expect(f.call.mock.calls).toEqual([
+      [
+        createPathCall(reportedIssueMethodPath(FORMER_ISSUES_ORIGIN, 'astrale-2-id', 'edit'), {
+          title: 'Clearer title',
+        }),
+      ],
+      [
+        createPathCall(
+          reportedIssueMethodPath(FORMER_ISSUES_ORIGIN, 'astrale-2-id', 'archive'),
+          {},
+        ),
+      ],
+    ])
+  })
+
+  it('reports any other failure without looking under the former name', async () => {
+    for (const failure of [queryRefusal('QUERY_PROPERTY'), new Error('connection lost')]) {
+      const query = mock(async () => {
+        throw failure
+      })
+      await expect(readReportedIssues({ query } as never, 'alice')).rejects.toBe(failure)
+      expect(query).toHaveBeenCalledTimes(2)
+    }
   })
 })
 
@@ -230,11 +303,14 @@ describe('reporter issue commands', () => {
     expect(f.optionsSeen).toEqual([{ admin: 'control' }, { admin: 'control' }])
     expect(f.credentialsSeen).toEqual([
       { principal: 'caller' },
-      { principal: 'callable', path: Path.parse(reportedIssueMethodPath('astrale-2-id', 'edit')) },
+      {
+        principal: 'callable',
+        path: Path.parse(reportedIssueMethodPath(ISSUES_ORIGIN, 'astrale-2-id', 'edit')),
+      },
     ])
     expect(f.call.mock.calls).toEqual([
       [
-        createPathCall(reportedIssueMethodPath('astrale-2-id', 'edit'), {
+        createPathCall(reportedIssueMethodPath(ISSUES_ORIGIN, 'astrale-2-id', 'edit'), {
           title: 'Clearer title',
           description: 'More details',
         }),
@@ -246,7 +322,7 @@ describe('reporter issue commands', () => {
     const f = fixture()
     await editReportedIssueCommand('ASTRALE-2', { title: 'Clearer title' }, f.dependencies)
     await editReportedIssueCommand('ASTRALE-2', { body: '' }, f.dependencies)
-    const path = reportedIssueMethodPath('astrale-2-id', 'edit')
+    const path = reportedIssueMethodPath(ISSUES_ORIGIN, 'astrale-2-id', 'edit')
     expect(f.call.mock.calls).toStrictEqual([
       [createPathCall(path, { title: 'Clearer title' })],
       [createPathCall(path, { description: '' })],
@@ -280,7 +356,7 @@ describe('reporter issue commands', () => {
       archived: true,
     })
     expect(f.call.mock.calls).toEqual([
-      [createPathCall(reportedIssueMethodPath('astrale-2-id', 'archive'), {})],
+      [createPathCall(reportedIssueMethodPath(ISSUES_ORIGIN, 'astrale-2-id', 'archive'), {})],
     ])
   })
 })
