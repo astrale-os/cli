@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0-beta.243](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.242...cli/v1.0.0-beta.243) (2026-12-29)
+
+
+### Features
+
+* **commands:** ask whether an install would be accepted, with --dry-run ([#1285](https://github.com/astrale-os/cli/issues/1285)) ([21e3abf](https://github.com/astrale-os/cli/commit/21e3abf6c92f5641dbff40e67ddf7d7cd5178359))
+* **issue:** read your reports under both names of the Issues Domain ([#1291](https://github.com/astrale-os/cli/issues/1291)) ([d59ba62](https://github.com/astrale-os/cli/commit/d59ba623c0be47957be56c7979cf78c42ea7da38))
+* **repo:** find a repository under both names of the Repositories app ([#1287](https://github.com/astrale-os/cli/issues/1287)) ([ce6b267](https://github.com/astrale-os/cli/commit/ce6b267db69c669955bfd61eac9d01c52d4f5d04))
+
+
+### Bug Fixes
+
+* **skills:** close who learns that an Employee or a Team exists ([#1292](https://github.com/astrale-os/cli/issues/1292)) ([6da1898](https://github.com/astrale-os/cli/commit/6da1898cada39abed29a9c90d3b7f4a7b1d09fed))
+
 ## [1.0.0-beta.242](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.241...cli/v1.0.0-beta.242) (2026-12-29)
 
 
