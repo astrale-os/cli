@@ -10,7 +10,7 @@ import type { CommandDefinition } from '../../program/index'
 import { withClientSession } from '../../connection/session'
 import { AstraleError } from '../../errors'
 import { gitFailure } from '../../git-remote/failure'
-import { accountFor, GIT_IDENTITY_KEY } from '../../git-remote/helper'
+import { accountFor, GIT_IDENTITY_KEY, underEitherName } from '../../git-remote/helper'
 import { ensureGitRemoteHelper, type HelperInstallation } from '../../git-remote/install'
 import {
   DEFAULT_REPOSITORY_ORIGIN,
@@ -18,6 +18,7 @@ import {
   domainsRepositoryPath,
   gitUrl,
   instanceRootUrl,
+  type AstraleGitUrl,
 } from '../../git-remote/url'
 import { fatal, log } from '../../lib/terminal/log'
 import { isMachine, output } from '../../lib/terminal/output'
@@ -157,7 +158,12 @@ export async function repoCloneCommand(
     fatal(new AstraleError('GIT_MISSING', 'git is not installed.', GIT_MISSING_HINT), opts)
   }
   const slug = opts.repository ?? DOMAINS_REPOSITORY_SLUG
-  const path = domainsRepositoryPath(DEFAULT_REPOSITORY_ORIGIN, slug)
+  const asked: AstraleGitUrl = {
+    instanceUrl: '',
+    origin: DEFAULT_REPOSITORY_ORIGIN,
+    path: domainsRepositoryPath(DEFAULT_REPOSITORY_ORIGIN, slug),
+  }
+  let { path } = asked
   const options: ConnectionOptions = {
     ...opts,
     ...(instance === undefined ? {} : { instance }),
@@ -168,8 +174,12 @@ export async function repoCloneCommand(
   let kernelUrl: string
   let reached: string | undefined
   try {
-    kernelUrl = await deps.locate(options, path, (url) => {
-      reached = url
+    kernelUrl = await underEitherName(asked, async (named) => {
+      const url = await deps.locate(options, named.path, (at) => {
+        reached = at
+      })
+      path = named.path
+      return url
     })
   } catch (error) {
     const account = await deps.account(options)
@@ -224,7 +234,7 @@ export default {
 Behavior:
   Finds the repository of the instance's Domains (the \`repository\` edge of
   slug \`domains\` from the Repositories Domain) and runs
-  git clone 'astrale::https://<instance>/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
+  git clone 'astrale::https://<instance>/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)'
   git-remote-astrale, installed with the CLI, carries git through your
   Astrale session: git pull and git push work in the clone as usual.
   With --as, the clone keeps that identity (git config astrale.identity).

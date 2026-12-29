@@ -104,7 +104,7 @@ export function notFound(context: FailureContext, cause?: unknown): GitRemoteFai
 export function notInstalled(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'not-installed',
-    `${host(context.instanceUrl)} has no Repositories app (repositories.astrale.ai). A Dev instance comes with it and the Studio; on another instance, an administrator installs both, then opens https://${host(context.instanceUrl)}/builder once.`,
+    `${host(context.instanceUrl)} has no Repositories app (repositories.astrale.app). A Dev instance comes with it and the Studio; on another instance, an administrator installs both, then opens https://${host(context.instanceUrl)}/builder once.`,
     { cause },
   )
 }
@@ -182,6 +182,12 @@ function pushUnconfirmed(context: FailureContext, cause: unknown): GitRemoteFail
     `${host(context.instanceUrl)} did not confirm this push, which may have arrived. Run \`git fetch\` and look for your commits before you push again. A push has five minutes: if yours is large, push fewer commits at a time.`,
     { cause },
   )
+}
+
+/** Whether the repository is not there: its Domain is not installed, or the node cannot be read. */
+export function repositoryAbsent(error: unknown): boolean {
+  const { kind } = gitFailure(error, { instanceUrl: '', path: '' })
+  return kind === 'not-installed' || kind === 'not-found'
 }
 
 /** Word any failure of a git request: the helper prints this, never a stack. */

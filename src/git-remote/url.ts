@@ -3,7 +3,10 @@ import { Path } from '@astrale-os/sdk/graph/path'
 import { AstraleError } from '../errors'
 
 /** The Domain that serves `gitUploadPack` and `gitReceivePack` when the path does not name one. */
-export const DEFAULT_REPOSITORY_ORIGIN = 'repositories.astrale.ai'
+export const DEFAULT_REPOSITORY_ORIGIN = 'repositories.astrale.app'
+
+/** The name of that Domain before it moved: instances not migrated yet, and earlier clones, use it. */
+export const FORMER_REPOSITORY_ORIGIN = 'repositories.astrale.ai'
 
 /** The edge slug of the repository holding an instance's Domains. */
 export const DOMAINS_REPOSITORY_SLUG = 'domains'
@@ -15,7 +18,7 @@ export const GIT_TRANSPORT = 'astrale::'
 export interface AstraleGitUrl {
   /** The instance as the browser shows it: `https://<instance>`, no path, no trailing slash. */
   readonly instanceUrl: string
-  /** The Kernel path of the repository node, such as `/:repositories.astrale.ai~"…"(domains)`. */
+  /** The Kernel path of the repository node, such as `/:repositories.astrale.app~"…"(domains)`. */
   readonly path: string
   /** The Domain whose `gitUploadPack` and `gitReceivePack` Functions serve the repository. */
   readonly origin: string
@@ -25,7 +28,7 @@ function invalidUrl(url: string, why: string): AstraleError {
   return new AstraleError(
     'GIT_URL_INVALID',
     `"${url}" is not an Astrale Git URL: ${why}.`,
-    'Use astrale::https://<instance>/<repository path>, for example astrale::https://marc.eu.astrale.ai/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)',
+    'Use astrale::https://<instance>/<repository path>, for example astrale::https://marc.eu.astrale.ai/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)',
   )
 }
 
@@ -88,6 +91,28 @@ function repositoryOrigin(path: Path): string {
     }
   }
   return DEFAULT_REPOSITORY_ORIGIN
+}
+
+/**
+ * The same repository under the other name of the Repositories Domain, which moved to
+ * `repositories.astrale.app`: a clone keeps working once its instance moves, and a URL with the new
+ * name works on an instance that has not. A path by node id, or of another Domain, has none.
+ */
+export function renamedRepository(url: AstraleGitUrl): AstraleGitUrl | undefined {
+  const other =
+    url.origin === FORMER_REPOSITORY_ORIGIN
+      ? DEFAULT_REPOSITORY_ORIGIN
+      : url.origin === DEFAULT_REPOSITORY_ORIGIN
+        ? FORMER_REPOSITORY_ORIGIN
+        : undefined
+  if (other === undefined || !url.path.startsWith(`/:${url.origin}~`)) return undefined
+  return Object.freeze({
+    ...url,
+    origin: other,
+    path: url.path
+      .replaceAll(`${url.origin}~`, `${other}~`)
+      .replaceAll(`${url.origin}:`, `${other}:`),
+  })
 }
 
 /** The repository path an instance's Domains live at: the `repository` edge with that slug. */

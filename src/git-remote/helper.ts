@@ -13,12 +13,13 @@ import { normalizeInstanceKernelUrl, readInstances } from '../lib/instance/bookm
 import {
   gitFailure,
   MAXIMUM_GIT_REQUEST_BYTES,
+  repositoryAbsent,
   tooLarge,
   type FailureContext,
   type GitRemoteFailure,
 } from './failure'
 import { startGitProxy, type GitRelay, type GitService } from './proxy'
-import { parseGitUrl, type AstraleGitUrl } from './url'
+import { parseGitUrl, renamedRepository, type AstraleGitUrl } from './url'
 
 const FUNCTIONS: Readonly<Record<GitService, string>> = {
   'upload-pack': 'gitUploadPack',
@@ -87,6 +88,9 @@ function missing(error: unknown): boolean {
   )
 }
 
+/** A relay that can find its repository before git asks for anything. */
+export type SessionRelay = GitRelay & { readonly find: () => Promise<string> }
+
 /**
  * The relay of one repository through an open session: resolve its path to a node once, then call
  * the Domain's `gitUploadPack` or `gitReceivePack` with each request's bytes.
@@ -95,7 +99,7 @@ export function sessionRelay(
   context: Pick<ConnectionContext, 'session' | 'graph'>,
   target: AstraleGitUrl,
   resolveAsCaller?: () => Promise<string>,
-): GitRelay {
+): SessionRelay {
   let repository: Promise<string> | undefined
   const resolve = async (): Promise<string> => {
     try {
@@ -105,12 +109,15 @@ export function sessionRelay(
       return resolveAsCaller()
     }
   }
-  return async (request) => {
+  const find = (): Promise<string> => {
     repository ??= resolve()
     repository.catch(() => {
       repository = undefined
     })
-    const id = await repository
+    return repository
+  }
+  const relay: GitRelay = async (request) => {
+    const id = await find()
     const call = createPathCall(`/:${target.origin}:function.${FUNCTIONS[request.service]}`, {
       repository: id,
       phase: request.phase,
@@ -128,6 +135,35 @@ export function sessionRelay(
       ...(answer.status === undefined ? {} : { status: answer.status }),
       mediaType: answer.mediaType,
       body: answer.body,
+    }
+  }
+  return Object.assign(relay, { find })
+}
+
+/**
+ * Open a repository under the name its URL gives the Repositories Domain, else under its other name
+ * ({@link renamedRepository}) when nothing is there. `open` calls `found` once it has the repository:
+ * a later failure is git's own, never a reason to look elsewhere. When neither has it, the failure
+ * is the one of the name given, unless only the other one is installed.
+ */
+export async function underEitherName<Value>(
+  target: AstraleGitUrl,
+  open: (target: AstraleGitUrl, found: () => void) => Promise<Value>,
+): Promise<Value> {
+  let found = false
+  const mark = (): void => {
+    found = true
+  }
+  try {
+    return await open(target, mark)
+  } catch (error) {
+    const other = renamedRepository(target)
+    if (found || other === undefined || !repositoryAbsent(error)) throw error
+    try {
+      return await open(other, mark)
+    } catch (second) {
+      const installed = gitFailure(second, { instanceUrl: '', path: '' }).kind !== 'not-installed'
+      throw found || installed ? second : error
     }
   }
 }
@@ -155,6 +191,21 @@ async function withSessionRelay<Value>(
   options: ConnectionOptions,
   target: AstraleGitUrl,
   action: (relay: GitRelay) => Promise<Value>,
+): Promise<Value> {
+  return underEitherName(target, (named, found) =>
+    openSessionRelay(options, named, async (relay) => {
+      // Found first, so that a repository under the other name is looked for before git starts.
+      if (renamedRepository(named) !== undefined) await relay.find()
+      found()
+      return action(relay)
+    }),
+  )
+}
+
+async function openSessionRelay<Value>(
+  options: ConnectionOptions,
+  target: AstraleGitUrl,
+  action: (relay: SessionRelay) => Promise<Value>,
 ): Promise<Value> {
   const callable = Path.parse(`/:${target.origin}:function.gitUploadPack`)
   // The Functions run as the caller exchanged at their Domain, as `astrale call` runs them; the

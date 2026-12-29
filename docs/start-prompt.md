@@ -38,7 +38,7 @@ Filled by the Studio:
 - `{{account}}`: ` Sign the CLI in as <email>.` when the Studio knows the email the person signs in
   with, otherwise nothing.
 - `{{gitUrl}}`: the instance's `domains` repository, by default
-  `astrale::https://{{instance}}/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)`.
+  `astrale::https://{{instance}}/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)`.
 - `{{request}}`: the person's text.
 
 The clone names its folder `domains`: without it, git names the folder after the end of the URL,

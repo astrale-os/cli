@@ -6,7 +6,7 @@ import { gitFailure } from '../failure'
 
 const context = {
   instanceUrl: 'https://marc.eu.astrale.ai',
-  path: '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)',
+  path: '/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)',
 }
 const kernel = (code: number) => new ResponseError(code as never, 'refused', 'invocation' as never)
 
@@ -70,7 +70,7 @@ describe('gitFailure words each failure for a person running git', () => {
     ]) {
       const failure = gitFailure(error, context)
       expect(failure.kind).toBe('not-installed')
-      expect(failure.message).toContain('has no Repositories app (repositories.astrale.ai)')
+      expect(failure.message).toContain('has no Repositories app (repositories.astrale.app)')
     }
     const storage = gitFailure(withReason('REPOSITORY_STORAGE_UNAVAILABLE'), context)
     expect(storage.kind).toBe('storage-unavailable')
