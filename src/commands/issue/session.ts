@@ -4,13 +4,13 @@ import type { AdminConnectionOptions } from '../../connection'
 import type { OutputOpts } from '../../lib/terminal/output'
 
 import { createPathCall, withAdminClientSession } from '../../connection'
-import { readReportedIssues, type ReportedIssue } from '../../issues/reported'
+import { readReportedIssues, type ReportedIssues } from '../../issues/reported'
 
 export type ReportedIssueOptions = AdminConnectionOptions & OutputOpts & { debug?: boolean }
 
 /** The caller's view of its own reports on Admin, where the Issues Domain holds them. */
 export interface Reporter {
-  readonly issues: () => Promise<ReportedIssue[]>
+  readonly issues: () => Promise<ReportedIssues>
   readonly call: (path: string, input: unknown) => Promise<unknown>
 }
 

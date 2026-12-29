@@ -15,8 +15,9 @@ export async function archiveReportedIssueCommand(
   return withReporter(
     options,
     async (reporter) => {
-      const issue = findReportedIssue(await reporter.issues(), reference)
-      await reporter.call(reportedIssueMethodPath(issue.id, 'archive'), {})
+      const { origin, issues } = await reporter.issues()
+      const issue = findReportedIssue(issues, reference)
+      await reporter.call(reportedIssueMethodPath(origin, issue.id, 'archive'), {})
       return { reference: issue.reference, archived: true as const }
     },
     dependencies,

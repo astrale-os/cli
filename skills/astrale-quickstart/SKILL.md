@@ -17,7 +17,7 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
 - Their first instance may be the only one their business runs on, or one of several (for example staging and production).
   Never assume it is a throwaway: ask before anything that deletes data or breaks what already runs.
 - The instance comes with Shell, Services, Repositories and Studio installed:
-  - Repositories (origin `repositories.astrale.ai`) holds the instance's Git repositories. Your code goes there.
+  - Repositories (origin `repositories.astrale.app`) holds the instance's Git repositories. Your code goes there.
   - Services hosts the deployments of the instance's own Domains.
   - The Studio shows the instance to the person, in two modes: Instance shows live what is installed; Code shows the code of a repository and branch they pick. It updates from your pushes and installs.
 - Do not start a Studio on this machine (`astrale studio`, or `astrale studio legacy`) unless the person asks for it: they follow your work in the instance's cloud Studio, at `https://<instance>/builder`.
@@ -121,7 +121,7 @@ Then pick the instance:
 Use the Git URL from the start prompt as is, in single quotes, and name the folder `domains` (without it, git names the folder `class.repository"(domains)`):
 
 ```sh
-git clone 'astrale::https://<instance>/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)' domains
+git clone 'astrale::https://<instance>/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)' domains
 cd domains
 ```
 

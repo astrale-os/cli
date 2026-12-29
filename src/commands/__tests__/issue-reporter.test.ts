@@ -9,7 +9,7 @@ const cliRoot = join(import.meta.dir, '../../..')
 const ADMIN_KERNEL = 'https://admin.configured.test/api'
 const ADMIN_ISSUER = 'https://admin-domain.configured.test'
 const ISSUES_ISSUER = 'https://issues.admin.test'
-const EDIT = '@issue-1::issues.astrale.ai:class.Issue.method.edit'
+const EDIT = '@issue-1::issues.astrale.app:class.Issue.method.edit'
 const roots: string[] = []
 let template: string
 
@@ -74,7 +74,7 @@ describe('reporter commands against a fake Admin kernel', () => {
     expect(reads.every((event) => event.as === 'self')).toBe(true)
     // As `astrale call --admin` does: the Admin kernel's installation names the issuer.
     expect(events.filter((event) => event.kind !== 'query' && event.as !== 'self')).toEqual([
-      { kind: 'inspect', origin: 'issues.astrale.ai' },
+      { kind: 'inspect', origin: 'issues.astrale.app' },
       { kind: 'exchange', issuer: ISSUES_ISSUER },
       { kind: 'whoami', as: 'issues-domain' },
       { kind: 'call', target: EDIT, input: { title: 'Clearer title' }, as: 'issues-domain' },
