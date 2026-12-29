@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.242](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.241...cli/v1.0.0-beta.242) (2026-12-29)
+
+
+### Bug Fixes
+
+* **repo:** name who decides when a GitHub repository refuses git ([#1284](https://github.com/astrale-os/cli/issues/1284)) ([a918311](https://github.com/astrale-os/cli/commit/a918311b64734944ee8a4cf42dea20df24e89949))
+* **studio:** embed Studio 0.1.0-beta.19 ([#1288](https://github.com/astrale-os/cli/issues/1288)) ([015036f](https://github.com/astrale-os/cli/commit/015036f163a08d7eb2bf68e0ddb4cac2e8da4320))
+
 ## [1.0.0-beta.241](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.240...cli/v1.0.0-beta.241) (2026-12-28)
 
 
