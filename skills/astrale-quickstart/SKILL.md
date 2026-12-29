@@ -139,21 +139,22 @@ Never put a token in a Git URL.
 code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
 ```
 
-- Code: one folder per Domain inside the clone. The origin must sit under the instance host, e.g. `crm.lea.eu.astrale.ai`.
-  Under `astrale.ai` it runs on this instance but only Astrale operators can register it to publish versions: for an app meant for other instances, read "What an origin needs" in astrale-domain's `references/deployment.md` first.
+- Code: one folder per Domain inside the clone. Any origin deploys and installs on the instance: give the Domain its final one from the start, e.g. `crm.example.com`, and never rename it to fit an instance (another origin is another Domain, without its data).
+  Ask the person for it before creating the project; an origin under the instance host (`crm.lea.eu.astrale.ai`) suits a trial, but only Astrale operators can register it to publish versions: for an app meant for other instances, read "What an origin needs" in astrale-domain's `references/deployment.md` first.
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
-- New Domain: at the root of the clone, `npx -y @astrale-os/create-astrale-domain@beta <name> --yes --instance <instance domain>`, then `cd <name> && pnpm install`.
+- New Domain: at the root of the clone, `npx -y @astrale-os/create-astrale-domain@beta <name> --yes --instance <instance domain> --origin <origin>`, then `cd <name> && pnpm install`.
   `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, the host of its ADDRESS in `astrale instance list --details`), not its slug.
   The React frontend it creates is mounted by the Shell and already reads the graph as the signed-in person (`@astrale-os/shell-react`).
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
-  Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
+  Its `development` deployment targets the instance's Services. Without `--origin`, its origin is `<name>.<instance>`, for a trial.
   Ignore its hint about installing skills: `astrale skills configure` already did.
   The scaffold has `zod` at the SDK's version and one example Class, `Item`, in `schema/modules/example`: replace it with your first Class.
   Add packages from the Domain's folder with `-w`, since the folder is a pnpm workspace: `pnpm add -D -w lucide-react` for what only the frontend uses (the build bundles it), `pnpm add -w <pkg>` for what Worker code imports.
   The scaffold refuses third-party versions published less than seven days ago (`minimumReleaseAge`, a supply-chain guard): pnpm picks the newest older version, and its "versions suppressed" lines are expected. Never lower or remove that setting; pin an older version when a package asks for a fresh one.
-- Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
+- Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and keep its origin.
+  If the deploy answers that the instance's Services are too old for this origin, update the Services Domain on the instance; do not change the origin.
 - Deploy from the Domain's folder with `pnpm run deploy development`, after `git add -A && git commit && git push`: deploy refuses a commit that is not pushed.
   Never use `--allow-unpushed`.
   The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
