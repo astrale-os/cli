@@ -32,10 +32,10 @@ minimumReleaseAgeExclude:
   - '@typescript/*'
 verifyDepsBeforeRun: false
 
-# Studio and the CLI exchange SDK values, so both run on one SDK. Studio 0.1.0-beta.18 pins
+# Studio and the CLI exchange SDK values, so both run on one SDK. Studio 0.1.0-beta.19 pins
 # 0.6.0-beta.133; remove this once the embedded Studio pins the CLI's own version.
 overrides:
-  '@astrale-os/studio>@astrale-os/sdk': 0.6.0-beta.137
+  '@astrale-os/studio>@astrale-os/sdk': 0.6.0-beta.138
 
 # Native build scripts required by the standalone CLI dependency graph.
 allowBuilds:
