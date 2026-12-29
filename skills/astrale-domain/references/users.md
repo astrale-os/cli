@@ -168,14 +168,26 @@ export const signsInAsEmployee: NamedPolicy<'employee'> = policy({
     edge(holds_account, { employee: input.employee, account: subject }),
 })
 
+// schema/modules/team/policies/belongs-to-team.ts
+export const belongsToTeam: NamedPolicy<'team'> = policy({
+  description: 'The caller is this Team or belongs to it, at any depth.',
+  input: { team: () => Team },
+  match: ({ input, sameNode, subject }) => sameNode(subject, input.team),
+})
+
 // schema/modules/team/classes/team.ts: a business grouping that holds Roles.
 export const Team = nodeClass({
   icon: classIcon.lucide(Users),
   extends: [K.classes.Identity, K.classes.Named, K.classes.Descriptable, K.classes.Timestamped],
   policies: {
     read: ({ check, ref }) => check(hasRole, ref(roles.reader)),
-    // Whoever reads also traverses; an administrator sees in Shell which Teams hold a Role.
-    traverse: ({ check, ref }) => check(hasRole, ref(S.core.nodes['workspace.admin'].ref)),
+    // Whoever reads also traverses. Shell walks memberships as `authority.reader` to protect a group
+    // that holds a Role, and its administrators hold it too; a member reaches the Views of its Team.
+    traverse: ({ anyOf, check, ref, self }) =>
+      anyOf(
+        check(hasRole, ref(K.core.nodes['authority.reader'].ref)),
+        check(belongsToTeam, { team: self }),
+      ),
   },
   methods: {
     setMembership: method({
@@ -198,7 +210,7 @@ export const schema = defineSchema('employees.example', {
   name: 'Employees',
   dependencies: { kernel: KernelSchema, shell: ShellSchema },
   classes: { Employee, holds_account, Team, Role },
-  policies: { hasRole, isAccount, signsInAsEmployee },
+  policies: { belongsToTeam, hasRole, isAccount, signsInAsEmployee },
   core: { nodes: { ...roles, ...teams } },
 })
 ```
@@ -212,6 +224,8 @@ export const schema = defineSchema('employees.example', {
   Domain owns the Team Class. Guard it with an administrator check, since the Kernel admits any write
   the Team's owner makes. An administrator adds a provided Shell group (`Sales`) to a Team this
   way, and its members follow the directory.
+- Keep a Team traversable by Kernel `authority.reader` and by its members. Otherwise Shell cannot see
+  that a group in the Team holds a Role, and a `group.writer` could add themselves to it.
 - A Shell administrator reads your data only through your Roles: declare `read` on every Class
   whose nodes are not for every holder of Kernel `reader`.
 
