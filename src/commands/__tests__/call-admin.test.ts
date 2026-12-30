@@ -3,9 +3,10 @@ import { CommanderError } from 'commander'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 
 import { adminCallTarget, callCommand, parseParams } from '../call'
-import { observeConnections, runCli } from './fixtures/process'
+import { cliRuns, observeConnections, runCli } from './fixtures/process'
 
 const cliRoot = join(import.meta.dir, '../../..')
 const SET_SECRET = '@deployment-1::services.astrale.ai:class.CloudflareDeployment.method.setSecret'
@@ -128,6 +129,68 @@ describe('call --data sources', () => {
     } finally {
       if (descriptor === undefined) delete (process.stdin as { isTTY?: boolean }).isTTY
       else Object.defineProperty(process.stdin, 'isTTY', descriptor)
+    }
+  })
+
+  test(
+    'ends within --timeout when stdin stays open without input, and sends nothing',
+    async () => {
+      const kernel = await observeConnections()
+      try {
+        const run = await runCli(
+          template,
+          ['call', SET_SECRET, '--url', kernel.url, '--as', 'alice', '--timeout', '300', '--json'],
+          { stdin: 'pipe', timeout: cliRuns(2) },
+        )
+        expect(run.exitCode, run.stderr).toBe(1)
+        expect(JSON.parse(run.stderr)).toMatchObject({
+          error: 'STDIN_TIMEOUT',
+          message: 'Stdin did not end within 300 ms. No request was sent.',
+          hint: "Pass -d '{}' or redirect stdin: < /dev/null",
+        })
+        expect(run.stdout).toBe('')
+        expect(kernel.count()).toBe(0)
+      } finally {
+        await kernel.close()
+      }
+    },
+    cliRuns(3),
+  )
+
+  test.each([
+    { data: undefined, left: (ms: number) => ms > 0 && ms <= 4_950 },
+    { data: '-', left: (ms: number) => ms === 5_000 },
+  ])('piped JSON is read whole, its wait within --timeout unless -d $data asks', async (row) => {
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'stdin')!
+    const stdin = new PassThrough()
+    Object.defineProperty(process, 'stdin', { configurable: true, value: stdin })
+    try {
+      stdin.write('{"limit":')
+      setTimeout(() => stdin.end('5}'), 60)
+      let timeout: string | undefined
+      let input: unknown
+      await callCommand(
+        SET_SECRET,
+        [],
+        { data: row.data, timeout: '5000' },
+        {
+          async runKernelCommand({ opts, fn }) {
+            timeout = opts.timeout
+            const session = {
+              async dispatch(call: { readonly input: unknown }) {
+                input = call.input
+                return { kind: 'value', value: null }
+              },
+            }
+            await fn({ target: {}, session } as never)
+          },
+          output() {},
+        },
+      )
+      expect(input).toEqual({ limit: 5 })
+      expect(row.left(Number(timeout)), timeout).toBe(true)
+    } finally {
+      Object.defineProperty(process, 'stdin', descriptor)
     }
   })
 
