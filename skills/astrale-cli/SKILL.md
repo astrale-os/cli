@@ -203,8 +203,8 @@ instance runs. Reinstalling the running release changes nothing.
   profile there. Running it again finishes an interrupted invitation.
 - `auth login` stores an IdP-backed identity; `identity create` a local key identity.
   Each account has its own session here, apart from the browser's. `--email` names the account to
-  sign in; without a terminal it is required once an account is signed in. Signing in again never
-  changes the default identity. `--as`, `astrale use` and `identity use` take a name or an email.
+  sign in; without a terminal it is required once an account is signed in. Adding
+  an account or signing in again never changes the default identity (`--use` does). `--as`, `astrale use` and `identity use` take a name or an email.
   `identity register` binds a local identity to an existing Identity Node; it
   creates nothing.
 - `astrale token` mints a 240 s Kernel credential for `--creds`; another `--audience` gives a

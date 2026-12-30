@@ -65,8 +65,8 @@ export type LoginFlowOpts = {
   /** Sign in with a link and a code, even where the browser can return to this machine. */
   device?: boolean
   /**
-   * Whether the identity becomes the default. Unset, a new one does and one already here leaves
-   * the default as it is.
+   * Whether the identity becomes the default. Unset, it does only where there is none: adding an
+   * account leaves the default as it is.
    */
   use?: boolean
   /** Let the name change account: without it, a name keeps the account it holds. */

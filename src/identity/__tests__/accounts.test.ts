@@ -61,11 +61,11 @@ describe('several accounts on one machine', () => {
   )
 
   test(
-    'signing in again never changes the default, and finds the name the account has',
+    'adding an account or signing in again never changes the default, and finds the name the account has',
     async () => {
       await signIn('--name', 'work')
       account = MARC
-      await signIn('--name', 'second', '--no-use')
+      await signIn('--name', 'second')
       expect((await store()).default).toBe('work')
 
       await signIn('--name', 'second')

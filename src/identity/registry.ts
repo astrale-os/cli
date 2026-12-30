@@ -161,9 +161,8 @@ export function holdsAccount(
 
 /**
  * Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. A name that
- * holds another account is refused unless `replace`. Without `use`, a new name becomes the default
- * and a name already here leaves the default as it is: signing in again never changes who the next
- * command runs as.
+ * holds another account is refused unless `replace`. Without `use`, the name becomes the
+ * default only where there is none: adding an account never changes who the next command runs as.
  */
 export async function upsertIdpIdentity(
   name: string,
@@ -192,8 +191,7 @@ export async function upsertIdpIdentity(
         'Sign in with the account it holds, pass another --name, or --replace to give it this account.',
       )
     }
-    const hasDefault = findIdentity(store, store.default) !== undefined
-    const use = options.use ?? !(existing && hasDefault)
+    const use = options.use ?? findIdentity(store, store.default) === undefined
     const identity: Identity = {
       subject: options.subject,
       createdAt: existing?.createdAt ?? new Date().toISOString(),

@@ -45,14 +45,14 @@ export default {
       flags: '--replace',
       description: 'Let --name change account (without it, a name keeps the account it holds)',
     },
-    { flags: '--use', description: 'Make it the default identity (default for a new one)' },
+    { flags: '--use', description: 'Make it the default identity (the first one is)' },
     { flags: '--no-use', description: 'Leave the default identity as it is' },
     ...RAW_OUTPUT_OPTIONS,
   ],
   afterHelpText: `
 Examples:
   $ astrale auth login --idp workos --device
-  $ astrale auth login --email lea@acme.com --name acme --no-use
+  $ astrale auth login --email lea@acme.com --name acme
   $ astrale auth login --idp workos --client-credentials \\
       --client-secret-env WORKOS_CLIENT_SECRET --audience https://api.example.com
   $ astrale auth login --idp workos --code <code> --redirect-uri http://127.0.0.1:8787/callback
@@ -65,7 +65,8 @@ Notes:
   than the expected one is refused afterwards.
   Without --email or --name, a terminal lists your accounts. Elsewhere --email
   is required once an account is signed in on this machine.
-  Signing in again leaves the default identity as it is. Token values are
+  Adding an account, or signing in again, leaves the default identity as it
+  is: switch with --use, or later with astrale use <name|email>. Token values are
   cached locally for credential resolution but are never printed.
   A WorkOS user login also completes the access an administrator prepared for
   this account on Astrale Admin, such as a Fleet invitation, and warns when
@@ -99,7 +100,8 @@ Notes:
     log.dim(`  subject: ${session.subject}`)
     if (current !== before && before !== '')
       log.info(`Commands now run as "${current}" by default (was "${before}")`)
-    else if (current !== identityName) log.dim(`  default identity: ${current}`)
+    else if (current !== identityName)
+      log.info(`Commands still run as "${current}". To switch: astrale use ${identityName}`)
     if (adminAccess && adminAccess !== 'ready') log.warn(ACCOUNT_ACTIVATION_WARNINGS[adminAccess])
   },
 } satisfies CommandDefinition

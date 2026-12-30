@@ -109,8 +109,8 @@ export function holdsAccount(
 
 /**
  * Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. A name that
- * holds another account is refused unless `replace`. Without `use`, a new name becomes the default
- * and a name already here leaves the default as it is.
+ * holds another account is refused unless `replace`. Without `use`, the name becomes the
+ * default only where there is none.
  */
 export function upsertIdpIdentity(
   name: string,

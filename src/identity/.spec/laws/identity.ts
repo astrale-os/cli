@@ -17,7 +17,7 @@ export const CLI_IDENTITY_REFUSALS_TYPED = defineLaw({
 export const CLI_IDENTITY_ACCOUNT_KEPT = defineLaw({
   id: 'CLI-IDENTITY-ACCOUNT-KEPT',
   statement:
-    'An identity name keeps the IdP account it holds: a sign-in by another account is refused with IDENTITY_ACCOUNT_CONFLICT, leaving the registry and the session unchanged, unless replacement is requested. Signing in again under a name leaves the default identity unchanged unless its selection is requested.',
+    'An identity name keeps the IdP account it holds: a sign-in by another account is refused with IDENTITY_ACCOUNT_CONFLICT, leaving the registry and the session unchanged, unless replacement is requested. Adding an account or signing in again leaves an existing default identity unchanged unless its selection is requested.',
   tests: [{ file: '__tests__/accounts.test.ts', id: 'TEST-CLI-IDENTITY-ACCOUNT-KEPT' }],
 })
 
