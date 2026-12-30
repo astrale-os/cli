@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.244](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.243...cli/v1.0.0-beta.244) (2026-12-30)
+
+
+### Bug Fixes
+
+* **repo:** find a repository when only one Repositories app is installed ([#1294](https://github.com/astrale-os/cli/issues/1294)) ([2cf04f1](https://github.com/astrale-os/cli/commit/2cf04f1fab4f44d7e849d95b989545cafee70693))
+
 ## [1.0.0-beta.243](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.242...cli/v1.0.0-beta.243) (2026-12-29)
 
 
