@@ -706,9 +706,9 @@ Behavior:
   --data takes inline JSON, - (read piped stdin) or @<file>; pass secrets
   as -d - or -d @<file> so their values never sit in argv or shell history.
   Otherwise stdin is read only when piped and no --data/key=value is
-  present (ignored on a TTY), within --timeout. --dry-run admits the Path and prints the call
-  input offline without resolving an instance; @self still requires
-  authenticated expansion. Remote-bound functions auto-mint a
+  present (ignored on a TTY), within --timeout. --dry-run admits the Path
+  and prints the call input offline without resolving an instance; @self
+  still requires authenticated expansion. Remote-bound functions auto-mint a
   worker-scoped credential from the callable Domain's installed Publication,
   preserving your authority. Kernel calls retain your principal; --creds
   overrides automatic exchange.
