@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.249](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.248...cli/v1.0.0-beta.249) (2026-12-30)
+
+
+### Bug Fixes
+
+* **commands:** bound the wait for stdin of a call without input by --timeout ([#1304](https://github.com/astrale-os/cli/issues/1304)) ([7eb4446](https://github.com/astrale-os/cli/commit/7eb444656ae497ad6251cdce08a715a1d551f8f3))
+
 ## [1.0.0-beta.248](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.247...cli/v1.0.0-beta.248) (2026-12-30)
 
 
