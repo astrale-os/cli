@@ -93,10 +93,16 @@ function repositoryOrigin(path: Path): string {
   return DEFAULT_REPOSITORY_ORIGIN
 }
 
+/** Whether a repository path is a node id alone, which does not name the Domain serving it. */
+export function isNodeId(path: string): boolean {
+  return /^@[^~:/]+$/u.test(path)
+}
+
 /**
  * The same repository under the other name of the Repositories Domain, which moved to
  * `repositories.astrale.app`: a clone keeps working once its instance moves, and a URL with the new
- * name works on an instance that has not. A path by node id, or of another Domain, has none.
+ * name works on an instance that has not. A node id says nothing of its Domain, so the same id is
+ * tried under the other name. A path of another Domain has none.
  */
 export function renamedRepository(url: AstraleGitUrl): AstraleGitUrl | undefined {
   const other =
@@ -105,7 +111,9 @@ export function renamedRepository(url: AstraleGitUrl): AstraleGitUrl | undefined
       : url.origin === DEFAULT_REPOSITORY_ORIGIN
         ? FORMER_REPOSITORY_ORIGIN
         : undefined
-  if (other === undefined || !url.path.startsWith(`/:${url.origin}~`)) return undefined
+  if (other === undefined) return undefined
+  if (isNodeId(url.path)) return Object.freeze({ ...url, origin: other })
+  if (!url.path.startsWith(`/:${url.origin}~`)) return undefined
   return Object.freeze({
     ...url,
     origin: other,

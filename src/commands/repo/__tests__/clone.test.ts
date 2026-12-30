@@ -73,19 +73,37 @@ test('clones the Domains repository of the named instance with its astrale:: URL
   expect(clones[0]!.path?.startsWith('/home/me/.astrale/git:')).toBe(true)
 })
 
-test('an instance that still has the former Repositories app is cloned from it', async () => {
-  const former = PATH.replaceAll('repositories.astrale.app', 'repositories.astrale.ai')
-  const { value, clones } = deps({
-    locate: async (_options, path) => {
-      if (path !== former)
-        throw new ResponseError(3001 as never, 'not installed', 'invocation' as never)
-      return 'https://marc.eu.astrale.ai/api'
+test.each([
+  ['the Function is unknown', 3001, undefined],
+  [
+    'the Class of the path is unknown',
+    1003,
+    {
+      code: 'QUERY_INPUT_INVALID',
+      details: { issue: 'QUERY_CLASS_UNRESOLVED', path: '/document/list/nodes/0/path' },
     },
-  })
-  const plan = await repoCloneCommand('marc', undefined, {}, value)
-  expect(plan.path).toBe(former)
-  expect(clones[0]!.url).toBe(`astrale::https://marc.eu.astrale.ai${former}`)
-})
+  ],
+  [
+    'the Domain is unknown',
+    1003,
+    { code: 'SCHEMA_NOT_FOUND', details: { origin: 'repositories.astrale.app' } },
+  ],
+])(
+  'an instance that still has the former Repositories app is cloned from it: %s',
+  async (_case, code, reason) => {
+    const former = PATH.replaceAll('repositories.astrale.app', 'repositories.astrale.ai')
+    const { value, clones } = deps({
+      locate: async (_options, path) => {
+        if (path !== former)
+          throw new ResponseError(code as never, 'refused', 'invocation' as never, reason)
+        return 'https://marc.eu.astrale.ai/api'
+      },
+    })
+    const plan = await repoCloneCommand('marc', undefined, {}, value)
+    expect(plan.path).toBe(former)
+    expect(clones[0]!.url).toBe(`astrale::https://marc.eu.astrale.ai${former}`)
+  },
+)
 
 test('without an instance, the current one is cloned, into the directory given', async () => {
   const { value, clones, located } = deps()

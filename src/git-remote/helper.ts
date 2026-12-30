@@ -13,13 +13,14 @@ import { normalizeInstanceKernelUrl, readInstances } from '../lib/instance/bookm
 import {
   gitFailure,
   MAXIMUM_GIT_REQUEST_BYTES,
+  notFound,
   repositoryAbsent,
   tooLarge,
   type FailureContext,
   type GitRemoteFailure,
 } from './failure'
 import { startGitProxy, type GitRelay, type GitService } from './proxy'
-import { parseGitUrl, renamedRepository, type AstraleGitUrl } from './url'
+import { isNodeId, parseGitUrl, renamedRepository, type AstraleGitUrl } from './url'
 
 const FUNCTIONS: Readonly<Record<GitService, string>> = {
   'upload-pack': 'gitUploadPack',
@@ -88,6 +89,20 @@ function missing(error: unknown): boolean {
   )
 }
 
+/**
+ * The id of the repository a URL names. A node id reads under either name of the Repositories
+ * Domain, but only the one its Class belongs to serves it: under the other, it is not there.
+ */
+async function repositoryId(
+  graph: ConnectionContext['graph'],
+  target: AstraleGitUrl,
+): Promise<string> {
+  const node = await graph.getOrThrow(Path.parse(target.path))
+  const other = isNodeId(target.path) ? renamedRepository(target)?.origin : undefined
+  if (other !== undefined && String(node.class).startsWith(`${other}:`)) throw notFound(target)
+  return node.id
+}
+
 /** A relay that can find its repository before git asks for anything. */
 export type SessionRelay = GitRelay & { readonly find: () => Promise<string> }
 
@@ -103,7 +118,7 @@ export function sessionRelay(
   let repository: Promise<string> | undefined
   const resolve = async (): Promise<string> => {
     try {
-      return (await context.graph.getOrThrow(Path.parse(target.path))).id
+      return await repositoryId(context.graph, target)
     } catch (error) {
       if (resolveAsCaller === undefined || !missing(error)) throw error
       return resolveAsCaller()
@@ -215,11 +230,9 @@ async function openSessionRelay<Value>(
     (context) =>
       action(
         sessionRelay(context, target, () =>
-          withClientSession(
-            options,
-            async (caller) => (await caller.graph.getOrThrow(Path.parse(target.path))).id,
-            { principal: 'caller' },
-          ),
+          withClientSession(options, (caller) => repositoryId(caller.graph, target), {
+            principal: 'caller',
+          }),
         ),
       ),
     { principal: 'callable', path: callable },

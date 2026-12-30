@@ -66,6 +66,10 @@ describe('gitFailure words each failure for a person running git', () => {
     for (const error of [
       kernel(3001),
       withReason('DOMAIN_NOT_INSTALLED'),
+      // What the Kernel answers when a session opens for a Domain the instance does not have.
+      Object.assign(kernel(1003), {
+        reason: { code: 'SCHEMA_NOT_FOUND', details: { origin: 'repositories.astrale.app' } },
+      }),
       new AstraleError('DOMAIN_NOT_INSTALLED', 'Not installed.'),
     ]) {
       const failure = gitFailure(error, context)
