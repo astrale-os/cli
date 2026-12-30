@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.251](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.250...cli/v1.0.0-beta.251) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** run on SDK 0.6.0-beta.142 and embed Studio 0.1.0-beta.23 ([#1314](https://github.com/astrale-os/cli/issues/1314)) ([0cc1d51](https://github.com/astrale-os/cli/commit/0cc1d5166c696c35c918f0c57b40bbe8b336e33a))
+
 ## [1.0.0-beta.250](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.249...cli/v1.0.0-beta.250) (2026-12-30)
 
 
