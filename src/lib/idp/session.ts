@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import { AstraleError } from '../../errors'
 import { refreshIdentityProfile } from '../../identity/registry'
 import { withFileLock } from '../../state/index'
-import { orgIdForAudience } from '../instance/bookmarks'
+import { isManagedRoute, orgIdForAudience } from '../instance/bookmarks'
 import { fetchOrgHint } from '../meta'
 import {
   accessTokenForAudience,
@@ -12,6 +12,7 @@ import {
   decodeTokenClaims,
   classifyRefreshFailure,
   IdpAudienceMismatchError,
+  IdpInstanceUnknownError,
   idpSessionPath,
   idpSessionPathIn,
   IdpSessionMissingError,
@@ -145,6 +146,8 @@ export async function ensureFreshSession(
             audience: opts.audience,
             organizationId: hostOrg,
           })
+        if (hostOrg === undefined && isManagedRoute(opts.audience))
+          throw new IdpInstanceUnknownError(opts.audience, e.actual)
       }
       const rescued = await rescueAfterInvalidGrant(
         identityName,
