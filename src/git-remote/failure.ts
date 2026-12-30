@@ -161,6 +161,15 @@ function reasonCode(error: unknown): string | undefined {
   return typeof reason?.code === 'string' ? reason.code : undefined
 }
 
+/**
+ * Whether the Kernel knows no Class of the path read. The only path a git request or a clone reads
+ * is the repository's, whose Classes come with the Repositories Domain.
+ */
+function classUnresolved(error: unknown): boolean {
+  const reason = (error as { reason?: { details?: { issue?: unknown } } } | undefined)?.reason
+  return reason?.details?.issue === 'QUERY_CLASS_UNRESOLVED'
+}
+
 export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'too-large',
@@ -198,7 +207,8 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
   if (error instanceof GitRemoteFailure) return error
   if (error instanceof NodeUnavailableError) return notFound(context, error)
   const reason = reasonCode(error)
-  if (reason !== undefined && NOT_INSTALLED_REASONS.has(reason)) return notInstalled(context, error)
+  if ((reason !== undefined && NOT_INSTALLED_REASONS.has(reason)) || classUnresolved(error))
+    return notInstalled(context, error)
   if (reason === 'REPOSITORY_STORAGE_UNAVAILABLE') return storageUnavailable(context, error)
   if (reason === 'REPOSITORY_NOT_WRITABLE')
     return noAccess({ ...context, service: 'receive-pack' }, error)
