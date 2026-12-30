@@ -67,6 +67,27 @@ describe('deployment record reader (CT38)', () => {
     expect(undeclared).not.toHaveProperty('sdkVersion')
   })
 
+  test('a record is admitted with the branch its commit declares', async () => {
+    const commit = {
+      sha: 'a1b2c3d'.padEnd(40, '0'),
+      dirty: false,
+      repository: 'https://github.com/example/agencies',
+      branch: 'dev',
+    }
+    const declared = deploymentFixture({
+      origin: 'agencies.example.com',
+      environment: 'staging',
+      release: RELEASE,
+      build: BUILD,
+      commit,
+    })
+    const record = await readDeploymentRecord(
+      { ...installation, url: declared.url },
+      recordServer([declared]).fetchImpl,
+    )
+    expect(record?.commit).toEqual(commit)
+  })
+
   test('reads the record of a deployment addressed by version', async () => {
     const version = deploymentFixture({
       origin: 'agencies.example.com',
