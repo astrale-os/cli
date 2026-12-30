@@ -65,7 +65,11 @@ function journey(overrides: Partial<Parameters<typeof provisionInstance>[2]> = {
 }
 
 const provision = (opts: Partial<Parameters<typeof provisionInstance>[1]>, run = journey()) =>
-  provisionInstance('demo', { creds: 'admin-credential', ci: true, ...opts }, run.dependencies)
+  provisionInstance(
+    'demo.on.astrale.cloud',
+    { creds: 'admin-credential', ci: true, ...opts },
+    run.dependencies,
+  )
 
 describe('instance creation journey', () => {
   test('activates the owner, then bookmarks, then imports the root; a root failure is not fatal', async () => {

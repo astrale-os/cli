@@ -8,12 +8,12 @@ import { getDefault, setDefault } from '../../identity/index'
 import { listOwnedInstancesWithIdentity } from '../../lib/admin/instances'
 import { ADMIN_TARGET_OPTIONS } from '../../lib/admin/target'
 import { fetchWithCaFile } from '../../lib/ca-fetch'
-import { domainOf, parseInstanceAddress, warnInstanceSlug } from '../../lib/instance/address'
+import { domainOf, parseInstanceAddress, instanceDomainRequired } from '../../lib/instance/address'
 import {
   bookmarkKeyAtUrl,
   findBookmarkTrustConflicts,
   getActive,
-  isSlugOfBookmark,
+  refuseInstanceSlug,
   normalizeInstanceKernelUrl,
   readInstances,
   resolveInstance,
@@ -167,11 +167,11 @@ async function resolveUseTarget(name: string, opts: UseOpts): Promise<ResolvedIn
   if (!chosen) throw ambiguousError(name, candidates)
 
   if (chosen.source === 'bookmark') {
-    if (isSlugOfBookmark(store, chosen.key, name)) warnInstanceSlug(name, chosen.url)
+    refuseInstanceSlug(store, name)
     return await resolveInstance(chosen.key)
   }
 
-  if (chosen.info.slug === name) warnInstanceSlug(name, chosen.url)
+  if (chosen.info.slug === name) throw instanceDomainRequired(name, chosen.url)
   return await bookmarkManaged(chosen.info, managed.identity)
 }
 

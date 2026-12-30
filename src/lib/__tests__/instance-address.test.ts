@@ -39,7 +39,7 @@ describe('instance domains', () => {
 
   test('a new instance takes an alias under on.astrale.cloud, and no other domain', () => {
     expect(newInstanceAlias('acme.on.astrale.cloud')).toBe('acme')
-    expect(newInstanceAlias('acme')).toBe('acme')
+    expect(() => newInstanceAlias('acme')).toThrow('not by "acme"')
     for (const domain of ['acme.astrale.cloud', 'app.example.com', 'a.b.on.astrale.cloud'])
       expect(() => newInstanceAlias(domain)).toThrow('cannot take the domain')
   })
@@ -80,20 +80,28 @@ describe('instance domains', () => {
     })
   })
 
-  test('a slug still works, and the warning names the domain people open', async () => {
-    const lines: string[] = []
-    const print = (...parts: unknown[]) => void lines.push(parts.join(' '))
-    const spies = [
-      spyOn(console, 'warn').mockImplementation(print),
-      spyOn(console, 'error').mockImplementation(print),
-    ]
-    try {
-      expect(await at('acme-dev')).toMatchObject({ source: 'managed', url: KERNEL })
-      await at('acme-dev')
-    } finally {
-      for (const spy of spies) spy.mockRestore()
+  test('a slug is refused, with the domain people open', async () => {
+    await expect(at('acme-dev')).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use dev.app.example.com.'),
+    })
+  })
+
+  test('the slug a bookmark records is refused, never the name somebody gave it', async () => {
+    const bookmark = { url: 'https://space.eu.astrale.ai/api', slug: 'space' }
+    const refused = {
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use space.eu.astrale.ai.'),
     }
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toContain('Use its domain: dev.app.example.com')
+    for (const key of ['space', 'space.eu.astrale.ai'])
+      await expect(
+        at('space', { active: '', instances: { [key]: bookmark } }),
+      ).rejects.toMatchObject(refused)
+    const instances = { active: 'space', instances: { space: bookmark, work: bookmark } }
+    expect(await at('work', instances)).toMatchObject({ url: bookmark.url })
+    // An older bookmark that is active keeps working: nobody typed its slug.
+    expect(
+      await resolveInstanceTarget({ source: 'active' }, { config: DEFAULT_CONFIG, instances }),
+    ).toMatchObject({ url: bookmark.url })
   })
 })

@@ -423,9 +423,9 @@ every field.
 An instance is designated by its full domain, everywhere a command takes one (`-i`, `instance use`,
 `instance status`, ...): the permanent one (`acme.eu.astrale.ai`, or four random words under
 `astrale.cloud`), which never changes, or an alias (`acme.on.astrale.cloud`, `app.example.com`).
-`https://` in front is accepted. A slug (`acme`) still works for now, with a warning that names the
-domain to use; it will stop working. A bookmark keeps the name you gave it. The
-last listing of each sign-in is kept: it answers a slug for five minutes, and stands in, with a
+`https://` in front is accepted. A slug (`acme`) is refused, with the
+domain to use. A bookmark keeps the name you gave it. The
+last listing of each sign-in is kept: it answers for five minutes, and stands in, with a
 warning, while the directory is unavailable (up to seven days).
 Operators read the Admin inventory instead with `--admin-only`, `--fleet` or `--include-retired`:
 it adds the instances you own before joining their organization, their state and Fleet.
@@ -456,8 +456,8 @@ resolved target for its inventory, mutation, and retries.
 Read Fleets directly from the graph and use the generic callable command to create one:
 
 ```bash
-astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["admin.astrale.ai:class.Fleet"],"select":"value"}}' -i admin
-astrale call '/:admin.astrale.ai:class.Fleet:create' -i admin --data '{"operationId":"create-customer-acme-prod","slug":"customer-acme-prod","name":"Acme Prod","administrator":"@<central-shell-group-id>"}'
+astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["admin.astrale.ai:class.Fleet"],"select":"value"}}' -i admin.eu.astrale.ai
+astrale call '/:admin.astrale.ai:class.Fleet:create' -i admin.eu.astrale.ai --data '{"operationId":"create-customer-acme-prod","slug":"customer-acme-prod","name":"Acme Prod","administrator":"@<central-shell-group-id>"}'
 astrale instance create my-instance.on.astrale.cloud --fleet '@<fleet-id>' --operation create-my-instance
 astrale instance list --fleet '@<fleet-id>'
 ```

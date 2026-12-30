@@ -48,7 +48,7 @@ const receipt = {
 // target resolution and setup's first-instance journey use their production owners.
 const provision = () =>
   provisionInstance(
-    receipt.slug,
+    `${receipt.slug}.on.astrale.cloud`,
     { creds: 'fixture-admin', ci: true, operation: receipt.operationId },
     {
       createOwnedInstance: async (_opts, _slug, operation) => {
@@ -93,7 +93,7 @@ if (scenario === 'first-setup') {
   console.log = () => {}
   try {
     setupOutcome = await ensureOwnedInstance(
-      { interactive: false, machine: true, opts: {}, slug: receipt.slug },
+      { interactive: false, machine: true, opts: {}, slug: `${receipt.slug}.on.astrale.cloud` },
       {
         fetchOwned: async () => ({ instances: [] }),
         adopt: async () => {

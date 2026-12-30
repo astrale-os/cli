@@ -9,7 +9,7 @@ import { formatKernelError } from '../../connection/errors'
 import { AstraleError } from '../../errors'
 import { statusOwnedInstance } from '../../lib/admin/instances'
 import { ADMIN_TARGET_OPTIONS, type AdminTargetCommandOpts } from '../../lib/admin/target'
-import { resolveInstance } from '../../lib/instance/bookmarks'
+import { readInstances, refuseInstanceSlug, resolveInstance } from '../../lib/instance/bookmarks'
 import { log, withSpinner } from '../../lib/terminal/log'
 import { isMachine, outputForMachine, type RawOutputOpts } from '../../lib/terminal/output'
 import { probeBookmark } from './use'
@@ -59,12 +59,14 @@ export default {
 
 export interface StatusDependencies {
   readonly statusOwnedInstance: typeof statusOwnedInstance
+  readonly readInstances: typeof readInstances
   readonly resolveInstance: typeof resolveInstance
   readonly probeBookmark: typeof probeBookmark
 }
 
 const defaultStatusDependencies: StatusDependencies = Object.freeze({
   statusOwnedInstance,
+  readInstances,
   resolveInstance,
   probeBookmark,
 })
@@ -82,6 +84,7 @@ export async function resolveStatus(
       'Remove --bookmarked to inspect managed lifecycle, or remove the Admin options to probe a local bookmark.',
     )
   }
+  refuseInstanceSlug(await dependencies.readInstances(), id)
   const bookmark = await dependencies.resolveInstance(id)
   await dependencies.probeBookmark(bookmark)
   return Object.freeze({

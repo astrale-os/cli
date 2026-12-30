@@ -57,6 +57,7 @@ export const AdminContract = Object.freeze({
       slug: PropertyKey.of(Instance, 'slug'),
       operationId: PropertyKey.of(Instance, 'provisioningOperationId'),
       url: PropertyKey.of(Instance, 'url'),
+      homeUrl: PropertyKey.of(Instance, 'homeUrl'),
       issuer: PropertyKey.of(Instance, 'childIssuer'),
       organizationId: PropertyKey.of(Instance, 'organizationId'),
       state: PropertyKey.of(Instance, 'state'),

@@ -44,6 +44,7 @@ describe('instance status', () => {
       })
     return {
       statusOwnedInstance: refuse('managed status'),
+      readInstances: async () => ({ active: '', instances: {} }),
       resolveInstance: refuse('bookmark resolution'),
       probeBookmark: refuse('bookmark probe'),
       ...provided,

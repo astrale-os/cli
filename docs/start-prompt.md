@@ -18,7 +18,7 @@ for the fallback.
 ## The prompt
 
 ```text
-This is about my Astrale instance https://{{instance}} (CLI name: {{slug}}).{{account}}
+This is about my Astrale instance https://{{instance}}.{{account}}
 Astrale is an operating system for companies: a graph of data where each app is a Domain that adds data types, business rules and views.
 On Windows, the Astrale CLI only runs in WSL: offer to set it up, else tell me Astrale is not available there yet.
 Install or update the CLI first: curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=beta sh, then export PATH="$HOME/.astrale/bin:$PATH"
@@ -34,8 +34,6 @@ My request:
 Filled by the Studio:
 
 - `{{instance}}`: the instance's full domain, e.g. `lea.eu.astrale.ai`.
-- `{{slug}}`: the first label of that domain. The CLI takes it with a warning: the skill uses the
-  full domain (`astrale instance use`, `-i`).
 - `{{account}}`: ` Sign the CLI in as <email>.` when the Studio knows the email the person signs in
   with, otherwise nothing.
 - `{{target}}`: `Change my installed app <origin>, in its repository, directory and branch.` when the
