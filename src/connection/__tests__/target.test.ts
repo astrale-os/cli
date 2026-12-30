@@ -86,19 +86,10 @@ describe('connection target', () => {
     })
 
     expect(
-      await resolveConnectionTarget({ instance: 'bryan' }, config, {
-        instances,
-        managed: async (slug) => ({
-          id: 'managed-id',
-          slug,
-          url: `https://${slug}.eu.astrale.ai`,
-          state: 'ready',
-        }),
-      }),
+      await resolveConnectionTarget({ instance: 'bryan.eu.astrale.ai' }, config, { instances }),
     ).toEqual({
       url: 'https://bryan.eu.astrale.ai/api',
       kernelIssuer: issuer.accept('https://bryan.eu.astrale.ai/api'),
-      slug: 'bryan',
     })
 
     expect(await resolveConnectionTarget({ instance: 'control' }, config, { instances })).toEqual({

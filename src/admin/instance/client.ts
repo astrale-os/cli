@@ -7,7 +7,7 @@ import { MethodKey, PropertyKey } from '@astrale-os/sdk/schema'
 
 import { AstraleError } from '../../errors'
 import { randomOperationId } from '../../lib/idempotency'
-import { parseInstanceAddress, warnInstanceSlug } from '../../lib/instance/address'
+import { parseInstanceAddress, instanceDomainRequired } from '../../lib/instance/address'
 import { normalizeInstanceKernelUrl } from '../../lib/instance/bookmarks'
 import { fetchKernelBehind } from '../../lib/meta'
 import { AdminContract, callAdminMethod, callAdminStaticMethod } from '../contract'
@@ -34,7 +34,7 @@ export interface AdminInstanceContext {
 }
 
 export interface AdminInstanceApi {
-  /** One Instance by its domain, permanent or alias, its Node Path or, for now, its slug. */
+  /** One Instance by its domain, permanent or alias, or its Node Path. A slug is refused. */
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   inventory(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
@@ -163,7 +163,7 @@ export async function connectAdminInstances(
       if (candidates.length > 1) throw instanceAmbiguous(identifier)
       found = candidates[0]
       if (address === undefined && found !== undefined && found.url !== '')
-        warnInstanceSlug(identifier, found.url)
+        throw instanceDomainRequired(identifier, found.url)
     }
     if (found === undefined) throw new AdminInstanceNotFoundError(identifier)
     return found

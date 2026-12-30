@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import type { InstanceStore } from '../lib/instance/bookmarks'
 
 import { AstraleError } from '../errors'
-import { resolveInstanceKey } from '../lib/instance/bookmarks'
+import { refuseInstanceSlug, resolveInstanceKey } from '../lib/instance/bookmarks'
 
 const execute = promisify(execFile)
 const packageName = /^@(?:astrale-os|astrale-domains)\/[a-z0-9][a-z0-9._-]*$/
@@ -165,6 +165,7 @@ async function localRevision(directory: string): Promise<{ commit?: string; dirt
 }
 
 function observeInstance(store: InstanceStore | undefined, name: string): IssueContext['instance'] {
+  if (store !== undefined) refuseInstanceSlug(store, name)
   const key = store === undefined ? undefined : (resolveInstanceKey(store, name) ?? undefined)
   const entry = key === undefined ? undefined : store?.instances[key]
   if (entry === undefined || key === undefined)

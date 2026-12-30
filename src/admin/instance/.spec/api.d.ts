@@ -94,7 +94,7 @@ export interface AdminInstanceContext {
 }
 
 export interface AdminInstanceApi {
-  /** One Instance by its domain, permanent or alias, its Node Path or, for now, its slug. */
+  /** One Instance by its domain, permanent or alias, or its Node Path. A slug is refused. */
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   /** `organization` is a node path; without it, Admin takes the only one the caller administers. */

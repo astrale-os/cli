@@ -153,8 +153,8 @@ export async function readInstanceDirectory(
 }
 
 /**
- * The instance `identifier` names in the directory: by its domain, permanent or alias, or, for now,
- * by its slug, else by the name people read, else by the first label of its permanent address, which
+ * The instance `identifier` names in the directory: by its domain, permanent or alias, or, to
+ * say which domain a refused name stands for, by its slug, else by the name people read, else by the first label of its permanent address, which
  * an older Domain project's adapter prints. Two matches are refused.
  */
 export function findDirectoryInstance(

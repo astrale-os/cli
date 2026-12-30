@@ -43,7 +43,8 @@ rules that hold across commands, and the traps.
 
 - **Instance.** `-i <domain>` or `--url <kernel>` selects the instance a command acts on: its full
   domain, permanent (`acme.eu.astrale.ai`) or alias (`acme.on.astrale.cloud`, `app.example.com`), or
-  a bookmark. A slug (`acme`) still works with a warning, and will stop working: never write one. Without
+  a bookmark. A slug (`acme`) is refused with
+  `INSTANCE_DOMAIN_REQUIRED`, which names the domain to use. Without
   them, the active one (`astrale instance use`). Scripts pass `-i` explicitly. `-i` and `--url`
   never reach the Admin kernel: Admin operations take `--admin [<bookmark>]` or `--admin-url`, and
   refuse `-i`.

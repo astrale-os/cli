@@ -17,10 +17,15 @@ describe('guiOrigin — the clickable instance URL', () => {
 })
 
 describe('inquirer validators', () => {
-  test('newDomainError accepts an alias, with or without its domain, and rejects the rest', () => {
+  test('newDomainError accepts the full domain of an alias and rejects the rest', () => {
     expect(newDomainError('my-app.on.astrale.cloud')).toBe(true)
-    expect(newDomainError('my-app')).toBe(true)
-    for (const refused of ['Not A Domain', 'app.example.com', 'my-app.eu.astrale.ai', 'host'])
+    for (const refused of [
+      'my-app',
+      'Not A Domain',
+      'app.example.com',
+      'my-app.eu.astrale.ai',
+      'host',
+    ])
       expect(typeof newDomainError(refused)).toBe('string')
   })
 

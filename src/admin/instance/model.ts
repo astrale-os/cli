@@ -104,8 +104,8 @@ export class AdminInstanceNotFoundError extends AstraleError {
 }
 
 /**
- * Match an owner-scoped Instance by domain, canonical Node Path, bare Node id or, for now, slug. The list spans
- * every Fleet: a slug held twice is refused rather than resolved to either.
+ * Match an owner-scoped Instance by domain, canonical Node Path, bare Node id, or the slug a
+ * bookmark recorded. The list spans every Fleet: a slug held twice is refused rather than resolved to either.
  */
 export function findOwnedInstance(
   instances: readonly InstanceInfo[],

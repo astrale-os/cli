@@ -62,11 +62,14 @@ describe('resolveInstanceTarget', () => {
       source: 'bookmark',
       url: 'https://bookmarked-admin.example.com/api',
     })
-    expect(await named('admin', emptyStore, refuse, directAdminConfig)).toMatchObject({
-      source: 'admin',
-      url: 'https://admin.eu.astrale.ai/api',
-      domainIssuer: 'https://admin.astrale.ai',
+    // `admin` alone is the slug of the hosted Admin; an Admin of one's own keeps the name it was given.
+    await expect(named('admin', emptyStore, refuse, directAdminConfig)).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use admin.eu.astrale.ai.'),
     })
+    const admin = { ...directAdminConfig.admin, url: 'https://admin.example.com/api' }
+    const own = await named('admin', emptyStore, refuse, { ...directAdminConfig, admin })
+    expect(own).toMatchObject({ source: 'admin', url: 'https://admin.example.com/api' })
     // The active instance resolves through the same named-instance path.
     expect(
       await resolveInstanceTarget(
@@ -76,22 +79,15 @@ describe('resolveInstanceTarget', () => {
     ).toMatchObject({ name: 'active-bookmark', source: 'bookmark', defaultIdentity: 'active-id' })
   })
 
-  test('a managed slug resolves through the managed lookup, exchanged through the installed Shell', async () => {
-    const managed = async (slug: string) => ({
-      id: 'node-1',
-      slug,
-      url: `https://${slug}.eu.astrale.ai`,
-      state: 'ready' as const,
-    })
-    expect(await named('bryan', emptyStore, managed)).toEqual({
-      name: 'bryan',
-      source: 'managed',
-      url: 'https://bryan.eu.astrale.ai/api',
-      kernelIssuer: 'https://bryan.eu.astrale.ai/api',
+  test('the slug of a managed instance is refused, with its domain', async () => {
+    const managed = async (slug: string) => ({ slug, url: `https://${slug}.eu.astrale.ai` })
+    await expect(named('bryan', emptyStore, managed)).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use bryan.eu.astrale.ai.'),
     })
   })
 
-  test('a label no name answers to names the one bookmark whose address starts with it', async () => {
+  test('the first label of a bookmarked address is refused, with the whole address', async () => {
     const unknown = async (slug: string): Promise<never> => {
       throw new AdminInstanceNotFoundError(slug)
     }
@@ -100,10 +96,9 @@ describe('resolveInstanceTarget', () => {
     const at = (instances: InstanceStore['instances'], managed = unknown) =>
       named(label, { active: 'demo', instances }, managed)
 
-    expect(await at({ demo })).toMatchObject({
-      name: 'demo',
-      source: 'bookmark',
-      url: `https://${label}.astrale.cloud/api`,
+    await expect(at({ demo })).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining(`Use ${label}.astrale.cloud.`),
     })
     // A name always wins over an address.
     const other = { url: 'https://other.eu.astrale.ai/api' }
@@ -121,7 +116,7 @@ describe('resolveInstanceTarget', () => {
 
   /** @evidence TEST-CLI-INSTANCE-MANAGED-USER-ACTS-FOR-ITSELF */
   test('the user of a managed bookmark acts for itself unless an exact issuer is set', async () => {
-    const own = await named('bryan', store)
+    const own = await named('bryan.eu.astrale.ai', store)
     expect(own).toMatchObject({
       source: 'bookmark',
       kernelIssuer: 'https://bryan.eu.astrale.ai/api',
@@ -137,11 +132,11 @@ describe('resolveInstanceTarget', () => {
       domainIssuer: 'https://shell.astrale.ai',
     }
     const sanitized = sanitizeStore({ active: 'bryan', instances: { bryan, legacy } })
-    expect(await named('bryan', sanitized)).toMatchObject({
+    expect(await named('bryan.eu.astrale.ai', sanitized)).toMatchObject({
       source: 'bookmark',
       domainIssuer: 'https://shell-dev.example',
     })
-    expect(await named('legacy', sanitized)).toMatchObject({
+    expect(await named('legacy.eu.astrale.ai', sanitized)).toMatchObject({
       source: 'bookmark',
       domainIssuer: 'https://shell.astrale.ai',
     })

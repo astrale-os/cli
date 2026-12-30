@@ -3,6 +3,7 @@ import chalk from 'chalk'
 import type { ConnectionOptions, ConnectionTarget } from './target'
 
 import { getDefault, readIdentities } from '../identity/registry'
+import { isManagedRoute } from '../lib/instance/bookmarks'
 import { log } from '../lib/terminal/log'
 import { isMachine } from '../lib/terminal/output'
 
@@ -34,13 +35,15 @@ export async function callerChoice(
   return { identity: (await readDefault()).name, source: 'default' }
 }
 
-/** The instance as a person names it: its bookmark, else its host. */
+/** The instance as a command takes it: its domain, or the name somebody gave its bookmark. */
 export function instanceLabel(target: Pick<ConnectionTarget, 'slug' | 'url'>): string {
-  if (target.slug !== undefined) return target.slug
   try {
-    return new URL(target.url).host
+    const { host } = new URL(target.url)
+    // An older bookmark is named after the slug, which no command takes any more.
+    const slug = isManagedRoute(target.url) ? host.split('.')[0] : undefined
+    return target.slug === undefined || target.slug === slug ? host : target.slug
   } catch {
-    return target.url
+    return target.slug ?? target.url
   }
 }
 

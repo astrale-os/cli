@@ -12,7 +12,7 @@ import {
   validateUrl,
   type RegistryMode,
 } from '../validation'
-import { domainOf, parseInstanceAddress } from './address'
+import { domainOf, instanceDomainRequired, parseInstanceAddress } from './address'
 
 const InstanceKindSchema = z.enum(['bookmark'])
 type InstanceKind = z.infer<typeof InstanceKindSchema>
@@ -261,6 +261,13 @@ export function bookmarkKeyAtUrl(store: InstanceStore, url: string): string | un
 export function isSlugOfBookmark(store: InstanceStore, key: string, identifier: string): boolean {
   const entry = store.instances[key]
   return entry?.slug === identifier && entry.url !== undefined && isManagedRoute(entry.url)
+}
+
+/** Refuse an instance somebody named by its slug, with the domain to use. A bookmark's name passes. */
+export function refuseInstanceSlug(store: InstanceStore, identifier: string): void {
+  const key = resolveInstanceKey(store, identifier)
+  if (key !== null && isSlugOfBookmark(store, key, identifier))
+    throw instanceDomainRequired(identifier, store.instances[key]!.url!)
 }
 
 /**
