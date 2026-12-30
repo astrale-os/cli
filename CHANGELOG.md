@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.245](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.244...cli/v1.0.0-beta.245) (2026-12-30)
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.22 ([#1296](https://github.com/astrale-os/cli/issues/1296)) ([c15509e](https://github.com/astrale-os/cli/commit/c15509e5454072a3590fdeeefd2603e8d743e74d))
+
 ## [1.0.0-beta.244](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.243...cli/v1.0.0-beta.244) (2026-12-30)
 
 
