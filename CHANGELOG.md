@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.247](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.246...cli/v1.0.0-beta.247) (2026-12-30)
+
+
+### Bug Fixes
+
+* **commands:** say that no instance answers at an unknown domain ([#1301](https://github.com/astrale-os/cli/issues/1301)) ([5a63053](https://github.com/astrale-os/cli/commit/5a63053a3e50dfdc6b66a84f56bd598191812560))
+
 ## [1.0.0-beta.246](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.245...cli/v1.0.0-beta.246) (2026-12-30)
 
 
