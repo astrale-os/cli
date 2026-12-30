@@ -73,6 +73,12 @@ interface ExchangeEntry {
   readonly sourceSubject: string
 }
 
+/** How long a persisted credential must still live to be reused, and a refreshed one to be kept. */
+interface RemainingSeconds {
+  readonly reused: number
+  readonly fresh: number
+}
+
 /** Persist exact Domain bearer tokens under a private, cross-process synchronized cache. */
 export class ExchangeCredentialCache {
   constructor(path?: string)
@@ -83,7 +89,7 @@ export class ExchangeCredentialCache {
   ): Promise<string | undefined>
   getOrRefresh(
     key: ExchangeKey,
-    minimumRemainingSeconds: number,
+    minimumRemainingSeconds: number | RemainingSeconds,
     refresh: () => Promise<ExchangeEntry>,
     now?: () => number,
   ): Promise<string>

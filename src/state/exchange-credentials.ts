@@ -25,6 +25,12 @@ interface ExchangeEntry {
   readonly sourceSubject: string
 }
 
+/** How long a persisted credential must still live to be reused, and a refreshed one to be kept. */
+interface RemainingSeconds {
+  readonly reused: number
+  readonly fresh: number
+}
+
 export class ExchangeCredentialCache {
   private readonly refreshing = new Map<string, Promise<string>>()
 
@@ -44,22 +50,21 @@ export class ExchangeCredentialCache {
 
   getOrRefresh(
     key: ExchangeKey,
-    minimumRemainingSeconds: number,
+    minimumRemainingSeconds: number | RemainingSeconds,
     refresh: () => Promise<ExchangeEntry>,
     now = () => Math.floor(Date.now() / 1_000),
   ): Promise<string> {
-    requireMinimumRemainingSeconds(minimumRemainingSeconds)
+    const needs =
+      typeof minimumRemainingSeconds === 'number'
+        ? { reused: minimumRemainingSeconds, fresh: minimumRemainingSeconds }
+        : minimumRemainingSeconds
+    requireMinimumRemainingSeconds(needs.reused)
+    requireMinimumRemainingSeconds(needs.fresh)
     const encoded = encodeKey(key)
-    const pendingKey = `${encoded}\0${minimumRemainingSeconds}`
+    const pendingKey = `${encoded}\0${needs.reused}\0${needs.fresh}`
     const current = this.refreshing.get(pendingKey)
     if (current !== undefined) return current
-    const pending = this.getOrRefreshOnce(
-      key,
-      encoded,
-      minimumRemainingSeconds,
-      refresh,
-      now,
-    ).finally(() => {
+    const pending = this.getOrRefreshOnce(key, encoded, needs, refresh, now).finally(() => {
       this.refreshing.delete(pendingKey)
     })
     this.refreshing.set(pendingKey, pending)
@@ -92,18 +97,18 @@ export class ExchangeCredentialCache {
   private getOrRefreshOnce(
     key: ExchangeKey,
     encoded: string,
-    minimumRemainingSeconds: number,
+    needs: RemainingSeconds,
     refresh: () => Promise<ExchangeEntry>,
     now: () => number,
   ): Promise<string> {
     return updatePrivateStore<ExchangeEntry, string>(this.path, VERSION, async (entries) => {
       const changed = scrub(entries, now())
       const cached = entries[encoded]
-      if (cached !== undefined && validEntry(key, cached, now(), minimumRemainingSeconds)) {
+      if (cached !== undefined && validEntry(key, cached, now(), needs.reused)) {
         return { value: cached.credential, changed }
       }
       const next = await refresh()
-      if (!validEntry(key, next, now(), minimumRemainingSeconds)) {
+      if (!validEntry(key, next, now(), needs.fresh)) {
         throw new AstraleError(
           'TOKEN_EXCHANGE_PROTOCOL_ERROR',
           'Token exchange returned a credential inconsistent with its cache key or required lifetime.',

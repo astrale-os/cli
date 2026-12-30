@@ -3,6 +3,11 @@ const MINIMUM_CACHEABLE_EXCHANGE_TTL_SECONDS = 4 * 60
 const INVOCATION_RECEIPT_MARGIN_SECONDS = 5
 const CACHE_HANDOFF_MARGIN_SECONDS = 5
 const TOKEN_EXCHANGE_SETTLEMENT_MARGIN_SECONDS = 15
+/**
+ * The Kernel issues the carrier when the request has arrived, not when it was sent: a bearer handed
+ * to a call must also outlive the upload of its input, 18 seconds for a deployment of 6 MB.
+ */
+const REQUEST_UPLOAD_MARGIN_SECONDS = 60
 
 /** Cover the complete command deadline while preserving the existing short-command floor. */
 export function invocationCredentialTtlSeconds(timeoutMs: number): number {
@@ -32,6 +37,16 @@ export function exchangeCredentialTtlSeconds(timeoutMs: number): number {
     MINIMUM_CACHEABLE_EXCHANGE_TTL_SECONDS,
     invocationCredentialTtlSeconds(timeoutMs) + TOKEN_EXCHANGE_SETTLEMENT_MARGIN_SECONDS,
   )
+}
+
+/** What to ask of an exchange when the source allows it: the needed window and a slow upload. */
+export function preferredExchangeCredentialTtlSeconds(timeoutMs: number): number {
+  return exchangeCredentialTtlSeconds(timeoutMs) + REQUEST_UPLOAD_MARGIN_SECONDS
+}
+
+/** Reuse a persisted bearer only while it still leaves a slow upload its margin. */
+export function reusableCredentialTtlSeconds(timeoutMs: number): number {
+  return invocationCredentialTtlSeconds(timeoutMs) + REQUEST_UPLOAD_MARGIN_SECONDS
 }
 
 /** Refresh a cached token before the final Session carrier can cross a second boundary. */

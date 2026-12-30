@@ -13,7 +13,12 @@ import { AstraleError } from '../errors'
 import { remainingCredentialLifetimeSeconds } from '../lib/credential-lifetime'
 import { exchangeCallerProof } from '../lib/exchange-grant'
 import { ExchangeCredentialCache } from '../state/exchange-credentials'
-import { cachedCredentialTtlSeconds, exchangeCredentialTtlSeconds } from './lifetime'
+import {
+  cachedCredentialTtlSeconds,
+  exchangeCredentialTtlSeconds,
+  preferredExchangeCredentialTtlSeconds,
+  reusableCredentialTtlSeconds,
+} from './lifetime'
 import { CREDENTIAL_REFUSED, credentialRefused } from './reasons'
 import { resendingClients } from './resend'
 
@@ -86,7 +91,10 @@ export function createExchangeCredentialResolver(
   const installationOwned = installed !== undefined
   requireExchangeTransport(target.kernelIssuer, target.domainIssuer)
   const cacheTtlSeconds = cachedCredentialTtlSeconds(timeoutMs)
+  const reuseTtlSeconds = reusableCredentialTtlSeconds(timeoutMs)
   const exchangeTtlSeconds = exchangeCredentialTtlSeconds(timeoutMs)
+  const preferredTtlSeconds = preferredExchangeCredentialTtlSeconds(timeoutMs)
+  const needs = Object.freeze({ reused: reuseTtlSeconds, fresh: cacheTtlSeconds })
   return Object.freeze({
     async resolve(kernelIssuer: IssuerId, signal: AbortSignal): Promise<string> {
       requireLive(signal)
@@ -115,7 +123,7 @@ export function createExchangeCredentialResolver(
       const persisted = async (identity: SourceIdentity) => {
         if (known === undefined || refused !== undefined) return undefined
         const key = exchangeKey(kernelIssuer, known, identity)
-        const cached = await cache.get(key, cacheTtlSeconds)
+        const cached = await cache.get(key, reuseTtlSeconds)
         requireLive(signal)
         if (cached === undefined) return undefined
         try {
@@ -145,11 +153,12 @@ export function createExchangeCredentialResolver(
         fetch,
         timeoutMs,
         exchangeTtlSeconds,
+        preferredTtlSeconds,
       )
       const exchangeAt = async (domainIssuer: IssuerId) => {
         requireExchangeTransport(kernelIssuer, domainIssuer)
         const key = exchangeKey(kernelIssuer, domainIssuer, sourceIdentity)
-        const token = await cache.getOrRefresh(key, cacheTtlSeconds, async () => {
+        const token = await cache.getOrRefresh(key, needs, async () => {
           const { session, ttlSeconds } = exchange.open()
           const exchanged = await exchangeThrough(session, domainIssuer, ttlSeconds, signal)
           const expiresAt = Math.floor(exchanged.expiresAt / 1_000)
@@ -274,13 +283,14 @@ function sourceSession(
   sourceToken: string,
   fetch: Fetch,
   timeoutMs: number,
-  exchangeTtlSeconds: number,
+  requiredTtlSeconds: number,
+  preferredTtlSeconds: number,
 ) {
   let opened: Readonly<{ session: ClientSession; ttlSeconds: number }> | undefined
   return Object.freeze({
     open() {
       if (opened !== undefined) return opened
-      const ttlSeconds = delegationLifetime(sourceToken, exchangeTtlSeconds)
+      const ttlSeconds = delegationLifetime(sourceToken, requiredTtlSeconds, preferredTtlSeconds)
       opened = Object.freeze({
         ttlSeconds,
         session: bearerSession(kernelIssuer, sourceToken, fetch, timeoutMs, ttlSeconds),
@@ -368,7 +378,12 @@ function unknownFunctionOutcome(cause: unknown): boolean {
   return (error.reason as { readonly code?: unknown }).code === 'FUNCTION_OUTCOME_UNKNOWN'
 }
 
-function delegationLifetime(sourceToken: string, requiredTtlSeconds: number): number {
+/** The preferred lifetime, bounded by the source; one that cannot give the required one is refused. */
+function delegationLifetime(
+  sourceToken: string,
+  requiredTtlSeconds: number,
+  preferredTtlSeconds: number,
+): number {
   const expiresAt = credential.inspect(sourceToken).claims.exp
   if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt)) {
     throw new AstraleError(
@@ -390,7 +405,7 @@ function delegationLifetime(sourceToken: string, requiredTtlSeconds: number): nu
       `Refresh the identity session or use a shorter --timeout; ${remaining} seconds remain but ${requiredTtlSeconds} are required.`,
     )
   }
-  return requiredTtlSeconds
+  return Math.min(preferredTtlSeconds, remaining)
 }
 
 /**
