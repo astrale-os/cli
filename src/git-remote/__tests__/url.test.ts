@@ -82,8 +82,13 @@ describe('renamedRepository', () => {
     expect(renamedRepository(at(PATH))).toEqual(at(FORMER))
   })
 
-  test('leaves a node id and any other Domain alone', () => {
-    expect(renamedRepository(at('/@abc'))).toBeUndefined()
+  test('keeps a node id, which either name may serve', () => {
+    const [id, former] = [at('/@abc'), 'repositories.astrale.ai']
+    expect(renamedRepository(id)).toEqual({ ...id, origin: former })
+    expect(renamedRepository({ ...id, origin: former })).toEqual(id)
+  })
+
+  test('leaves any other Domain alone', () => {
     expect(renamedRepository(at('/:git.acme.com~"git.acme.com:class.repo"(a)'))).toBeUndefined()
   })
 })

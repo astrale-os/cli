@@ -281,6 +281,33 @@ describe('underEitherName', () => {
     expect(await underEitherName(now, waiting.open)).toBe('waiting')
   })
 
+  test('a Domain the Kernel does not know is looked for under its other name', async () => {
+    const unknown = (origin: string) =>
+      new ResponseError(1003 as never, 'Domain was not found.', 'invocation' as never, {
+        code: 'SCHEMA_NOT_FOUND',
+        details: { origin },
+      })
+    const waiting = instance({ [now.origin]: unknown(now.origin), [former.origin]: 'waiting' })
+    expect(await underEitherName(now, waiting.open)).toBe('waiting')
+    const moved = instance({ [former.origin]: unknown(former.origin), [now.origin]: 'moved' })
+    expect(await underEitherName(former, moved.open)).toBe('moved')
+  })
+
+  test('a node id is served by the Domain its Class belongs to', async () => {
+    const byId = parseGitUrl('astrale::https://marc.eu.astrale.ai/@repository-1')
+    const served = (origin: string) =>
+      underEitherName(byId, async (target, found) => {
+        const graph = {
+          getOrThrow: async () => ({ id: 'repository-1', class: `${origin}:class.Repository` }),
+        }
+        await sessionRelay({ graph, session: {} } as never, target).find()
+        found()
+        return target.origin
+      })
+    expect(await served(now.origin)).toBe(now.origin)
+    expect(await served(former.origin)).toBe(former.origin)
+  })
+
   test('the name of the URL is used alone when its repository is there', async () => {
     const both = instance({ [former.origin]: 'former', [now.origin]: 'now' })
     expect(await underEitherName(former, both.open)).toBe('former')
