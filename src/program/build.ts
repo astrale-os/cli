@@ -300,6 +300,7 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
         commands: [
           (await import('../commands/admin/status')).default,
           (await import('../commands/admin/use')).default,
+          withKernelOptions((await import('../commands/admin/hosts')).default),
         ],
       })
     },

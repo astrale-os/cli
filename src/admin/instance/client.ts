@@ -483,6 +483,14 @@ function instanceFromSummary(input: unknown): InstanceInfo {
     ...(value.region === undefined
       ? {}
       : { region: requiredString(value.region, 'Admin Host region') }),
+    ...(value.release === undefined
+      ? {}
+      : {
+          release: requiredString(
+            record(value.release, 'Admin Host release').version,
+            'Admin Host release version',
+          ),
+        }),
     state: instanceState(value.state),
     ...(value.phase === undefined
       ? {}
