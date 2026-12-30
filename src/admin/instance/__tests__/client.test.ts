@@ -216,6 +216,18 @@ describe('Admin Instance adapter', () => {
     ])
   })
 
+  test('reads an Instance that records no slug, by the domain people open', async () => {
+    const { [AdminContract.properties.instance.slug]: _slug, ...props } = instance().props
+    const known = async (more: object) => {
+      const node = { ...instance(), props: normalizeProperties({ ...props, ...more }) }
+      return (await admin({ instances: [node] }).connect()).require('@instance-node')
+    }
+    expect(await known({})).toMatchObject({ slug: 'demo' })
+    expect(
+      await known({ [AdminContract.properties.instance.homeUrl]: 'https://acme.on.astrale.cloud' }),
+    ).toMatchObject({ slug: 'acme', url: 'https://demo.eu.astrale.ai' })
+  })
+
   test('refuses the slug of an Instance, with its domain', async () => {
     const api = await admin({ instances: [instance()] }).connect()
     await expect(api.status('demo')).rejects.toMatchObject({

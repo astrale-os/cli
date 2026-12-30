@@ -471,7 +471,7 @@ function instanceFromSummary(input: unknown): InstanceInfo {
     ...(value.fleetId === undefined
       ? {}
       : { fleetId: requiredNodePath(value.fleetId, 'Admin Fleet id') }),
-    slug: requiredString(value.slug, 'Admin Instance slug'),
+    slug: instanceLabel(value),
     ...(value.operationId === undefined
       ? {}
       : { operationId: requiredString(value.operationId, 'Admin Instance operation id') }),
@@ -508,6 +508,16 @@ function instanceFromSummary(input: unknown): InstanceInfo {
       ? {}
       : { organizationId: requiredString(value.organizationId, 'Admin organization id') }),
   })
+}
+
+/** The first label of the domain people open: an Instance records no slug any more. */
+function instanceLabel(value: Readonly<Record<string, unknown>>): string {
+  const recorded = optionalStringValue(value.slug)
+  if (recorded !== undefined) return recorded
+  const url = optionalStringValue(value.homeUrl) ?? optionalStringValue(value.url)
+  // Before its address, only its id names it.
+  if (url === undefined) return requiredNodePath(value.id, 'Admin Instance id').slice(1)
+  return new URL(url).hostname.split('.')[0]!
 }
 
 function rootIdentityTransfer(input: unknown): RootIdentityTransfer {
