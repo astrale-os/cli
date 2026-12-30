@@ -1,4 +1,5 @@
-import { validateSlug, validateUrl } from '../lib/validation'
+import { newInstanceAlias } from '../lib/instance/address'
+import { validateUrl } from '../lib/validation'
 
 /**
  * The clickable GUI origin for an instance — its kernel URL stripped of the
@@ -13,13 +14,13 @@ export function guiOrigin(kernelUrl: string): string {
   }
 }
 
-/** inquirer `validate`: true when the slug is valid, else the human message. */
-export function slugError(value: string): true | string {
+/** inquirer `validate`: true when a new instance can take this domain, else the human message. */
+export function newDomainError(value: string): true | string {
   try {
-    validateSlug(value)
+    newInstanceAlias(value)
     return true
   } catch (e) {
-    return e instanceof Error ? e.message : 'Invalid slug'
+    return e instanceof Error ? e.message : 'Invalid domain'
   }
 }
 

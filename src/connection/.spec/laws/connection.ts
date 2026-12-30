@@ -323,7 +323,7 @@ export const CLI_CONNECTION_GRAPH_COMMAND_ACTS_FOR_ITSELF = defineLaw({
 export const CLI_CONNECTION_MANAGED_USER_ACTS_FOR_ITSELF = defineLaw({
   id: 'CLI-CONNECTION-MANAGED-USER-ACTS-FOR-ITSELF',
   statement:
-    "A managed Instance derives no exchange Domain from its route: its users act for themselves. Re-running `astrale instance use <slug>` resets a managed bookmark to act so; an explicit exact Domain issuer a user sets on any bookmark is still exchanged at by the commands that act through the target's Domain, never by a graph command.",
+    "A managed Instance derives no exchange Domain from its route: its users act for themselves. Re-running `astrale instance use <domain>` resets a managed bookmark to act so; an explicit exact Domain issuer a user sets on any bookmark is still exchanged at by the commands that act through the target's Domain, never by a graph command.",
   tests: [
     {
       file: '../lib/__tests__/instance-target.test.ts',

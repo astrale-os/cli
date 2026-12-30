@@ -5,7 +5,7 @@ import type { DirectoryInstance, DirectoryReadOptions } from '../../lib/admin/di
 import type { Column } from '../../lib/terminal/table'
 import type { CommandDefinition } from '../../program/index'
 
-import { formatInstanceState, type InstanceInfo } from '../../admin/instance'
+import { formatInstanceState, nameOfInstance, type InstanceInfo } from '../../admin/instance'
 import { NO_OUTCOME } from '../../connection/effect'
 import { OUTCOME_UNKNOWN, unanswered } from '../../connection/reasons'
 import { repeatDelay } from '../../connection/resend'
@@ -26,6 +26,7 @@ import {
   FLEET_OPTION,
   type AdminTargetCommandOpts,
 } from '../../lib/admin/target'
+import { domainOf } from '../../lib/instance/address'
 import { normalizeInstanceKernelUrl, readInstances } from '../../lib/instance/bookmarks'
 import { ADMIN_UNREACHABLE_CODES } from '../../lib/instance/target'
 import { log, withSpinner } from '../../lib/terminal/log'
@@ -68,8 +69,7 @@ export default {
     { flags: '--bookmarked', description: 'Only show locally bookmarked kernel connections' },
     {
       flags: '--details',
-      description:
-        'Also show each instance permanent address, region and organization, besides the name people read and the URL they open',
+      description: 'Also show the region and the organization of each instance',
     },
     {
       flags: '--admin-only',
@@ -245,26 +245,25 @@ export async function listDirectory(
   process.stdout.write(renderTable(rows, { columns }) + '\n')
 }
 
-/** What people read and open: the name its owners chose, its slug to type, the URL by its name. */
+/** What people read and type: the name its owners chose, its domain, and the one that never changes. */
 const DIRECTORY_COLUMNS: Column[] = [
   { key: 'name', header: 'NAME', color: chalk.bold },
-  { key: 'slug', header: 'SLUG' },
-  { key: 'url', header: 'URL', color: chalk.dim },
+  { key: 'domain', header: 'DOMAIN' },
+  { key: 'permanent', header: 'PERMANENT DOMAIN', color: chalk.dim },
   { key: 'source', header: 'SOURCE', color: chalk.dim },
 ]
 
-/** Everything (`--details`): also the permanent address, the region and the organization. */
+/** Everything (`--details`): also the region and the organization. */
 const DIRECTORY_DETAIL_COLUMNS: Column[] = [
   ...DIRECTORY_COLUMNS.slice(0, 3),
-  { key: 'address', header: 'ADDRESS', color: chalk.dim },
   { key: 'region', header: 'REGION', color: chalk.dim },
   { key: 'organization', header: 'ORGANIZATION' },
   DIRECTORY_COLUMNS[3]!,
 ]
 
 /**
- * One row per instance, named as people read it (the name its owners chose, else its slug) at the
- * URL they open (by its chosen name, else its permanent address). A bookmark whose kernel URL is
+ * One row per instance, named as people read it (the name its owners chose, else its domain)
+ * at the domain they open (its alias, else its permanent one). A bookmark whose kernel URL is
  * one of a directory instance's merges into that row: the bookmark adds its active marker, and its
  * own name when it differs. Every other bookmark gets its own row.
  */
@@ -272,13 +271,7 @@ export function buildDirectoryRows(
   instances: readonly DirectoryInstance[],
   bookmarks: readonly Bookmark[],
 ): Array<Record<string, string>> {
-  const byUrl = new Map<string, Bookmark>()
-  for (const bookmark of bookmarks) {
-    if (bookmark.url === null) continue
-    const url = normalizeInstanceKernelUrl(bookmark.url)
-    // Two bookmarks of one instance: the active one wins the merge, the other keeps its own row.
-    if (!byUrl.has(url) || bookmark.active) byUrl.set(url, bookmark)
-  }
+  const byUrl = bookmarksByUrl(bookmarks)
   const merged = new Set<Bookmark>()
   const rows: Array<Record<string, string>> = instances.map((instance) => {
     // A bookmark may name the instance by its permanent address or by its chosen name.
@@ -288,16 +281,17 @@ export function buildDirectoryRows(
         ? undefined
         : byUrl.get(normalizeInstanceKernelUrl(instance.homeUrl)))
     if (twin !== undefined) merged.add(twin)
-    const label = instance.label ?? instance.slug
+    const domain = domainOf(instance.homeUrl ?? instance.url)
+    const label = instance.label ?? domain
     const name =
-      twin !== undefined && twin.name !== instance.slug && twin.name !== label
+      twin !== undefined &&
+      ![instance.slug, label, domain, domainOf(instance.url)].includes(twin.name)
         ? `${label} (bookmark ${twin.name})`
         : label
     return {
       name: twin?.active ? `${name} ${chalk.green('*')}` : name,
-      slug: instance.slug,
-      url: instance.homeUrl ?? instance.url,
-      address: instance.url,
+      domain,
+      permanent: domainOf(instance.url),
       region: instance.region ?? '',
       organization: instance.name,
       source: 'workos',
@@ -307,9 +301,8 @@ export function buildDirectoryRows(
     if (merged.has(bookmark)) continue
     rows.push({
       name: bookmark.active ? `${bookmark.name} ${chalk.green('*')}` : bookmark.name,
-      slug: bookmark.name,
-      url: bookmark.url ?? '',
-      address: bookmark.url ?? '',
+      domain: domainOf(bookmark.url ?? ''),
+      permanent: domainOf(bookmark.url ?? ''),
       region: '',
       organization: '',
       source: 'bookmark',
@@ -318,9 +311,20 @@ export function buildDirectoryRows(
   return rows
 }
 
+/** Of two bookmarks of one instance, the active one merges into its row; the other keeps its own. */
+function bookmarksByUrl(bookmarks: readonly Bookmark[]): Map<string, Bookmark> {
+  const byUrl = new Map<string, Bookmark>()
+  for (const bookmark of bookmarks) {
+    if (bookmark.url === null) continue
+    const url = normalizeInstanceKernelUrl(bookmark.url)
+    if (!byUrl.has(url) || bookmark.active) byUrl.set(url, bookmark)
+  }
+  return byUrl
+}
+
 /**
  * One row per instance. A bookmark that points at a managed instance (same
- * name and same kernel URL) merges into the managed row — carrying the active
+ * kernel URL) merges into the managed row — carrying the active
  * marker — instead of listing the instance twice.
  */
 export function buildInstanceRows(
@@ -329,29 +333,19 @@ export function buildInstanceRows(
   show: { managed: boolean; bookmarks: boolean },
 ): Array<Record<string, string>> {
   const rows: Array<Record<string, string>> = []
-  const merged = new Set<string>()
+  const merged = new Set<Bookmark>()
 
-  const bookmarkByName = new Map<string, Bookmark & { url: string }>()
-  if (show.managed && show.bookmarks) {
-    for (const bookmark of bookmarks) {
-      if (bookmark.url === null) continue
-      bookmarkByName.set(bookmark.name, {
-        ...bookmark,
-        url: normalizeInstanceKernelUrl(bookmark.url),
-      })
-    }
-  }
+  const byUrl =
+    show.managed && show.bookmarks ? bookmarksByUrl(bookmarks) : new Map<string, never>()
 
   if (show.managed) {
     for (const item of managed) {
-      const candidate = item.url ? bookmarkByName.get(item.slug) : undefined
-      const twin =
-        candidate && item.url && candidate.url === normalizeInstanceKernelUrl(item.url)
-          ? candidate
-          : undefined
-      if (twin) merged.add(item.slug)
+      const twin = item.url ? byUrl.get(normalizeInstanceKernelUrl(item.url)) : undefined
+      if (twin) merged.add(twin)
+      // A deleted Instance has no domain left: its former name says which one it was.
+      const name = item.url ? nameOfInstance(item) : item.slug
       rows.push({
-        name: twin?.active ? `${item.slug} ${chalk.green('*')}` : item.slug,
+        name: twin?.active ? `${name} ${chalk.green('*')}` : name,
         kind: 'managed',
         url: item.url ?? '',
         extra: [formatInstanceState(item), twin ? formatBookmarkConnection(twin) : '']
@@ -363,7 +357,7 @@ export function buildInstanceRows(
 
   if (show.bookmarks) {
     for (const item of bookmarks) {
-      if (merged.has(item.name)) continue
+      if (merged.has(item)) continue
       rows.push({
         name: item.active ? `${item.name} ${chalk.green('*')}` : item.name,
         kind: 'bookmark',

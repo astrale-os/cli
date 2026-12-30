@@ -48,7 +48,7 @@ and by no Domain's: they never exchange at a target's Domain issuer, the Admin's
 sees what the identity's own rules admit rather than what the Domain's authority leaves of it.
 An Astrale-managed Instance derives no exchange Domain from its route: its users act for themselves.
 A bookmark that names an explicit exact Domain issuer is exchanged there by the commands that act
-through the target's Domain, managed or not; re-run `astrale instance use <slug>` to drop it from a
+through the target's Domain, managed or not; re-run `astrale instance use <domain>` to drop it from a
 managed bookmark.
 The bookmark registry carries a format label (`version`); every bookmark write rewrites the whole
 registry with the label. In every registry, labelled or unlabelled, every `domainIssuer` is the

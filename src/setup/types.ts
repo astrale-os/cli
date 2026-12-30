@@ -45,7 +45,7 @@ export type SetupContext = {
   /** isMachine(opts): --json / --raw or piped — structured output, no spinners. */
   machine: boolean
   opts: SetupOpts
-  /** Instance slug hint from the positional arg, used when provisioning. */
+  /** Domain of the new instance from the positional arg, used when provisioning. */
   slug?: string
 }
 

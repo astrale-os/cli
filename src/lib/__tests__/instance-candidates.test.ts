@@ -33,10 +33,7 @@ describe('collectInstanceCandidates', () => {
     const elsewhere = { ...managedDemo, url: 'https://demo.us.astrale.ai' }
     expect(
       collectInstanceCandidates('demo', store, [elsewhere]).map(describeInstanceCandidate),
-    ).toEqual([
-      'demo (bookmark) https://demo.eu.astrale.ai/api',
-      'demo (managed) https://demo.us.astrale.ai/api',
-    ])
+    ).toEqual(['demo (bookmark) https://demo.eu.astrale.ai/api', 'demo.us.astrale.ai (managed)'])
   })
 
   test('a name matches bookmarks by alias and managed Instances by slug, nothing else', () => {
@@ -49,10 +46,7 @@ describe('collectInstanceCandidates', () => {
     const managed = [twin('x1', 'eu'), twin('x2', 'us')]
     expect(
       collectInstanceCandidates('twin', store, managed).map(describeInstanceCandidate),
-    ).toEqual([
-      'twin (managed) https://twin.eu.astrale.ai/api',
-      'twin (managed) https://twin.us.astrale.ai/api',
-    ])
+    ).toEqual(['twin.eu.astrale.ai (managed)', 'twin.us.astrale.ai (managed)'])
     expect(collectInstanceCandidates('oth', store, managed).map(describeInstanceCandidate)).toEqual(
       ['other (bookmark) https://other.example.com/api'],
     )

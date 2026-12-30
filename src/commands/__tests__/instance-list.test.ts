@@ -43,7 +43,9 @@ describe('instance rows', () => {
 
   test('a bookmark of a managed instance merges into its row, active marker included', () => {
     const merged = buildInstanceRows(managed, [bookmark({ active: true })], both)
-    expect(merged).toEqual([expect.objectContaining({ kind: 'managed', name: 'demo *' })])
+    expect(merged).toEqual([
+      expect.objectContaining({ kind: 'managed', name: 'demo.eu.astrale.ai *' }),
+    ])
 
     const local = bookmark({ name: 'local', url: 'http://localhost:3001/api' })
     const elsewhere = bookmark({ url: 'https://elsewhere.example.com' })
@@ -212,10 +214,9 @@ describe('directory rows', () => {
   test('a bookmark of a directory instance merges into its row, under its own name when it differs', () => {
     expect(buildDirectoryRows([pace], [bookmark({ name: 'work', active: true })])).toEqual([
       {
-        name: expect.stringMatching(/^pace \(bookmark work\) .*\*/u),
-        slug: 'pace',
-        url: 'https://pace.eu.astrale.ai',
-        address: 'https://pace.eu.astrale.ai',
+        name: expect.stringMatching(/^pace\.eu\.astrale\.ai \(bookmark work\) .*\*/u),
+        domain: 'pace.eu.astrale.ai',
+        permanent: 'pace.eu.astrale.ai',
         region: 'eu',
         organization: 'Pace Logistique',
         source: 'workos',
@@ -225,12 +226,12 @@ describe('directory rows', () => {
     expect(
       buildDirectoryRows([pace], [bookmark(), local]).map(({ name, source }) => [name, source]),
     ).toEqual([
-      ['pace', 'workos'],
+      ['pace.eu.astrale.ai', 'workos'],
       ['local', 'bookmark'],
     ])
   })
 
-  test('an instance is named as people read it, at the URL they open by its chosen name', () => {
+  test('an instance is named as people read it, at the domain they open', () => {
     const acme = {
       organizationId: 'org_01ACME',
       name: 'acme',
@@ -244,9 +245,8 @@ describe('directory rows', () => {
     expect(buildDirectoryRows([acme], [byName])).toEqual([
       {
         name: 'Atelier Acme (bookmark work)',
-        slug: 'acme',
-        url: 'https://acme.on.astrale.cloud',
-        address: 'https://brave-otter-lunar-mint.astrale.cloud',
+        domain: 'acme.on.astrale.cloud',
+        permanent: 'brave-otter-lunar-mint.astrale.cloud',
         region: 'eu',
         organization: 'acme',
         source: 'workos',

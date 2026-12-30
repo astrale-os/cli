@@ -9,12 +9,16 @@ import {
   type ResolvedAdminTarget,
 } from '../admin/target'
 import { validateSlug } from '../validation'
+import { parseInstanceAddress, sameHost, warnInstanceSlug } from './address'
 import {
   activeName,
   bookmarkIn,
   bookmarkKeyAtAddress,
+  bookmarkKeyAtUrl,
+  isManagedRoute,
   normalizeInstanceKernelUrl,
   readInstances,
+  isSlugOfBookmark,
   resolveInstance,
   type InstanceStore,
 } from './bookmarks'
@@ -40,15 +44,18 @@ type ResolveInstanceTargetOpts = {
   config: AstraleConfig
   instances?: InstanceStore
   admin?: AdminTargetCommandOpts
-  managed?: (slug: string) => Promise<ManagedInstance>
+  managed?: (identifier: string) => Promise<ManagedInstance>
   /** The Kernel behind an address that is not its own, as `fetchKernelBehind` finds it. */
   kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
-/** What a managed lookup needs to reach an instance: its slug and its public URL. */
+/** What a managed lookup needs to reach an instance: its slug and its permanent URL. */
 export interface ManagedInstance {
   readonly slug: string
   readonly url: string
+  /** The URL people open, by the alias of the instance; absent without one. */
+  readonly homeUrl?: string
+  readonly organizationId?: string
 }
 
 export async function resolveInstanceTarget(
@@ -57,10 +64,17 @@ export async function resolveInstanceTarget(
 ): Promise<ResolvedInstanceTarget> {
   switch (request.source) {
     case 'active': {
-      return resolveNamedInstanceTarget(activeName(opts.instances ?? (await readInstances())), opts)
+      return resolveBookmarkedInstanceTarget(
+        activeName(opts.instances ?? (await readInstances())),
+        opts,
+      )
     }
-    case 'name':
-      return resolveNamedInstanceTarget(request.name, opts)
+    case 'name': {
+      const address = parseInstanceAddress(request.name)
+      return address === undefined
+        ? resolveNamedInstanceTarget(request.name, opts)
+        : resolveInstanceAtAddress(request.name, address, opts)
+    }
     case 'admin':
       return adminTargetToInstance(
         await resolveAdminTarget(opts.admin ?? {}, opts.config, opts.instances),
@@ -84,6 +98,47 @@ export async function resolveInstanceTarget(
 }
 
 /**
+ * An instance by its full domain, permanent or alias: the bookmark of its Kernel when there is one,
+ * for its identity and its trust, else the Kernel itself.
+ */
+async function resolveInstanceAtAddress(
+  identifier: string,
+  address: string,
+  opts: ResolveInstanceTargetOpts,
+): Promise<ResolvedInstanceTarget> {
+  const store = opts.instances ?? (await readInstances())
+  const own = Object.hasOwn(store.instances, identifier) ? store.instances[identifier] : undefined
+  // An alias may move to another instance: a bookmark named after one does not say where it leads.
+  if (own?.url !== undefined && (!isManagedRoute(address) || sameHost(own.url, address)))
+    return resolveBookmarkedInstanceTarget(identifier, opts)
+
+  const asked = normalizeInstanceKernelUrl(address)
+  const known = bookmarkKeyAtUrl(store, asked)
+  if (known !== undefined) return resolveBookmarkedInstanceTarget(known, opts)
+  const admin = await adminAtAddress(asked, opts)
+  if (admin !== undefined) return admin
+
+  const target = await resolveInstanceTarget({ source: 'url', url: address }, opts)
+  const behind = target.url === asked ? undefined : bookmarkKeyAtUrl(store, target.url)
+  if (behind !== undefined) return resolveBookmarkedInstanceTarget(behind, opts)
+  return (await adminAtAddress(target.url, opts)) ?? target
+}
+
+/** The configured Admin when it answers at `url`; a configuration that names none is no match. */
+async function adminAtAddress(
+  url: string,
+  opts: ResolveInstanceTargetOpts,
+): Promise<ResolvedInstanceTarget | undefined> {
+  try {
+    const admin = await resolveAdminTarget(opts.admin ?? {}, opts.config, opts.instances)
+    return sameHost(admin.url, url) ? adminTargetToInstance(admin) : undefined
+  } catch (e) {
+    if (e instanceof AstraleError) return undefined
+    throw e
+  }
+}
+
+/**
  * An instance by its name. A name nothing answers to may be the first label of an address: the
  * adapter of a Domain project names its instance that way, and an address under astrale.cloud is
  * not the instance's name.
@@ -98,7 +153,9 @@ async function resolveNamedInstanceTarget(
     if (!(e instanceof AstraleError) || e.code !== 'INSTANCE_NOT_FOUND') throw e
     const key = bookmarkKeyAtAddress(opts.instances ?? (await readInstances()), identifier)
     if (key === undefined) throw e
-    return resolveBookmarkedInstanceTarget(key, opts)
+    const target = await resolveBookmarkedInstanceTarget(key, opts)
+    warnInstanceSlug(identifier, target.url)
+    return target
   }
 }
 
@@ -108,7 +165,10 @@ async function resolveInstanceByName(
 ): Promise<ResolvedInstanceTarget> {
   let notFound: AstraleError
   try {
-    return await resolveBookmarkedInstanceTarget(identifier, opts)
+    const target = await resolveBookmarkedInstanceTarget(identifier, opts)
+    const store = opts.instances ?? (await readInstances())
+    if (isSlugOfBookmark(store, target.name!, identifier)) warnInstanceSlug(identifier, target.url)
+    return target
   } catch (e) {
     if (!(e instanceof AstraleError) || e.code !== 'INSTANCE_NOT_FOUND') throw e
     notFound = e
@@ -117,7 +177,10 @@ async function resolveInstanceByName(
   if (couldBeConfiguredAdminInstance(identifier, opts.config)) {
     const admin = await resolveAdminTarget(opts.admin ?? {}, opts.config, opts.instances)
     const target = adminTargetToInstance(admin)
-    if (identifier === target.name) return target
+    if (identifier === target.name) {
+      if (isManagedRoute(target.url)) warnInstanceSlug(identifier, target.url)
+      return target
+    }
   }
 
   try {
@@ -137,6 +200,7 @@ async function resolveInstanceByName(
 
   // A managed Instance's users act for themselves: no Domain principal scopes their commands.
   const url = normalizeInstanceKernelUrl(managed.url)
+  warnInstanceSlug(identifier, managed.homeUrl ?? url)
   return {
     name: managed.slug,
     source: 'managed',

@@ -492,7 +492,7 @@ export function createClientSessionOptions(
 }
 
 /**
- * The instance a slug names among the user's instances, read from the instance directory: no Admin
+ * The instance a domain, or a slug, names among the user's instances, read from the instance directory: no Admin
  * account and no Admin Kernel are needed. The default sign-in answers first; when it does not hold
  * the name, the account `--as` selects is asked for its own instances. `--creds` never is: that
  * credential belongs to the instance the command reaches.
@@ -518,7 +518,12 @@ export async function lookupManagedInstance(
       'Run `astrale instance list` to see your instances.',
     )
   }
-  return Object.freeze({ slug: found.slug, url: found.url })
+  return Object.freeze({
+    slug: found.slug,
+    url: found.url,
+    organizationId: found.organizationId,
+    ...(found.homeUrl === undefined ? {} : { homeUrl: found.homeUrl }),
+  })
 }
 
 type DirectoryReader = (

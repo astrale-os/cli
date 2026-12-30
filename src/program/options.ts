@@ -9,8 +9,8 @@ const KERNEL_PASSTHROUGH_OPTIONS: readonly CommandOption[] = Object.freeze([
     description: 'Target a kernel URL directly (overrides instance resolution)',
   },
   {
-    flags: '-i, --instance <name>',
-    description: 'Target a specific instance (overrides active)',
+    flags: '-i, --instance <domain>',
+    description: 'Target an instance by its domain, or a bookmark (overrides active)',
   },
   {
     flags: '--timeout <ms>',

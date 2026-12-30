@@ -118,7 +118,7 @@ describe('managed bookmark issuer on write', () => {
       expect(
         await command(
           home,
-          `await registry.upsertManagedBookmark({key:'bryan', slug:'bryan', url:${JSON.stringify(url)}});`,
+          `await registry.upsertManagedBookmark({slug:'bryan', url:${JSON.stringify(url)}});`,
         ),
       ).toEqual(ok)
       const entry = (await instancesOf(home)).instances.bryan

@@ -8,12 +8,13 @@ import { getDefault, getIdentity } from '../../identity/registry'
 import { readConfig } from '../config'
 import { accessTokenForAudience, classifyRefreshFailure } from '../idp/provider'
 import { ensureFreshSession, IdpSessionCopiedError } from '../idp/session'
+import { domainOf, parseInstanceAddress, sameHost } from '../instance/address'
 import { resolveAdminTarget } from './target'
 
 /**
  * "My instances": the instances of the organizations the signed-in user belongs to, as the Admin
  * Worker reads them from the identity provider (WorkOS). It needs no Admin account and no Admin
- * Kernel, so anyone signed in can list their instances and name one by its slug. State, Node ids,
+ * Kernel, so anyone signed in can list their instances and name one by its domain. State, Node ids,
  * Fleets and ownership stay in the Admin inventory (`instance list --admin-only`, `--fleet`).
  */
 export interface DirectoryInstance {
@@ -152,14 +153,21 @@ export async function readInstanceDirectory(
 }
 
 /**
- * The instance `slug` names in the directory: by the name chosen for its address, else by the name
- * people read, else by the first label of its permanent address, which a Domain project's adapter
- * prints. Two matches are refused.
+ * The instance `identifier` names in the directory: by its domain, permanent or alias, or, for now,
+ * by its slug, else by the name people read, else by the first label of its permanent address, which
+ * an older Domain project's adapter prints. Two matches are refused.
  */
 export function findDirectoryInstance(
   directory: InstanceDirectory,
   slug: string,
 ): DirectoryInstance | undefined {
+  const address = parseInstanceAddress(slug)
+  if (address !== undefined) {
+    return directory.instances.find(
+      ({ url, homeUrl }) =>
+        sameHost(address, url) || (homeUrl !== undefined && sameHost(address, homeUrl)),
+    )
+  }
   const tests: ReadonlyArray<(instance: DirectoryInstance) => boolean> = [
     (instance) => instance.slug === slug,
     // The name people read, as they would type it: `Atelier Acme`.
@@ -175,7 +183,7 @@ export function findDirectoryInstance(
     throw new AstraleError(
       'INSTANCE_AMBIGUOUS',
       `Several of your instances are named ${JSON.stringify(slug)}.`,
-      `Pass the instance URL instead: ${matches.map((instance) => instance.url).join(', ')}.`,
+      `Pass its domain instead: ${matches.map(({ url, homeUrl }) => domainOf(homeUrl ?? url)).join(', ')}.`,
     )
   }
   return matches[0]

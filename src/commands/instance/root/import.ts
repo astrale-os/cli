@@ -4,6 +4,7 @@ import type { KernelCommandOpts } from '../../../connection'
 import type { AdminTargetCommandOpts } from '../../../lib/admin/target'
 import type { CommandDefinition } from '../../../program'
 
+import { nameOfInstance, type InstanceInfo } from '../../../admin/instance'
 import { formatKernelError } from '../../../connection/errors'
 import { AstraleError } from '../../../errors'
 import { resolveOwnedInstance } from '../../../lib/admin/instances'
@@ -20,7 +21,7 @@ type ImportRootOpts = KernelCommandOpts & AdminTargetCommandOpts & { readonly ye
 export default {
   name: 'import',
   description: 'Retrieve and import an owned Instance root identity',
-  arguments: [{ name: 'instance', description: 'Owned Instance slug or id', required: true }],
+  arguments: [{ name: 'instance', description: 'Owned Instance domain or id', required: true }],
   options: [
     ...ADMIN_TARGET_OPTIONS,
     { flags: '--yes', description: 'Skip the typed recovery confirmation' },
@@ -34,8 +35,8 @@ Behavior:
   human Admin identity as its default and is not made active.
 
 Examples:
-  $ astrale instance root import demo
-  $ astrale instance root import demo --yes
+  $ astrale instance root import demo.on.astrale.cloud
+  $ astrale instance root import demo.eu.astrale.ai --yes
 `,
   action: async (identifier: string, opts: ImportRootOpts) => {
     try {
@@ -47,10 +48,10 @@ Examples:
           'Run `astrale instance list` to see your instances.',
         )
       }
-      await confirmRecovery(instance.slug, opts)
+      await confirmRecovery(instance, opts)
 
       const imported = await withSpinner(
-        `Retrieving root identity for ${instance.slug}`,
+        `Retrieving root identity for ${nameOfInstance(instance)}`,
         !isMachine(opts),
         () => importInstanceRootIdentity(opts, instance.id),
       )
@@ -85,27 +86,28 @@ Examples:
   },
 } satisfies CommandDefinition
 
-async function confirmRecovery(slug: string, opts: ImportRootOpts): Promise<void> {
+async function confirmRecovery(instance: InstanceInfo, opts: ImportRootOpts): Promise<void> {
+  const domain = nameOfInstance(instance)
   if (opts.yes) return
   if (!canPrompt(opts)) {
     throw new AstraleError(
       'CONFIRMATION_REQUIRED',
-      `Importing the root identity for Instance "${slug}" requires explicit confirmation.`,
-      `Re-run with --yes: astrale instance root import ${slug} --yes`,
+      `Importing the root identity for Instance "${domain}" requires explicit confirmation.`,
+      `Re-run with --yes: astrale instance root import ${domain} --yes`,
     )
   }
   const warning = dangerPanel('ROOT IDENTITY RECOVERY', [
-    `instance   ${chalk.bold(slug)}`,
-    `identity   ${chalk.bold(`${slug}-root`)}`,
+    `instance   ${chalk.bold(domain)}`,
+    `identity   ${chalk.bold(`${instance.slug}-root`)}`,
     '',
     'This retrieves the Instance root private signing key.',
     'An existing local key-backed identity with this name will be replaced.',
     'IdP-backed identities are protected and cannot be replaced.',
   ])
-  if (!(await confirmWithInput(warning, slug, opts))) {
+  if (!(await confirmWithInput(warning, domain, opts))) {
     throw new AstraleError(
       'ROOT_IDENTITY_IMPORT_CANCELLED',
-      `Root identity import cancelled for Instance "${slug}".`,
+      `Root identity import cancelled for Instance "${domain}".`,
     )
   }
 }

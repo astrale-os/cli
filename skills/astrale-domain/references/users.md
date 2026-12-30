@@ -27,8 +27,8 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 - **The signed-in person's id.** The account is the Identity the person signs in with, so its
   NodeId is the one to link (an owner, an assignee): in a View, `useSelf().id` from
   `@astrale-os/shell-react`; in an Action, `caller.identity` of its context; from the CLI,
-  `astrale get @self -i <slug> --json` (its `id`), and `@self` in a call param
-  (`astrale call <path> owner=@self -i <slug>`).
+  `astrale get @self -i <domain> --json` (its `id`), and `@self` in a call param
+  (`astrale call <path> owner=@self -i <domain>`).
 
 ## Prerequisites
 
@@ -45,7 +45,7 @@ composition and Roles; your Domain owns its business record, its Roles and its b
   kernel.astrale.ai:class.Named.property.name`). Compare the two revisions before the first deploy:
 
   ```sh
-  astrale introspect /:shell.astrale.ai -i <slug>   # `revision` is the installed Shell
+  astrale introspect /:shell.astrale.ai -i <domain>   # `revision` is the installed Shell
   pnpm exec bun -e "import { ShellSchema } from '@astrale-domains/shell'; import { schema } from '@astrale-os/sdk/schema'; console.log(schema.resolve(ShellSchema).revision)"
   ```
 

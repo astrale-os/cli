@@ -4,6 +4,7 @@ import type { InstanceInfo } from '../../admin/instance'
 import type { KernelCommandOpts } from '../../connection'
 import type { CommandDefinition } from '../../program/index'
 
+import { nameOfInstance } from '../../admin/instance'
 import { formatKernelError } from '../../connection/errors'
 import { AstraleError } from '../../errors'
 import { statusOwnedInstance } from '../../lib/admin/instances'
@@ -28,7 +29,7 @@ interface BookmarkStatus {
 export default {
   name: 'status',
   description: 'Show managed instance status or probe a bookmark',
-  arguments: [{ name: 'id', description: 'Instance slug', required: true }],
+  arguments: [{ name: 'id', description: 'Instance domain, bookmark or Node ID', required: true }],
   options: [
     ...ADMIN_TARGET_OPTIONS,
     { flags: '--bookmarked', description: 'Probe a locally bookmarked kernel connection' },
@@ -39,7 +40,9 @@ export default {
         resolveStatus(id, opts),
       )
       if (outputForMachine(result, opts)) return
-      console.log(`${chalk.bold(result.slug)} ${chalk.dim(result.url)}`)
+      console.log(
+        `${chalk.bold('id' in result ? nameOfInstance(result) : result.slug)} ${chalk.dim(result.url)}`,
+      )
       const phase = 'phase' in result ? result.phase : undefined
       log.dim(`  state: ${result.state}${phase ? ` (${phase})` : ''}`)
       if ('error' in result && result.error) log.dim(`  error: ${result.error}`)

@@ -3,20 +3,11 @@ import type { CommandDefinition } from '../../program/index'
 import { formatKernelError } from '../../connection/errors'
 import { AstraleError } from '../../errors'
 import { ADMIN_TARGET_OPTIONS, FLEET_OPTION, ORGANIZATION_OPTION } from '../../lib/admin/target'
+import { ALIAS_DOMAIN } from '../../lib/instance/address'
 import { provisionInstance, type ProvisionOpts } from '../../lib/instance/provision'
 import { isMachine, output } from '../../lib/terminal/output'
 import { promptText } from '../../lib/terminal/prompt'
-import { validateSlug } from '../../lib/validation'
-
-/** inquirer `validate` for a slug: true when valid, else the human message. */
-function slugError(value: string): true | string {
-  try {
-    validateSlug(value)
-    return true
-  } catch (e) {
-    return e instanceof Error ? e.message : 'Invalid slug'
-  }
-}
+import { newDomainError } from '../../setup/util'
 
 export default {
   name: 'create',
@@ -43,16 +34,25 @@ Behavior:
   the operation and the cause. Replaying that --operation returns the same
   refusal; once the cause is fixed, rerun without --operation.
 
-  Run with no slug in a terminal and it prompts for one (validated live). With
-  no TTY — or --ci / --no-prompt — the slug argument is required up front, so
+  The domain is the alias people open, <name>.${ALIAS_DOMAIN}. The instance also
+  gets a permanent domain, which never changes; both designate it afterwards.
+
+  Run with no domain in a terminal and it prompts for one (validated live). With
+  no TTY — or --ci / --no-prompt — the argument is required up front, so
   piped / CI / agent runs fail fast instead of waiting on input.
 
 Examples:
   $ astrale auth login
-  $ astrale instance create demo
-  $ astrale instance create demo --organization '@<organization-id>'
+  $ astrale instance create demo.${ALIAS_DOMAIN}
+  $ astrale instance create demo.${ALIAS_DOMAIN} --organization '@<organization-id>'
 `,
-  arguments: [{ name: 'id', description: 'Instance slug', required: false }],
+  arguments: [
+    {
+      name: 'id',
+      description: `Domain of the new instance (<name>.${ALIAS_DOMAIN})`,
+      required: false,
+    },
+  ],
   options: [
     ...ADMIN_TARGET_OPTIONS,
     FLEET_OPTION,
@@ -64,19 +64,23 @@ Examples:
   ],
   action: async (id: string | undefined, opts: ProvisionOpts) => {
     try {
-      // Prompt for the slug when omitted, with live validation. A terminal the
+      // Prompt for the domain when omitted, with live validation. A terminal the
       // CLI may not question — piped, --ci / --no-prompt, CI — makes promptText
-      // yield undefined, so the slug argument becomes required and the run fails
+      // yield undefined, so the argument becomes required and the run fails
       // fast instead of hanging.
-      if (!id) id = await promptText('Instance slug', { ...opts, validate: slugError })
+      if (!id)
+        id = await promptText(`Instance domain (acme.${ALIAS_DOMAIN})`, {
+          ...opts,
+          validate: newDomainError,
+        })
       if (!id) {
         // AstraleError, not Error: `fatal` keeps a coded error's message and
         // drops a plain one behind "unexpected internal failure" — and this is
         // exactly what a piped / --no-prompt / agent run lands on.
         throw new AstraleError(
           'MISSING_ARG',
-          '`instance create` needs a slug when the terminal cannot be prompted.',
-          'astrale instance create demo',
+          '`instance create` needs a domain when the terminal cannot be prompted.',
+          `astrale instance create demo.${ALIAS_DOMAIN}`,
         )
       }
 

@@ -18,7 +18,7 @@ import { randomOperationId } from '../idempotency'
 import { shellCommand } from '../shell-command'
 import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
-import { validateSlug } from '../validation'
+import { ALIAS_DOMAIN, domainOf, newInstanceAlias } from './address'
 import { bookmarkCreatedInstance } from './bookmarks'
 import { importInstanceRootIdentity } from './root-identity'
 
@@ -91,12 +91,12 @@ const provisionDefaults: ProvisionDependencies = {
  * the caller renders anything richer — `setup` follows this with a hero panel.
  */
 export async function provisionInstance(
-  slug: string,
+  domain: string,
   opts: ProvisionOpts,
   dependencies: Partial<ProvisionDependencies> = {},
 ): Promise<ProvisionResult> {
   const deps = { ...provisionDefaults, ...dependencies }
-  validateSlug(slug)
+  const slug = newInstanceAlias(domain)
   const authentication = await instanceCreateAuthentication(opts)
   opts = authentication.opts
 
@@ -284,11 +284,11 @@ export async function provisionInstance(
       const message =
         rootIdentityError instanceof Error ? rootIdentityError.message : String(rootIdentityError)
       warn(`Could not import the Instance root identity: ${message}`)
-      warn(`Recover it later with: astrale instance root import ${slug}`)
+      warn(`Recover it later with: astrale instance root import ${domainOf(created.url)}`)
     }
   }
   if (!machine && access.status === 'completed' && bookmark?.status === 'completed') {
-    console.log(`Instance ready: ${slug} ${chalk.dim(`(${created.url})`)}`)
+    console.log(`Instance ready: ${slug}.${ALIAS_DOMAIN} ${chalk.dim(`(${created.url})`)}`)
   }
 
   return {
@@ -364,7 +364,7 @@ function createCommand(slug: string, operationId: string, opts: ProvisionOpts): 
     'astrale',
     'instance',
     'create',
-    slug,
+    `${slug}.${ALIAS_DOMAIN}`,
     '--operation',
     operationId,
     ...flag('--admin', opts.admin),
@@ -393,7 +393,7 @@ function refusedCreate(
   if (!(error instanceof ResponseError)) return undefined
   const code = reasonCode(error.reason)
   const fleetFlag = attempt.fleet === undefined ? '' : ` --fleet '${attempt.fleet}'`
-  const command = `astrale instance create ${attempt.slug}${fleetFlag}`
+  const command = `astrale instance create ${attempt.slug}.${ALIAS_DOMAIN}${fleetFlag}`
   const organizationFlag =
     attempt.organization === undefined ? '' : ` --organization '${attempt.organization}'`
   const rerun = `rerun \`${command}${organizationFlag}\` without --operation`

@@ -1,7 +1,7 @@
 import type { KernelCommandOpts } from '../../connection'
 import type { CommandDefinition } from '../../program/index'
 
-import { AdminInstanceNotFoundError } from '../../admin/instance'
+import { AdminInstanceNotFoundError, nameOfInstance } from '../../admin/instance'
 import { formatKernelError } from '../../connection/errors'
 import { readIdentities } from '../../identity'
 import { deleteOwnedInstance } from '../../lib/admin/instances'
@@ -34,7 +34,7 @@ Behavior:
   identity becomes default. An unrelated or concurrently replaced identity is
   preserved and reported; an alias sharing the key keeps that key.
 `,
-  arguments: [{ name: 'id', description: 'Instance slug or Node ID', required: true }],
+  arguments: [{ name: 'id', description: 'Instance domain or Node ID', required: true }],
   options: [
     ...ADMIN_TARGET_OPTIONS,
     { flags: '--keep-bookmark', description: 'Do not remove a same-name local bookmark' },
@@ -48,7 +48,10 @@ Behavior:
         `Deleting instance ${id}`,
         !isMachine(opts),
         () => deleteOwnedInstance(opts, id),
-        { success: (deleted) => `Deleted instance: ${deleted.slug}` },
+        {
+          success: (deleted) =>
+            `Deleted instance: ${deleted.url === '' ? id : nameOfInstance(deleted)}`,
+        },
       )
 
       const localRootIdentity =

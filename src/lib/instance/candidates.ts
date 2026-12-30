@@ -1,14 +1,15 @@
 import type { InstanceEntry, InstanceStore } from './bookmarks'
 
 import { formatInstanceState, type InstanceInfo } from '../../admin/instance'
+import { domainOf } from './address'
 import { normalizeInstanceKernelUrl, resolveInstanceKey } from './bookmarks'
 
 export type InstanceCandidate =
   | { source: 'bookmark'; key: string; url: string; entry: InstanceEntry }
-  | { source: 'managed'; key: string; url: string; info: InstanceInfo }
+  | { source: 'managed'; url: string; info: InstanceInfo }
 
 /**
- * Gather every instance a bare name can refer to — the local bookmark
+ * Gather every instance a slug or an `@id` can refer to — the local bookmark
  * (collision-guarded, so at most one) plus admin-managed instances matching
  * the slug. A managed instance already bookmarked at the same kernel URL
  * collapses into the bookmark candidate instead of appearing twice.
@@ -34,7 +35,7 @@ export function collectInstanceCandidates(
     if (!info.url) continue
     const url = normalizeInstanceKernelUrl(info.url)
     if (bookmarkUrl && url === bookmarkUrl) continue
-    out.push({ source: 'managed', key: info.slug, url, info })
+    out.push({ source: 'managed', url, info })
   }
 
   return out
@@ -45,5 +46,5 @@ export function describeInstanceCandidate(candidate: InstanceCandidate): string 
     return `${candidate.key} (bookmark) ${candidate.url}`
   }
   const extra = formatInstanceState(candidate.info)
-  return `${candidate.key} (managed) ${candidate.url}${extra ? ` — ${extra}` : ''}`
+  return `${domainOf(candidate.url)} (managed)${extra ? ` - ${extra}` : ''}`
 }
