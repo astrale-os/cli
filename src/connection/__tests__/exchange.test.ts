@@ -107,7 +107,7 @@ describe('Domain token exchange', () => {
     expect(delegate!.body.call.input).toEqual({
       audience: DOMAIN,
       principal: 'user-1',
-      ttlSeconds: 240,
+      ttlSeconds: 300,
     })
     expect(seen.filter((entry) => entry.url.endsWith('/.well-known/astrale/token'))).toEqual([
       {
@@ -205,7 +205,38 @@ describe('Domain token exchange', () => {
     // whoami, then the delegation for a carrier covering the deadline: never a destination dispatch.
     const invocations = seen.filter((entry) => entry.url === INVOCATION)
     expect(invocations).toHaveLength(2)
-    expect(invocations[1]!.body.call.input.ttlSeconds).toBe(240)
+    expect(invocations[1]!.body.call.input.ttlSeconds).toBe(300)
+  })
+
+  test.each([
+    ['the time a slow upload takes too, from a long source', 3_600, 320],
+    ['what a source of five minutes can give', 300, undefined],
+  ])('a 240 s command deadline asks for %s', async (_, source, asked) => {
+    const now = Math.floor(Date.now() / 1_000)
+    const exchanged = token(DOMAIN, KERNEL, 'user-1', now + 270)
+    const seen: Seen[] = []
+    const resolution = resolver(exchangeFetch(exchanged, { expiresAt: now + 270, seen }), {
+      timeoutMs: 240_000,
+      sourceExpiresAt: now + source,
+    }).resolve(KERNEL, live())
+    await expect(resolution).resolves.toBe(exchanged)
+    const ttl = seen.filter((entry) => entry.url === INVOCATION)[1]!.body.call.input.ttlSeconds
+    if (asked !== undefined) expect(ttl).toBe(asked)
+    expect(ttl).toBeGreaterThanOrEqual(260)
+    expect(ttl).toBeLessThanOrEqual(source === 300 ? 300 : 320)
+  })
+
+  test('exchanges again rather than hand a slow upload a persisted bearer about to run short', async () => {
+    const now = Math.floor(Date.now() / 1_000)
+    const file = 'credentials.json'
+    const deadline = { file, timeoutMs: 240_000, sourceExpiresAt: now + 3_600 }
+    // 257 seconds cover a 240 s deadline, not the 18 seconds its deployment takes to arrive.
+    const short = token(DOMAIN, KERNEL, 'user-1', now + 257)
+    await resolver(exchangeFetch(short, { expiresAt: now + 257 }), deadline).resolve(KERNEL, live())
+    const long = token(DOMAIN, KERNEL, 'user-1', now + 320)
+    const next = resolver(exchangeFetch(long, { expiresAt: now + 320 }), deadline)
+    await expect(next.resolve(KERNEL, live())).resolves.toBe(long)
+    await expect(next.resolve(KERNEL, live())).resolves.toBe(long)
   })
 })
 
