@@ -157,38 +157,14 @@ describe('call --data sources', () => {
     cliRuns(3),
   )
 
-  test.each([
-    { data: undefined, left: (ms: number) => ms > 0 && ms <= 4_950 },
-    { data: '-', left: (ms: number) => ms === 5_000 },
-  ])('piped JSON is read whole, its wait within --timeout unless -d $data asks', async (row) => {
+  test('reads slow piped JSON whole', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(process, 'stdin')!
     const stdin = new PassThrough()
     Object.defineProperty(process, 'stdin', { configurable: true, value: stdin })
     try {
       stdin.write('{"limit":')
       setTimeout(() => stdin.end('5}'), 60)
-      let timeout: string | undefined
-      let input: unknown
-      await callCommand(
-        SET_SECRET,
-        [],
-        { data: row.data, timeout: '5000' },
-        {
-          async runKernelCommand({ opts, fn }) {
-            timeout = opts.timeout
-            const session = {
-              async dispatch(call: { readonly input: unknown }) {
-                input = call.input
-                return { kind: 'value', value: null }
-              },
-            }
-            await fn({ target: {}, session } as never)
-          },
-          output() {},
-        },
-      )
-      expect(input).toEqual({ limit: 5 })
-      expect(row.left(Number(timeout)), timeout).toBe(true)
+      expect(await parseParams([], undefined, '5000')).toEqual({ limit: 5 })
     } finally {
       Object.defineProperty(process, 'stdin', descriptor)
     }

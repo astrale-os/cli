@@ -119,13 +119,7 @@ export async function callCommand(
   let files: readonly CallFile[]
   try {
     Path.parse(path)
-    const began = Date.now()
     params = admitCallInput(await parseParams(rawParams, opts.data, opts.timeout))
-    if (opts.data === undefined && opts.timeout !== undefined) {
-      // --timeout bounds the whole call, its wait for stdin included.
-      const { waitMs } = commandWait(opts.timeout, Date.now() - began).wait
-      opts = { ...opts, timeout: String(waitMs) }
-    }
     files = await admitCallFiles(opts.file ?? [], params)
   } catch (error) {
     failInput(error, opts)
@@ -577,7 +571,7 @@ export async function parseParams(
   }
 
   if (process.stdin.isTTY) return {}
-  const stdin = (await readStdinWithin(resolveTimeoutMs(timeout))).trim()
+  const stdin = (await readStdin(resolveTimeoutMs(timeout))).trim()
   if (stdin) {
     try {
       return JSON.parse(stdin)
@@ -621,38 +615,28 @@ function parseJson(text: string, failure: string): Record<string, unknown> {
   }
 }
 
-/** Nobody asked for this read: a parent that leaves stdin open must not hold the call. */
-async function readStdinWithin(timeoutMs: number): Promise<string> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          new AstraleError(
-            'STDIN_TIMEOUT',
-            `Stdin did not end within ${timeoutMs} ms. No request was sent.`,
-            "Pass -d '{}' or redirect stdin: < /dev/null",
-          ),
-        ),
-      Math.min(timeoutMs, MAXIMUM_TIMER_MS),
-    )
-  })
+async function readStdin(timeoutMs?: number): Promise<string> {
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          process.stdin.destroy(
+            new AstraleError(
+              'STDIN_TIMEOUT',
+              `Stdin did not end within ${timeoutMs} ms. No request was sent.`,
+              "Pass -d '{}' or redirect stdin: < /dev/null",
+            ),
+          )
+        }, timeoutMs)
   try {
-    return await Promise.race([readStdin(), expired])
+    const chunks: Buffer[] = []
+    for await (const chunk of process.stdin) {
+      chunks.push(chunk)
+    }
+    return Buffer.concat(chunks).toString('utf-8')
   } finally {
     clearTimeout(timer)
   }
-}
-
-/** A longer timer fires at once. */
-const MAXIMUM_TIMER_MS = 2 ** 31 - 1
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks).toString('utf-8')
 }
 
 // Top-level param keys are identifier-shaped: letters, digits, underscore,
