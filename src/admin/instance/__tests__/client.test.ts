@@ -192,10 +192,14 @@ describe('Admin Instance adapter', () => {
       invoke: (target) => ({
         ...summary(node),
         state: target.endsWith('.delete') ? 'deleted' : 'ready',
+        release: { version: '1.0.0-beta.92', digest: 'sha256:test' },
       }),
     })
     const api = await fixture.connect()
-    await expect(api.status('demo')).resolves.toMatchObject({ state: 'ready' })
+    await expect(api.status('demo')).resolves.toMatchObject({
+      state: 'ready',
+      release: '1.0.0-beta.92',
+    })
     await expect(api.delete('@instance-node')).resolves.toMatchObject({ state: 'deleted' })
     expect(fixture.query.mock.calls.map(([document]) => document)).toMatchObject([
       { list: { nodes: ['admin.astrale.ai:class.Instance'], where: { op: 'eq', value: 'demo' } } },

@@ -14,6 +14,8 @@ export interface InstanceInfo {
   readonly issuer?: string
   readonly hostId?: string
   readonly region?: string
+  /** The release its Host runs. */
+  readonly release?: string
   readonly state: InstanceState
   readonly phase?: string
   readonly error?: string | null
