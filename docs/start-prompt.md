@@ -18,13 +18,14 @@ for the fallback.
 ## The prompt
 
 ```text
-I copied this prompt from the Astrale Studio: I've just claimed my first Astrale instance as a builder and want to build my first app.
+This is about my Astrale instance https://{{instance}} (CLI name: {{slug}}).{{account}}
 Astrale is an operating system for companies: a graph of data where each app is a Domain that adds data types, business rules and views.
-Build my app on my instance https://{{instance}}.{{account}}
-On Windows, the Astrale CLI only runs in WSL: offer to set it up, otherwise tell me Astrale is not available on Windows yet.
-Install or update the Astrale CLI first: curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=beta sh, then export PATH="$HOME/.astrale/bin:$PATH"
-Then run `astrale skills configure --yes` and follow the astrale-quickstart skill (~/.agents/skills/astrale-quickstart/SKILL.md), which has all the details.
-Repository: git clone '{{gitUrl}}' domains
+On Windows, the Astrale CLI only runs in WSL: offer to set it up, else tell me Astrale is not available there yet.
+Install or update the CLI first: curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=beta sh, then export PATH="$HOME/.astrale/bin:$PATH"
+Then run `astrale skills configure --yes` and follow the astrale-quickstart skill (~/.agents/skills/astrale-quickstart/SKILL.md).
+Where to work: astrale call /:studio.astrale.app:function.agentContext --url https://{{instance}} --json
+{{target}}
+Clone the remote. If no branch is given, or it lacks the commit, start a temporary one there and tell me.
 
 My request:
 {{request}}
@@ -32,17 +33,21 @@ My request:
 
 Filled by the Studio:
 
-- `{{instance}}`: the instance's full domain, e.g. `lea.eu.astrale.ai`, which is also what the CLI
-  takes (`astrale instance use`, `-i`).
+- `{{instance}}`: the instance's full domain, e.g. `lea.eu.astrale.ai`.
+- `{{slug}}`: the first label of that domain. The CLI takes it with a warning: the skill uses the
+  full domain (`astrale instance use`, `-i`).
 - `{{account}}`: ` Sign the CLI in as <email>.` when the Studio knows the email the person signs in
   with, otherwise nothing.
-- `{{gitUrl}}`: the instance's `domains` repository, by default
-  `astrale::https://{{instance}}/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)`.
+- `{{target}}`: `Change my installed app <origin>, in its repository, directory and branch.` when the
+  person changes one app, otherwise `To change an app, use its repository, directory and branch; else
+  defaultRepository. Ask if unsure.` on one line.
 - `{{request}}`: the person's text.
 
-The clone names its folder `domains`: without it, git names the folder after the end of the URL,
-`class.repository"(domains)`. The PATH line matters on a fresh machine: the installer does not edit
-the shell profile, and git needs `git-remote-astrale` on `PATH`.
+The prompt names no repository: `agentContext` answers the installed apps, each with the repository,
+folder, branch and commit it was deployed from, and the instance's repositories. A Studio from
+before that Function sends the Git URL of the instance's `domains` repository instead, which the
+skill still accepts. The PATH line matters on a fresh machine: the installer does not edit the shell
+profile, and git needs `git-remote-astrale` on `PATH`.
 
 Everything else (git, Windows, sign-in, deploy to the instance's Services, skills) is in the
 astrale-quickstart skill, so the prompt stays short and leaves room for the request. A change to
