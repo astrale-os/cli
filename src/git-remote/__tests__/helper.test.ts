@@ -329,6 +329,23 @@ describe('underEitherName', () => {
     expect(tried).toEqual([former.origin])
   })
 
+  test('a credential refused once, as after a Domain was removed, is not being signed out', async () => {
+    const tried: string[] = []
+    const stale = refused(2002)
+    const removed = underEitherName(former, async (target, found) => {
+      tried.push(target.origin)
+      if (tried.length === 1) throw stale
+      if (target.origin === former.origin) throw refused(3001)
+      found()
+      return 'moved'
+    })
+    expect(await removed).toBe('moved')
+    expect(tried).toEqual([former.origin, former.origin, now.origin])
+    const out = instance({ [former.origin]: stale, [now.origin]: 'now' })
+    await expect(underEitherName(former, out.open)).rejects.toBe(stale)
+    expect(out.tried).toEqual([former.origin, former.origin])
+  })
+
   test('nowhere: the failure is that of the Domain which is installed, else of the URL', async () => {
     const [absent, unseen, missing] = [refused(3001), refused(3002), refused(3001)]
     const one = instance({ [now.origin]: absent, [former.origin]: unseen })

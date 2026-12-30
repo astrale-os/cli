@@ -6,6 +6,7 @@ import type { ConnectionContext } from '../connection/session'
 import type { ConnectionOptions } from '../connection/target'
 
 import { createPathCall } from '../connection/command'
+import { credentialRefused } from '../connection/reasons'
 import { withClientSession } from '../connection/session'
 import { InternalError } from '../errors'
 import { getDefault, getIdentity } from '../identity/index'
@@ -160,6 +161,10 @@ export function sessionRelay(
  * ({@link renamedRepository}) when nothing is there. `open` calls `found` once it has the repository:
  * a later failure is git's own, never a reason to look elsewhere. When neither has it, the failure
  * is the one of the name given, unless only the other one is installed.
+ *
+ * The CLI remembers each Domain's issuer and routes between commands. After a Domain is removed or
+ * reinstalled, the first command that uses them has its credential refused, and forgets them: such a
+ * refusal is tried once more, so that it never reads as being signed out.
  */
 export async function underEitherName<Value>(
   target: AstraleGitUrl,
@@ -169,13 +174,21 @@ export async function underEitherName<Value>(
   const mark = (): void => {
     found = true
   }
+  const attempt = async (named: AstraleGitUrl): Promise<Value> => {
+    try {
+      return await open(named, mark)
+    } catch (error) {
+      if (found || !credentialRefused(error)) throw error
+      return open(named, mark)
+    }
+  }
   try {
-    return await open(target, mark)
+    return await attempt(target)
   } catch (error) {
     const other = renamedRepository(target)
     if (found || other === undefined || !repositoryAbsent(error)) throw error
     try {
-      return await open(other, mark)
+      return await attempt(other)
     } catch (second) {
       const installed = gitFailure(second, { instanceUrl: '', path: '' }).kind !== 'not-installed'
       throw found || installed ? second : error
