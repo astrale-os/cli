@@ -125,17 +125,17 @@ Behavior:
   deployment claims the origin, unverified.
 
 Examples:
-  $ astrale execution status <execution-id> -i staging --as root --json
-  $ astrale domain installation apply <execution-id> -i staging --as root --json
-  $ astrale execution result <execution-id> --wait -i staging --as root --json
-  $ astrale domain install issues.astrale.ai@1.5 -i acme-prod            # highest stable 1.5.x
-  $ astrale domain install crm.acme.dev@1.5.0 -i acme-prod --dry-run     # would it be accepted?
-  $ astrale domain install crm.acme.dev@1.5.0 https://employees.example -i staging  # mixed, atomic
-  $ astrale domain install https://crm.workers.dev -i staging            # one URL, to the instance kernel
-  $ astrale domain install https://agencies.example https://employees.example -i staging  # grouped, atomic
-  $ astrale domain install <new-deployment-url> --allow-issuer-change -i staging   # same line
-  $ astrale domain install <deployment-url> --allow-issuer-change=crm.acme.dev -i staging  # other line
-  $ astrale domain install http://localhost:8787 --token "$INSTALL_TOKEN" # private Domain on a local Host
+  $ astrale execution status <execution-id> -i staging.on.astrale.cloud --as root --json
+  $ astrale domain installation apply <execution-id> -i staging.on.astrale.cloud --as root --json
+  $ astrale execution result <execution-id> --wait -i staging.on.astrale.cloud --as root --json
+  $ astrale domain install issues.astrale.app@1.5 -i acme.on.astrale.cloud        # highest stable 1.5.x
+  $ astrale domain install crm.acme.dev@1.5.0 -i acme.on.astrale.cloud --dry-run  # would it be accepted?
+  $ astrale domain install crm.acme.dev@1.5.0 https://employees.example -i staging.on.astrale.cloud  # mixed, atomic
+  $ astrale domain install https://crm.workers.dev -i staging.on.astrale.cloud    # one URL, to the instance kernel
+  $ astrale domain install https://agencies.example https://employees.example -i staging.on.astrale.cloud  # grouped, atomic
+  $ astrale domain install <new-deployment-url> --allow-issuer-change -i staging.on.astrale.cloud  # same line
+  $ astrale domain install <deployment-url> --allow-issuer-change=crm.acme.dev -i staging.on.astrale.cloud  # other line
+  $ astrale domain install http://localhost:8787 --token "$INSTALL_TOKEN"         # private Domain on a local Host
 `,
   arguments: [
     {

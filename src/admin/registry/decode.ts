@@ -155,7 +155,7 @@ export function registryOrigin(input: string): string {
     throw new AstraleError(
       'INVALID_ARGUMENT',
       `${JSON.stringify(input)} is not a Domain origin.`,
-      'Name the Domain by its origin, for example issues.astrale.ai.',
+      'Name the Domain by its origin, for example issues.astrale.app.',
     )
   }
   return input

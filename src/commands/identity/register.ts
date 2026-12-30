@@ -54,7 +54,7 @@ Behavior:
   The result must match the selected Node and expected (issuer, subject).
 
 Example:
-  $ astrale identity register alice --node @existing-user-id -i staging
+  $ astrale identity register alice --node @existing-user-id -i staging.on.astrale.cloud
   $ astrale identity register responder --node @existing-operator-id \
       --via /:ops.example:function.registerOperator -i staging
 `,

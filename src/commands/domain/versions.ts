@@ -112,7 +112,7 @@ export default {
   name: 'versions',
   description: 'List the published versions of a Domain in the Admin registry',
   arguments: [
-    { name: 'origin', description: 'Domain origin, e.g. issues.astrale.ai', required: true },
+    { name: 'origin', description: 'Domain origin, e.g. issues.astrale.app', required: true },
   ],
   afterHelpText: `
 Behavior:
@@ -135,9 +135,9 @@ Behavior:
   { "error": { "code", "message", "details" } } and exits 1.
 
 Examples:
-  $ astrale domain versions issues.astrale.ai
-  $ astrale domain versions issues.astrale.ai --json
-  $ astrale domain versions issues.astrale.ai --admin-url https://admin.example.com/api --as ci
+  $ astrale domain versions issues.astrale.app
+  $ astrale domain versions issues.astrale.app --json
+  $ astrale domain versions issues.astrale.app --admin-url https://admin.example.com/api --as ci
 `,
   options: [...ADMIN_TARGET_OPTIONS],
   action: async (origin: string, opts: RegistryCommandOpts) => {
