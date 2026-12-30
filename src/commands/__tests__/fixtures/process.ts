@@ -110,15 +110,23 @@ export const CLI_RUN_MS = 2_500
 /** The timeout of a test that makes `runs` calls to `runCli`. */
 export const cliRuns = (runs: number): number => runs * CLI_RUN_MS
 
-/** Run the real CLI in a separate process against the CLI home `home`. */
+/**
+ * Run the real CLI in a separate process against the CLI home `home`. `stdin: 'pipe'` leaves its
+ * input open and silent; `timeout` kills a run that never ends.
+ */
 export async function runCli(
   home: string,
   args: readonly string[],
-  options: { readonly env?: Record<string, string>; readonly stdin?: Blob } = {},
+  options: {
+    readonly env?: Record<string, string>
+    readonly stdin?: Blob | 'pipe'
+    readonly timeout?: number
+  } = {},
 ): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
   const child = Bun.spawn(['bun', ENTRY, ...args], {
     env: { ...process.env, ASTRALE_HOME: home, NO_UPDATE_NOTIFIER: '1', ...options.env },
     stdin: options.stdin ?? 'ignore',
+    timeout: options.timeout,
     stdout: 'pipe',
     stderr: 'pipe',
   })

@@ -24,7 +24,7 @@ import { renderPendingResult } from '../connection/errors'
 import { executionResultCommand, executionStatusCommand } from '../connection/execution'
 import { ExecutionPending, outcomeWithin, pendingSentence } from '../connection/outcome'
 import { OUTCOME_UNKNOWN, outcomeUnknown } from '../connection/reasons'
-import { commandWait } from '../connection/session'
+import { commandWait, resolveTimeoutMs } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
 import {
@@ -119,7 +119,7 @@ export async function callCommand(
   let files: readonly CallFile[]
   try {
     Path.parse(path)
-    params = admitCallInput(await parseParams(rawParams, opts.data))
+    params = admitCallInput(await parseParams(rawParams, opts.data, opts.timeout))
     files = await admitCallFiles(opts.file ?? [], params)
   } catch (error) {
     failInput(error, opts)
@@ -557,6 +557,7 @@ export function admitCallInput(params: Record<string, unknown>): Record<string, 
 export async function parseParams(
   rawParams: string[],
   dataFlag?: string,
+  timeout?: string,
 ): Promise<Record<string, unknown>> {
   if (dataFlag !== undefined) {
     if (rawParams.length > 0) {
@@ -570,7 +571,7 @@ export async function parseParams(
   }
 
   if (process.stdin.isTTY) return {}
-  const stdin = (await readStdin()).trim()
+  const stdin = (await readStdin(resolveTimeoutMs(timeout))).trim()
   if (stdin) {
     try {
       return JSON.parse(stdin)
@@ -614,12 +615,28 @@ function parseJson(text: string, failure: string): Record<string, unknown> {
   }
 }
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk)
+async function readStdin(timeoutMs?: number): Promise<string> {
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          process.stdin.destroy(
+            new AstraleError(
+              'STDIN_TIMEOUT',
+              `Stdin did not end within ${timeoutMs} ms. No request was sent.`,
+              "Pass -d '{}' or redirect stdin: < /dev/null",
+            ),
+          )
+        }, timeoutMs)
+  try {
+    const chunks: Buffer[] = []
+    for await (const chunk of process.stdin) {
+      chunks.push(chunk)
+    }
+    return Buffer.concat(chunks).toString('utf-8')
+  } finally {
+    clearTimeout(timer)
   }
-  return Buffer.concat(chunks).toString('utf-8')
 }
 
 // Top-level param keys are identifier-shaped: letters, digits, underscore,
@@ -673,9 +690,9 @@ Behavior:
   --data takes inline JSON, - (read piped stdin) or @<file>; pass secrets
   as -d - or -d @<file> so their values never sit in argv or shell history.
   Otherwise stdin is read only when piped and no --data/key=value is
-  present (ignored on a TTY). --dry-run admits the Path and prints the call
-  input offline without resolving an instance; @self still requires
-  authenticated expansion. Remote-bound functions auto-mint a
+  present (ignored on a TTY), within --timeout. --dry-run admits the Path
+  and prints the call input offline without resolving an instance; @self
+  still requires authenticated expansion. Remote-bound functions auto-mint a
   worker-scoped credential from the callable Domain's installed Publication,
   preserving your authority. Kernel calls retain your principal; --creds
   overrides automatic exchange.
