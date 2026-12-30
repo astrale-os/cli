@@ -80,6 +80,8 @@ The installed Domain needs a Kernel Role for each Kernel operation its handlers 
 | Install or uninstall Domains | `domain.installer`, `domain.uninstaller` |
 | Read the Kernel journal | `journal.reader` |
 | Follow, force-cancel or delete Executions it did not start | `execution.reader`, `execution.terminator` |
+| Create a Schedule (`Schedule.create`, `workflows.md`) | `schedule.creator` |
+| Read Schedules it did not create | `schedule.reader` |
 
 Almost every Domain declares `graph.reader` and `graph.writer`, as the scaffold does:
 
