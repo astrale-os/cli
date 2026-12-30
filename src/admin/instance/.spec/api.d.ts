@@ -87,9 +87,12 @@ export interface AdminInstanceContext {
   readonly fleet?: string
   readonly session: ClientSession
   readonly graph: AdminGraphQueryApi
+  /** The Kernel an alias leads to; asked of the alias itself unless a test answers. */
+  readonly kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
 export interface AdminInstanceApi {
+  /** One Instance by its domain, permanent or alias, its Node Path or, for now, its slug. */
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   /** `organization` is a node path; without it, Admin takes the only one the caller administers. */
@@ -117,3 +120,5 @@ export function findOwnedInstance(
   identifier: string,
 ): InstanceInfo | undefined
 export function formatInstanceState(info: InstanceInfo): string
+/** What to call an Instance: its permanent domain, or its Node Path before it has one. */
+export function nameOfInstance(info: Pick<InstanceInfo, 'id' | 'url'>): string

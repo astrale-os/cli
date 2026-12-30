@@ -64,7 +64,7 @@ Examples:
   $ astrale instance invite my-app person@example.com --json
 `,
   arguments: [
-    { name: 'instance', description: 'Instance slug or bookmark', required: true },
+    { name: 'instance', description: 'Instance domain or bookmark', required: true },
     { name: 'email', description: 'Email address to invite', required: true },
   ],
   options: [

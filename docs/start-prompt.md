@@ -20,7 +20,7 @@ for the fallback.
 ```text
 I copied this prompt from the Astrale Studio: I've just claimed my first Astrale instance as a builder and want to build my first app.
 Astrale is an operating system for companies: a graph of data where each app is a Domain that adds data types, business rules and views.
-Build my app on my instance https://{{instance}} (CLI name: {{slug}}).{{account}}
+Build my app on my instance https://{{instance}}.{{account}}
 On Windows, the Astrale CLI only runs in WSL: offer to set it up, otherwise tell me Astrale is not available on Windows yet.
 Install or update the Astrale CLI first: curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=beta sh, then export PATH="$HOME/.astrale/bin:$PATH"
 Then run `astrale skills configure --yes` and follow the astrale-quickstart skill (~/.agents/skills/astrale-quickstart/SKILL.md), which has all the details.
@@ -32,9 +32,8 @@ My request:
 
 Filled by the Studio:
 
-- `{{instance}}`: the instance's full domain, e.g. `lea.eu.astrale.ai`.
-- `{{slug}}`: its name for the CLI (`astrale instance use`), the first label of that domain, so the
-  agent picks the right one at once when the person has several instances.
+- `{{instance}}`: the instance's full domain, e.g. `lea.eu.astrale.ai`, which is also what the CLI
+  takes (`astrale instance use`, `-i`).
 - `{{account}}`: ` Sign the CLI in as <email>.` when the Studio knows the email the person signs in
   with, otherwise nothing.
 - `{{gitUrl}}`: the instance's `domains` repository, by default

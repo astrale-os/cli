@@ -41,7 +41,9 @@ rules that hold across commands, and the traps.
 
 ## Rules for every command
 
-- **Instance.** `-i <instance>` or `--url <kernel>` selects the instance a command acts on; without
+- **Instance.** `-i <domain>` or `--url <kernel>` selects the instance a command acts on: its full
+  domain, permanent (`acme.eu.astrale.ai`) or alias (`acme.on.astrale.cloud`, `app.example.com`), or
+  a bookmark. A slug (`acme`) still works with a warning, and will stop working: never write one. Without
   them, the active one (`astrale instance use`). Scripts pass `-i` explicitly. `-i` and `--url`
   never reach the Admin kernel: Admin operations take `--admin [<bookmark>]` or `--admin-url`, and
   refuse `-i`.
@@ -191,10 +193,10 @@ instance runs. Reinstalling the running release changes nothing.
 ## Instances and identities
 
 - `instance list` reads your instances from your `astrale auth login` sign-in; a key-backed
-  identity sees only its bookmarks. It shows the name people read and the URL they open (by the
-  chosen name); `--details` adds the permanent address, region and organization. `instance forget` drops a bookmark only; `instance delete`
+  identity sees only its bookmarks. It shows the name people read, the domain they
+  open and the permanent domain; `--details` adds the region and organization. `instance forget` drops a bookmark only; `instance delete`
   deletes the instance.
-- `instance root import <slug>` imports the instance's Root as `<slug>-root`, without making it
+- `instance root import <domain>` imports the instance's Root as `<slug>-root`, without making it
   the default: select it with `--as <slug>-root`. Root success proves execution, not a user's
   access.
 - `instance invite` runs through the instance's Shell as you: you need the Shell `workspace.admin`

@@ -1,16 +1,23 @@
 import type { InstanceInfo } from '../../admin/instance'
 import type { CommandDefinition } from '../../program/index'
 
+import { nameOfInstance } from '../../admin/instance'
+import { lookupManagedInstance } from '../../connection/session'
 import { AstraleError } from '../../errors'
 import { getDefault, setDefault } from '../../identity/index'
 import { listOwnedInstancesWithIdentity } from '../../lib/admin/instances'
 import { ADMIN_TARGET_OPTIONS } from '../../lib/admin/target'
 import { fetchWithCaFile } from '../../lib/ca-fetch'
+import { domainOf, parseInstanceAddress, warnInstanceSlug } from '../../lib/instance/address'
 import {
+  bookmarkKeyAtUrl,
   findBookmarkTrustConflicts,
   getActive,
+  isSlugOfBookmark,
+  normalizeInstanceKernelUrl,
   readInstances,
   resolveInstance,
+  isManagedRoute,
   resolveInstanceKey,
   setActive,
   upsertManagedBookmark,
@@ -21,7 +28,7 @@ import {
   describeInstanceCandidate,
   type InstanceCandidate,
 } from '../../lib/instance/candidates'
-import { checkIssuerReachability } from '../../lib/meta'
+import { checkIssuerReachability, fetchKernelBehind } from '../../lib/meta'
 import { canPrompt, type PromptGate } from '../../lib/terminal/interactive'
 import { log, withSpinner } from '../../lib/terminal/log'
 import { isMachine } from '../../lib/terminal/output'
@@ -141,6 +148,8 @@ const defaultBookmarkProbeDependencies: BookmarkProbeDependencies = Object.freez
 })
 
 async function resolveUseTarget(name: string, opts: UseOpts): Promise<ResolvedInstance> {
+  const address = parseInstanceAddress(name)
+  if (address !== undefined) return resolveUseAddress(name, address, opts)
   const [store, managed] = await Promise.all([readInstances(), fetchManagedInstances(name, opts)])
   const candidates = collectInstanceCandidates(name, store, managed.instances)
 
@@ -158,21 +167,61 @@ async function resolveUseTarget(name: string, opts: UseOpts): Promise<ResolvedIn
   if (!chosen) throw ambiguousError(name, candidates)
 
   if (chosen.source === 'bookmark') {
+    if (isSlugOfBookmark(store, chosen.key, name)) warnInstanceSlug(name, chosen.url)
     return await resolveInstance(chosen.key)
   }
 
-  assertManagedReady(chosen.info)
-  const { repointedFrom } = await upsertManagedBookmark({
-    key: chosen.key,
-    slug: chosen.info.slug,
-    url: chosen.url,
-    ...(chosen.info.organizationId ? { organizationId: chosen.info.organizationId } : {}),
-    ...(managed.identity ? { defaultIdentity: managed.identity } : {}),
+  if (chosen.info.slug === name) warnInstanceSlug(name, chosen.url)
+  return await bookmarkManaged(chosen.info, managed.identity)
+}
+
+async function bookmarkManaged(info: InstanceInfo, identity?: string): Promise<ResolvedInstance> {
+  assertManagedReady(info)
+  const { key, repointedFrom } = await upsertManagedBookmark({
+    slug: info.slug,
+    url: info.url,
+    ...(info.organizationId ? { organizationId: info.organizationId } : {}),
+    ...(identity ? { defaultIdentity: identity } : {}),
   })
-  if (repointedFrom) {
-    log.warn(`Bookmark "${chosen.key}" repointed: ${repointedFrom} → ${chosen.url}`)
+  if (repointedFrom) log.warn(`Bookmark "${key}" repointed: ${repointedFrom} → ${info.url}`)
+  return await resolveInstance(key)
+}
+
+/**
+ * The instance at a full domain, permanent or alias: its bookmark, else the one Admin shows the
+ * caller, else the one of the caller's directory, which needs no Admin account.
+ */
+async function resolveUseAddress(
+  name: string,
+  address: string,
+  opts: UseOpts,
+): Promise<ResolvedInstance> {
+  const store = await readInstances()
+  const asked = normalizeInstanceKernelUrl(address)
+  const own = store.instances[name]
+  const direct =
+    own?.url !== undefined && !isManagedRoute(address) ? name : bookmarkKeyAtUrl(store, asked)
+  if (direct !== undefined) return await resolveInstance(direct)
+  const kernel = normalizeInstanceKernelUrl((await fetchKernelBehind(asked)) ?? asked)
+  const behind = bookmarkKeyAtUrl(store, kernel)
+  if (behind !== undefined) return await resolveInstance(behind)
+
+  const managed = await listOwnedInstancesWithIdentity(opts).catch(() => undefined)
+  const info = managed?.instances.find(
+    ({ url }) => url !== '' && normalizeInstanceKernelUrl(url) === kernel,
+  )
+  if (info !== undefined) return bookmarkManaged(info, managed?.identity)
+
+  const listed = await lookupManagedInstance(domainOf(kernel), opts).catch(() => undefined)
+  if (listed === undefined) {
+    throw new AstraleError(
+      'INSTANCE_NOT_FOUND',
+      `None of your instances answers at "${name}".`,
+      `Check: astrale instance list. To bookmark any Kernel: astrale instance bookmark <name> --url ${asked}`,
+    )
   }
-  return await resolveInstance(chosen.key)
+  const { key } = await upsertManagedBookmark(listed)
+  return await resolveInstance(key)
 }
 
 /**
@@ -201,8 +250,8 @@ function assertManagedReady(info: InstanceInfo): void {
   const detail = info.phase && info.phase !== info.state ? ` (${info.phase})` : ''
   throw new AstraleError(
     'INSTANCE_NOT_READY',
-    `Instance "${info.slug}" is ${info.state}${detail}; it cannot be selected yet.`,
-    info.error ?? `Run: astrale instance status ${info.slug}`,
+    `Instance "${nameOfInstance(info)}" is ${info.state}${detail}; it cannot be selected yet.`,
+    info.error ?? `Run: astrale instance status ${nameOfInstance(info)}`,
   )
 }
 
@@ -239,13 +288,13 @@ Behavior:
   The active instance lives in ~/.astrale/instances.json (a
   process-global file). Concurrent instance:prepare or parallel test
   runs can rewrite it under you — in scripted/parallel flows pass
-  -i <instance> on every command instead of relying on \`use\`.
+  -i <domain> on every command instead of relying on \`use\`.
 
 Examples:
-  $ astrale instance use staging
-  $ astrale instance use staging --adopt-default
+  $ astrale instance use acme.on.astrale.cloud
+  $ astrale instance use acme.eu.astrale.ai --adopt-default
 `,
-  arguments: [{ name: 'name', description: 'Registered instance name', required: false }],
+  arguments: [{ name: 'name', description: 'Instance domain or bookmark', required: false }],
   options: [
     ...ADMIN_TARGET_OPTIONS,
     {

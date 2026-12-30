@@ -249,7 +249,7 @@ describe('instance creation journey', () => {
     }
     return { text: all, json: JSON.parse(written.join('')), sends: wire.sends.domain, attempts }
   }
-  const resend = `astrale instance create demo --operation ${OPERATION} --admin eu --fleet @shared --organization @org --creds '<credential>'`
+  const resend = `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --admin eu --fleet @shared --organization @org --creds '<credential>'`
   const denied = { error: { code: 2004, message: 'Access denied.' } }
   const internal = { error: { code: 5000, message: 'Internal error.' } }
 
@@ -301,7 +301,7 @@ describe('instance creation journey', () => {
       },
     })
     expect(json.resend).toBe(
-      `astrale instance create demo --operation ${OPERATION} --admin-url https://admin.example/api --domain-issuer https://domain.example --fleet @shared --as ada --creds '<credential>'`,
+      `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --admin-url https://admin.example/api --domain-issuer https://domain.example --fleet @shared --as ada --creds '<credential>'`,
     )
   })
 
@@ -351,7 +351,7 @@ describe('instance creation journey', () => {
   }
 
   test('an interrupt after the creation was sent names its operation and the command that repeats it', async () => {
-    const command = `astrale instance create demo --operation ${OPERATION} --fleet @shared --creds '<credential>'`
+    const command = `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --fleet @shared --creds '<credential>'`
     const sent = await interruptedAt('create')
     expect(sent.text).toContain('Interrupted before Admin answered the creation.')
     expect(sent.text).toContain(
@@ -408,7 +408,7 @@ describe('instance creation journey', () => {
     })
     await expect(provision({ fleet: '@astrale-fleet' }, capacity)).rejects.toMatchObject({
       code: 'INSTANCE_CAPACITY_UNAVAILABLE',
-      hint: `A Fleet administrator provisions a Host first: astrale call "@astrale-fleet::admin.astrale.ai:class.Fleet.method.provisionHost" --admin -d '{"operationId":"<new-id>","id":"<host-id>","provider":{"kind":"scaleway"}}'. Then rerun \`astrale instance create demo --fleet '@astrale-fleet'\` without --operation.`,
+      hint: `A Fleet administrator provisions a Host first: astrale call "@astrale-fleet::admin.astrale.ai:class.Fleet.method.provisionHost" --admin -d '{"operationId":"<new-id>","id":"<host-id>","provider":{"kind":"scaleway"}}'. Then rerun \`astrale instance create demo.on.astrale.cloud --fleet '@astrale-fleet'\` without --operation.`,
     })
     expect(capacity.dependencies.createOwnedInstance).toHaveBeenCalledTimes(1)
     expect(capacity.dependencies.sleep).not.toHaveBeenCalled()
@@ -439,7 +439,7 @@ describe('instance creation journey', () => {
     await expect(provision({ fleet: '@shared' }, several)).rejects.toMatchObject({
       code: 'INSTANCE_ORGANIZATION_REQUIRED',
       hint: expect.stringContaining(
-        "rerun `astrale instance create demo --fleet '@shared' --organization '@<organization-id>'`",
+        "rerun `astrale instance create demo.on.astrale.cloud --fleet '@shared' --organization '@<organization-id>'`",
       ),
     })
     expect(several.dependencies.createOwnedInstance).toHaveBeenCalledTimes(1)

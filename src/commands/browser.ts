@@ -66,7 +66,7 @@ async function resolveGuiOrigin(explicit?: string): Promise<string> {
     throw new AstraleError(
       'INSTANCE_NOT_FOUND',
       'No target instance.',
-      'Set one with `astrale instance use <name>`, or pass `--url <gui-url>`.',
+      'Set one with `astrale instance use <domain>`, or pass `--url <gui-url>`.',
     )
   }
   const parsed = URL.parse(target)

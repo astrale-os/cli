@@ -139,7 +139,6 @@ export async function importInstanceRootIdentity(
   if (options.bookmark !== false) {
     try {
       await deps.bookmark({
-        key: retrieved.instance.slug,
         slug: retrieved.instance.slug,
         url: retrieved.instance.url,
         ...(retrieved.instance.organizationId

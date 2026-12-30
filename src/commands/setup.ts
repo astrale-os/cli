@@ -11,7 +11,7 @@ export default {
   arguments: [
     {
       name: 'slug',
-      description: 'Instance slug to provision when none is active',
+      description: 'Domain of the instance to provision when none is active',
       required: false,
     },
   ],
@@ -38,7 +38,7 @@ Agents / CI:
 
 Examples:
   $ astrale setup                 # the guided flow
-  $ astrale setup my-app          # pre-fill the instance slug
+  $ astrale setup my-app.on.astrale.cloud   # pre-fill the instance domain
   $ astrale setup --plan          # what's left to do (no changes)
   $ astrale setup --plan --json   # machine-readable plan for an agent
 `,

@@ -159,5 +159,14 @@ describe('instance directory', () => {
     expect(directory.instances).toEqual([acme, PACE])
     expect(findDirectoryInstance(directory, 'atelier acme')).toEqual(acme)
     expect(findDirectoryInstance(directory, 'brave-otter-lunar-mint')).toEqual(acme)
+    for (const domain of [
+      'acme.on.astrale.cloud',
+      'https://acme.on.astrale.cloud',
+      'brave-otter-lunar-mint.astrale.cloud',
+      'BRAVE-otter-lunar-mint.astrale.cloud',
+    ])
+      expect(findDirectoryInstance(directory, domain)).toEqual(acme)
+    // A domain names one instance or none: it never falls back to a slug or a name.
+    expect(findDirectoryInstance(directory, 'acme.eu.astrale.ai')).toBeUndefined()
   })
 })

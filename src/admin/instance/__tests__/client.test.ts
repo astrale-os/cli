@@ -59,6 +59,8 @@ function admin(
         session: remote.session,
         graph: { query } as unknown as AdminGraphQueryApi,
         ...(input.fleet === null ? {} : { fleet: input.fleet ?? '@customer-fleet' }),
+        kernelBehind: async (address) =>
+          address === 'https://demo.example.com' ? 'https://demo.eu.astrale.ai/api' : undefined,
       }),
   }
 }
@@ -203,6 +205,22 @@ describe('Admin Instance adapter', () => {
       { target: `${INSTANCE}.status`, value: { operationId: generated('status') } },
       { target: `${INSTANCE}.delete`, value: { operationId: generated('delete') } },
     ])
+  })
+
+  test('finds an Instance by its permanent domain or an alias, through its Kernel issuer', async () => {
+    const node = instance()
+    const fixture = admin({ instances: [node], invoke: () => summary(node) })
+    const api = await fixture.connect()
+    for (const domain of ['demo.eu.astrale.ai', 'https://demo.eu.astrale.ai', 'demo.example.com'])
+      await expect(api.status(domain)).resolves.toMatchObject({ id: '@instance-node' })
+    const where = {
+      op: 'eq',
+      property: AdminContract.properties.instance.issuer,
+      value: 'https://demo.eu.astrale.ai/api',
+    }
+    expect(fixture.query.mock.calls.map(([document]) => document)).toMatchObject(
+      Array(3).fill({ list: { where } }),
+    )
   })
 
   test('retries a terminal deletion through its Node id with a fresh operation id', async () => {

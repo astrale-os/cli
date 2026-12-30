@@ -130,8 +130,8 @@ describe('setup owned-instance reconciliation', () => {
     expect(deps.confirmCreate).not.toHaveBeenCalled()
     expect(deps.provision).not.toHaveBeenCalled()
     for (const line of [
-      'pending: provisioning (installing:default-domains)',
-      'broken: failed',
+      'pending.eu.astrale.ai: provisioning (installing:default-domains)',
+      'broken.eu.astrale.ai: failed',
       'postInstall failed',
       'astrale instance status',
     ])
@@ -178,7 +178,7 @@ describe('owned-instance adoption', () => {
       adoptOwnedInstance(instance('existing'), 'manager', {
         upsert: mock(async (...args) => {
           calls.push(['upsert', ...args])
-          return { entry: {} }
+          return { key: 'existing.eu.astrale.ai', entry: {} }
         }),
         activate: mock(async (...args) => {
           calls.push(['activate', ...args])
@@ -190,14 +190,13 @@ describe('owned-instance adoption', () => {
       [
         'upsert',
         {
-          key: 'existing',
           slug: 'existing',
           url: 'https://existing.eu.astrale.ai',
           organizationId: 'org_existing',
           defaultIdentity: 'manager',
         },
       ],
-      ['activate', 'existing'],
+      ['activate', 'existing.eu.astrale.ai'],
     ])
   })
 })

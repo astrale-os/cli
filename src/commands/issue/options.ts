@@ -23,10 +23,10 @@ export function withIssueAdminOptions(
       ?.filter(
         (option) =>
           !NOT_ADMIN_FLAGS.includes(option.flags) &&
-          (affectedInstance || option.flags !== '-i, --instance <name>'),
+          (affectedInstance || option.flags !== '-i, --instance <domain>'),
       )
       .map((option) =>
-        option.flags === '-i, --instance <name>'
+        option.flags === '-i, --instance <domain>'
           ? {
               ...option,
               description: 'Affected instance bookmark (optional; never the destination)',

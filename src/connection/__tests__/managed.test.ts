@@ -33,7 +33,7 @@ test('implicit managed target discovery keeps target credentials out of the dire
 
   await expect(
     lookupManagedInstance('pace', target, reading({ instances: [PACE], truncated: false }, seen)),
-  ).resolves.toEqual({ slug: 'pace', url: 'https://pace.eu.astrale.ai' })
+  ).resolves.toMatchObject({ slug: 'pace', url: 'https://pace.eu.astrale.ai' })
   expect(seen).toEqual([{ timeout: '45000' }])
 })
 
@@ -73,7 +73,7 @@ test('a name the default sign-in does not hold is looked up for the account --as
 test('the first label of the permanent address names a renamed instance', async () => {
   const renamed = { ...PACE, slug: 'atelier', url: 'https://one-two-three-four.astrale.cloud' }
   const read = reading({ instances: [renamed], truncated: false })
-  await expect(lookupManagedInstance('one-two-three-four', {}, read)).resolves.toEqual({
+  await expect(lookupManagedInstance('one-two-three-four', {}, read)).resolves.toMatchObject({
     slug: 'atelier',
     url: renamed.url,
   })

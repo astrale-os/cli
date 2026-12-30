@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { guiOrigin, slugError, urlError } from '../util'
+import { guiOrigin, newDomainError, urlError } from '../util'
 
 describe('guiOrigin — the clickable instance URL', () => {
   test('strips the /api path bookmarks carry', () => {
@@ -17,9 +17,11 @@ describe('guiOrigin — the clickable instance URL', () => {
 })
 
 describe('inquirer validators', () => {
-  test('slugError accepts a DNS-label slug and rejects junk', () => {
-    expect(slugError('my-app')).toBe(true)
-    expect(typeof slugError('Not A Slug')).toBe('string')
+  test('newDomainError accepts an alias, with or without its domain, and rejects the rest', () => {
+    expect(newDomainError('my-app.on.astrale.cloud')).toBe(true)
+    expect(newDomainError('my-app')).toBe(true)
+    for (const refused of ['Not A Domain', 'app.example.com', 'my-app.eu.astrale.ai', 'host'])
+      expect(typeof newDomainError(refused)).toBe('string')
   })
 
   test('urlError accepts http(s) and rejects junk', () => {

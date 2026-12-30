@@ -57,13 +57,13 @@ astrale get @self --json
 ```
 
 Creation finalizes and verifies the selected WorkOS owner's access before bookmarking or selecting
-the instance. If interrupted, rerun your original `instance create` command with the same slug,
+the instance. If interrupted, rerun your original `instance create` command with the same domain,
 Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--fleet`, `--organization`, `--operation` and
 creator identity. Admin checks
 the original creation receipt and resumes the same Instance and reserved User. Existing bookmarks
 and selection remain untouched until human access succeeds. Creation preserves the active target,
 including a selection made by another CLI process while creation runs. With no active target, it
-selects the first created instance. To switch explicitly, run `astrale instance use <slug>`.
+selects the first created instance. To switch explicitly, run `astrale instance use <domain>`.
 A bookmark already naming another endpoint is preserved; the ready receipt includes a pending
 `bookmark` outcome with a command to register the new endpoint under an unused name. Automatic root
 import starts only after verified owner access and completed bookmarking, and is skipped on a
@@ -415,11 +415,16 @@ now, without installing it (exit 0 yes, 2 no, 75 ask again).
 ## Fleet selection
 
 `instance list` shows the instances of every organization you belong to, read from the sign-in
-directory with no Admin account, plus your local bookmarks; a slug resolves the same way. Each
-instance shows under the name people read (the one its owners chose in the Console, else its slug)
-at the URL they open (by its chosen name, else its permanent address); `--details` adds its
-permanent address, region and organization, and `--json` gives every field. The name people read
-also selects an instance where a slug does. The
+directory with no Admin account, plus your local bookmarks. Each
+instance shows under the name people read (the one its owners chose in the Console), with the domain
+they open and its permanent domain; `--details` adds its region and organization, and `--json` gives
+every field.
+
+An instance is designated by its full domain, everywhere a command takes one (`-i`, `instance use`,
+`instance status`, ...): the permanent one (`acme.eu.astrale.ai`, or four random words under
+`astrale.cloud`), which never changes, or an alias (`acme.on.astrale.cloud`, `app.example.com`).
+`https://` in front is accepted. A slug (`acme`) still works for now, with a warning that names the
+domain to use; it will stop working. A bookmark keeps the name you gave it. The
 last listing of each sign-in is kept: it answers a slug for five minutes, and stands in, with a
 warning, while the directory is unavailable (up to seven days).
 Operators read the Admin inventory instead with `--admin-only`, `--fleet` or `--include-retired`:
@@ -453,7 +458,7 @@ Read Fleets directly from the graph and use the generic callable command to crea
 ```bash
 astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["admin.astrale.ai:class.Fleet"],"select":"value"}}' -i admin
 astrale call '/:admin.astrale.ai:class.Fleet:create' -i admin --data '{"operationId":"create-customer-acme-prod","slug":"customer-acme-prod","name":"Acme Prod","administrator":"@<central-shell-group-id>"}'
-astrale instance create my-instance --fleet '@<fleet-id>' --operation create-my-instance
+astrale instance create my-instance.on.astrale.cloud --fleet '@<fleet-id>' --operation create-my-instance
 astrale instance list --fleet '@<fleet-id>'
 ```
 
@@ -462,7 +467,7 @@ Creating a Fleet requires central Shell administrator authority. Admin keeps one
 this way. Provision a new Fleet's own Host capacity (`Fleet.provisionHost`) before creating
 Instances. Host capacity is never borrowed from another Fleet.
 
-An exact Instance ID or globally unique slug is sufficient for status, deletion, invitation and
+An Instance's domain or its exact ID is sufficient for status, deletion, invitation and
 Domain installation. These commands have no `--fleet` option. Domain URL installs authenticate directly to the selected
 Instance; version installs resolve their deployment in the Admin registry first. Keep the same `--operation` value when retrying creation.
 Fleet membership does not transfer personal Instance ownership.

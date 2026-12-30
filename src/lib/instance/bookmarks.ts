@@ -12,6 +12,7 @@ import {
   validateUrl,
   type RegistryMode,
 } from '../validation'
+import { domainOf, parseInstanceAddress } from './address'
 
 const InstanceKindSchema = z.enum(['bookmark'])
 type InstanceKind = z.infer<typeof InstanceKindSchema>
@@ -229,12 +230,37 @@ export function assertNoCollision(
   }
 }
 
+/** The key of the bookmark `identifier` names: by key, slug or name, else by its instance's domain. */
 export function resolveInstanceKey(store: InstanceStore, identifier: string): string | null {
   if (Object.hasOwn(store.instances, identifier)) return identifier
   for (const [key, entry] of Object.entries(store.instances)) {
     if (entry.slug === identifier || entry.name === identifier) return key
   }
-  return null
+  const address = parseInstanceAddress(identifier)
+  return address === undefined ? null : (bookmarkKeyAtUrl(store, address) ?? null)
+}
+
+/**
+ * The key of the bookmark of the instance at `url`. Of several, the one named after the domain
+ * wins, then the active one, then the first.
+ */
+export function bookmarkKeyAtUrl(store: InstanceStore, url: string): string | undefined {
+  const wanted = normalizeInstanceKernelUrl(url)
+  const keys = Object.entries(store.instances).flatMap(([key, entry]) =>
+    entry.url !== undefined && normalizeInstanceKernelUrl(entry.url) === wanted ? [key] : [],
+  )
+  return (
+    keys.find((key) => key === domainOf(url)) ?? keys.find((key) => key === store.active) ?? keys[0]
+  )
+}
+
+/**
+ * Whether `identifier` is the slug a managed instance's bookmark was made with, rather than a name
+ * somebody gave the bookmark.
+ */
+export function isSlugOfBookmark(store: InstanceStore, key: string, identifier: string): boolean {
+  const entry = store.instances[key]
+  return entry?.slug === identifier && entry.url !== undefined && isManagedRoute(entry.url)
 }
 
 /**
@@ -346,10 +372,14 @@ export async function bookmarkCreatedInstance(
   validateUrl(url)
 
   return mutateInstances((store) => {
+    // A ready receipt replay must not rewrite aliases, trust or the bookmark's identity.
+    const known = bookmarkKeyAtUrl(store, url)
+    if (known !== undefined) return { name: known, entry: store.instances[known]! }
+    const bookmark = managedEntry(input, url)
     const existingKey = resolveInstanceKey(store, input.slug)
     if (existingKey !== null) {
-      const entry = store.instances[existingKey]!
-      if (entry.url !== url) {
+      if (!isManagedRoute(url)) {
+        const entry = store.instances[existingKey]!
         const quotedUrl = `'${url.replaceAll("'", "'\\''")}'`
         throw new AstraleError(
           'INSTANCE_BOOKMARK_CONFLICT',
@@ -357,44 +387,56 @@ export async function bookmarkCreatedInstance(
           `Choose an unused bookmark name: astrale instance bookmark <new-name> --url ${quotedUrl}${input.defaultIdentity ? ` --as ${input.defaultIdentity}` : ''}`,
         )
       }
-      // A ready receipt replay must not rewrite aliases, trust or the bookmark's identity.
-      return { name: existingKey, entry }
+      // Another bookmark answers to this name: it keeps it, and this one answers to its domain.
+      delete bookmark.slug
     }
-    const { entry } = upsertBookmark(store, input.slug, managedEntry(input, url), url)
-    return { name: input.slug, entry }
+    const key = managedKey(input.slug, url)
+    const { entry } = upsertBookmark(store, key, bookmark, url)
+    return { name: key, entry }
   })
 }
 
 /**
- * Bookmark an admin-managed instance under `key` (url = issuer = the
- * normalized kernel URL). Reports the previous URL when an existing
+ * Bookmark an admin-managed instance (url = issuer = the normalized kernel URL) under its permanent
+ * domain, or update the bookmark its slug already made. Reports the previous URL when an existing
  * bookmark was repointed to a different kernel so callers can warn.
  */
 export async function upsertManagedBookmark(
   input: Readonly<{
-    key: string
     slug: string
     url: string
     organizationId?: string
     defaultIdentity?: string
     activateWhenEmpty?: boolean
   }>,
-): Promise<{ entry: InstanceEntry; repointedFrom?: string }> {
+): Promise<{ key: string; entry: InstanceEntry; repointedFrom?: string }> {
   const store = await readInstances()
-  const previousUrl = store.instances[input.key]?.url
   const url = normalizeInstanceKernelUrl(input.url)
-  const { entry } = await upsertInstance(input.key, managedEntry(input, url), {
+  const holder = resolveInstanceKey(store, input.slug)
+  const sameInstance = holder !== null && store.instances[holder]?.url === url
+  const key = sameInstance ? holder : managedKey(input.slug, url)
+  const previousUrl = store.instances[key]?.url
+  const bookmark = managedEntry(input, url)
+  // Another bookmark answers to this slug: it keeps it, and this one answers to its domain alone.
+  if (holder !== null && holder !== key) delete bookmark.slug
+  const { entry } = await upsertInstance(key, bookmark, {
     activateWhenEmpty: input.activateWhenEmpty,
     // A managed route's users act for themselves: `instance use` resets any exchange issuer.
     dropDomainIssuer: isManagedRoute(url),
   })
   return {
+    key,
     entry,
     ...(previousUrl && previousUrl !== entry.url ? { repointedFrom: previousUrl } : {}),
   }
 }
 
-/** The bookmark of an Admin-managed Instance: its Kernel URL is its issuer, its slug its name. */
+/** What a managed instance's bookmark is named after: its permanent domain, which never changes. */
+function managedKey(slug: string, url: string): string {
+  return isManagedRoute(url) ? domainOf(url) : slug
+}
+
+/** The bookmark of an Admin-managed Instance: its Kernel URL is its issuer. */
 function managedEntry(
   input: Readonly<{ slug: string; organizationId?: string; defaultIdentity?: string }>,
   url: string,
@@ -403,7 +445,6 @@ function managedEntry(
     url,
     issuer: url,
     slug: input.slug,
-    name: input.slug,
     mode: 'remote',
     ...(input.organizationId ? { organizationId: input.organizationId } : {}),
     ...(input.defaultIdentity ? { defaultIdentity: input.defaultIdentity } : {}),
@@ -426,7 +467,7 @@ function withoutDomainIssuer(entry: InstanceEntry): InstanceEntry {
   return rest
 }
 
-/** Remove the bookmark `identifier` names, by key, slug or name. */
+/** Remove the bookmark `identifier` names, by key, slug, name or domain. */
 export async function removeInstance(identifier: string): Promise<void> {
   const removed = await mutateInstances((store) =>
     deleteBookmark(store, bookmarkKeyIn(store, identifier)),
@@ -445,7 +486,7 @@ export async function removeDeletedInstanceBookmark(target: {
   if ((!url && !issuer) || (target.url && !url) || (target.issuer && !issuer)) return
 
   const removed = await mutateInstances((store) => {
-    const key = resolveInstanceKey(store, target.slug)
+    const key = bookmarkKeyAtUrl(store, target.url) ?? resolveInstanceKey(store, target.slug)
     const entry = key === null ? undefined : store.instances[key]
     if (
       !key ||
@@ -519,7 +560,7 @@ export async function resolveInstance(identifier: string): Promise<ResolvedInsta
   return bookmarkIn(await readInstances(), identifier)
 }
 
-/** The bookmark `identifier` names in `store`, by key, slug or name. */
+/** The bookmark `identifier` names in `store`, by key, slug, name or domain. */
 export function bookmarkIn(store: InstanceStore, identifier: string): ResolvedInstance {
   const key = resolveInstanceKey(store, identifier)
   const entry = key ? store.instances[key] : undefined

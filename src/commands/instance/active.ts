@@ -2,7 +2,7 @@ import chalk from 'chalk'
 
 import type { CommandDefinition } from '../../program/index'
 
-import { findOwnedInstance } from '../../admin/instance'
+import { findOwnedInstance, nameOfInstance } from '../../admin/instance'
 import { listOwnedInstances } from '../../lib/admin/instances'
 import { getActive, normalizeInstanceKernelUrl } from '../../lib/instance/bookmarks'
 import { log, withSpinner } from '../../lib/terminal/log'
@@ -68,7 +68,7 @@ async function resolveActiveForDisplay(): Promise<{
     )
     if (!managed) return { name: active.name }
     return {
-      name: managed.slug,
+      name: nameOfInstance(managed),
       url: normalizeInstanceKernelUrl(managed.url),
       createdAt: managed.createdAt,
     }

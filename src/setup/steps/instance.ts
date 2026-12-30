@@ -3,8 +3,10 @@ import chalk from 'chalk'
 import type { InstanceInfo } from '../../admin/instance'
 import type { SetupContext, SetupStep } from '../types'
 
+import { nameOfInstance } from '../../admin/instance'
 import { AstraleError } from '../../errors'
 import { listOwnedInstancesWithIdentity } from '../../lib/admin/instances'
+import { ALIAS_DOMAIN, domainOf } from '../../lib/instance/address'
 import {
   normalizeInstanceKernelUrl,
   setActive,
@@ -15,7 +17,7 @@ import { readLocalStatus } from '../../lib/local-status'
 import { log, withSpinner } from '../../lib/terminal/log'
 import { renderInstanceHero } from '../../lib/terminal/panel'
 import { confirmDefaultYes, promptSelect, promptText } from '../../lib/terminal/prompt'
-import { guiOrigin, slugError } from '../util'
+import { guiOrigin, newDomainError } from '../util'
 
 export type InstanceSetupDependencies = {
   fetchOwned: (ctx: SetupContext) => Promise<{
@@ -49,21 +51,20 @@ export async function adoptOwnedInstance(
     activate: setActive,
   },
 ): Promise<void> {
-  const { repointedFrom } = await deps.upsert({
-    key: info.slug,
+  const { key, repointedFrom } = await deps.upsert({
     slug: info.slug,
     url: info.url,
     ...(info.organizationId ? { organizationId: info.organizationId } : {}),
     ...(defaultIdentity ? { defaultIdentity } : {}),
   })
-  await deps.activate(info.slug)
+  await deps.activate(key)
   if (repointedFrom) {
     log.warn(
-      `Bookmark "${info.slug}" repointed: ${repointedFrom} → ${normalizeInstanceKernelUrl(info.url)}`,
+      `Bookmark "${key}" repointed: ${repointedFrom} → ${normalizeInstanceKernelUrl(info.url)}`,
     )
   }
-  log.success(`Active instance: ${info.slug}`)
-  hero(info.slug, info.url)
+  log.success(`Active instance: ${key}`)
+  hero(key, info.url)
 }
 
 function defaultDependencies(ctx: SetupContext): InstanceSetupDependencies {
@@ -77,7 +78,7 @@ function defaultDependencies(ctx: SetupContext): InstanceSetupDependencies {
       (await promptSelect(
         'No active instance. Pick one:',
         instances.map((info) => ({
-          name: `${info.slug}  ${chalk.dim(guiOrigin(info.url))}`,
+          name: `${nameOfInstance(info)}  ${chalk.dim(info.slug)}`,
           value: info,
         })),
       )) ?? null,
@@ -85,7 +86,9 @@ function defaultDependencies(ctx: SetupContext): InstanceSetupDependencies {
     promptSlug: () =>
       ctx.slug
         ? Promise.resolve(ctx.slug)
-        : promptText('Pick a slug for your instance', { validate: slugError }),
+        : promptText(`Pick a domain for your instance (acme.${ALIAS_DOMAIN})`, {
+            validate: newDomainError,
+          }),
     provision: (slug) => provisionInstance(slug, ctx.opts),
   }
 }
@@ -135,13 +138,13 @@ export async function ensureOwnedInstance(
   }
 
   if (!(await deps.confirmCreate())) {
-    log.dim('  Skipped — create one later: astrale instance create <slug>')
+    log.dim('  Skipped — create one later: astrale instance create <name>.on.astrale.cloud')
     return 'skipped'
   }
 
   const slug = await deps.promptSlug()
   if (!slug) {
-    log.dim('  Skipped — no slug given.')
+    log.dim('  Skipped — no domain given.')
     return 'skipped'
   }
 
@@ -159,7 +162,7 @@ export async function ensureOwnedInstance(
     )
     return 'skipped'
   }
-  hero(slug, created.url)
+  hero(domainOf(created.url), created.url)
   return 'fixed'
 }
 
@@ -169,7 +172,9 @@ function reportNotReady(instances: InstanceInfo[]): void {
   )
   for (const info of instances) {
     const phase = info.phase && info.phase !== info.state ? ` (${info.phase})` : ''
-    log.dim(`  ${info.slug}: ${info.state}${phase} · astrale instance status ${info.slug}`)
+    log.dim(
+      `  ${nameOfInstance(info)}: ${info.state}${phase} · astrale instance status ${nameOfInstance(info)}`,
+    )
     if (info.error) log.dim(`    ${info.error}`)
   }
   if (instances.some((info) => info.state === 'failed')) {
@@ -199,7 +204,7 @@ export const instanceStep: SetupStep = {
     return {
       state: 'gap',
       summary: 'No active instance',
-      fixHint: ctx.slug ? `astrale instance create ${ctx.slug}` : 'astrale instance create <slug>',
+      fixHint: `astrale instance create ${ctx.slug ?? `<name>.${ALIAS_DOMAIN}`}`,
     }
   },
 

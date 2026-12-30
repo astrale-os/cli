@@ -38,7 +38,7 @@ Check first, install only what is missing, and tell the person in one line what 
 - git: install it with the system's usual tool if `git --version` fails.
   On macOS, `xcode-select --install` opens a dialog: ask the person to click Install, and wait until `git --version` works.
   If `git config user.name` or `git config user.email` is empty, ask the person which name and email to commit with, and set them.
-  If no one can answer, once signed in and cloned, set them in the clone only (`git config user.name ...` and `user.email`, without `--global`) to the person's account, and say so: `astrale whoami --json` gives its `profile` (name and email) when the sign-in provider shared them, otherwise read them from the person's Shell User, `astrale get @self -i <slug> --json`. The top-level `name` of `whoami` is the local identity's label, not the person.
+  If no one can answer, once signed in and cloned, set them in the clone only (`git config user.name ...` and `user.email`, without `--global`) to the person's account, and say so: `astrale whoami --json` gives its `profile` (name and email) when the sign-in provider shared them, otherwise read them from the person's Shell User, `astrale get @self -i <domain> --json`. The top-level `name` of `whoami` is the local identity's label, not the person.
 - Windows: the Astrale CLI runs on macOS and Linux only. Offer to set up Windows Subsystem for Linux (WSL) and do everything below there. If the person declines, stop and tell them Astrale is not available on Windows yet.
 - Astrale CLI:
 
@@ -89,10 +89,10 @@ Look at who is signed in first: `astrale whoami --json` gives the current accoun
 astrale auth login --email <email>
 ```
 
-- It is another account: keep it, and add the right one beside it, under the instance's CLI name:
+- It is another account: keep it, and add the right one beside it, under a name of its own:
 
 ```sh
-astrale auth login --email <email> --name <slug> --no-use
+astrale auth login --email <email> --name <name> --no-use
 ```
 
   The link opens in the person's browser, which may still be signed in as the other account: give them the email to use, and tell them to open the link in a private window.
@@ -109,12 +109,12 @@ If you do switch it with `astrale identity use <slug>`, tell the person, and how
 
 Then pick the instance:
 
-- The start prompt names it: use that one (`astrale instance use <slug>`, slug as `astrale instance list` shows it).
+- The start prompt names it: use that one (`astrale instance use <domain>`, the domain of its URL, such as `lea.eu.astrale.ai`).
 - No instance named: if the person administers exactly one instance, use it; if several, ask which.
   Instances where they are only an invited member are not candidates.
 - `astrale instance list` shows the instances you can use. If the instance is not there, you are most likely signed in with another account: check it as above. If the account is right, stop and tell the person; never create one.
 - `astrale whoami` confirms who you are signed in as (it reads the local identity and takes no `-i`).
-- Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance, and `--as <identity>` too once more than one account is signed in. The `→ <instance> · as <identity>` line a command writes on stderr says which account it used: if it is not the person's, stop and fix the account before going on.
+- Pass `-i <domain>` explicitly in scripts, to every command that reaches the instance, and `--as <identity>` too once more than one account is signed in. The `→ <instance> · as <identity>` line a command writes on stderr says which account it used: if it is not the person's, stop and fix the account before going on.
 
 ## 3. Clone the repository
 
@@ -125,7 +125,7 @@ git clone 'astrale::https://<instance>/:repositories.astrale.app~"repositories.a
 cd domains
 ```
 
-No URL in the start prompt: `astrale repo clone <slug>` finds the instance's `domains` repository and clones it into `./domains`.
+No URL in the start prompt: `astrale repo clone <domain>` finds the instance's `domains` repository and clones it into `./domains`.
 
 `astrale::` makes git use the Astrale helper (`git-remote-astrale`, installed with the CLI), which signs in with your CLI session.
 Never put a token in a Git URL.
@@ -145,7 +145,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
 - New Domain: at the root of the clone, `npx -y @astrale-os/create-astrale-domain@beta <name> --yes --instance <instance domain>`, then `cd <name> && pnpm install`.
-  `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, the host of its ADDRESS in `astrale instance list --details`), not its slug.
+  `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, its PERMANENT DOMAIN in `astrale instance list`).
   The React frontend it creates is mounted by the Shell and already reads the graph as the signed-in person (`@astrale-os/shell-react`).
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
@@ -159,7 +159,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
 - Deploy to the instance's own Services, never to Admin's.
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
-- The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <slug>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
+- The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <domain>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
   Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: add `--wait` to the printed `astrale call ... retire` command, and it calls again after each delay until the deployment is retired.
   It takes about a minute by design (every router must stop serving the old deployment before it is deleted): run it in the background and verify meanwhile; only the next deploy needs it finished.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
@@ -174,8 +174,8 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Creating one takes an administrator of the instance, which the person who created it is:
 
 ```sh
-astrale call /:shell.astrale.ai:class.User:createTest name="Ada Martin" -i <slug> --json
-astrale mutate -i <slug> --data '{"preconditions":[],"operations":[{"op":"edge.create","class":"kernel.astrale.ai:class.extends_with","source":"<user>","target":"/:shell.astrale.ai:core.workspace.member","props":{}}]}'
+astrale call /:shell.astrale.ai:class.User:createTest name="Ada Martin" -i <domain> --json
+astrale mutate -i <domain> --data '{"preconditions":[],"operations":[{"op":"edge.create","class":"kernel.astrale.ai:class.extends_with","source":"<user>","target":"/:shell.astrale.ai:core.workspace.member","props":{}}]}'
 ```
 
   `<user>` is the `user` that the first command returns (`@...`). The second gives it the member
@@ -184,14 +184,14 @@ astrale mutate -i <slug> --data '{"preconditions":[],"operations":[{"op":"edge.c
   Tell the person about it: on a dev instance (their page has an orange rail with a "Dev" label), the
   plus on that rail opens the instance as a test person, beside their own page. A builder can view as
   test people only; an administrator, as anyone.
-  Without that plus, the instance does not offer it: give them `astrale view <origin> --as-owner -i <slug> --headed`,
+  Without that plus, the instance does not offer it: give them `astrale view <origin> --as-owner -i <domain> --headed`,
   which the owner of the instance runs to open one View as a person they pick.
   Test people stay until deleted: name the ones you created, and offer to remove them. An account is
   deactivated first, then deleted:
 
 ```sh
-astrale call "<user>::shell.astrale.ai:class.User.method.deactivate" -i <slug>
-astrale call "<user>::shell.astrale.ai:class.User.method.delete" -i <slug>
+astrale call "<user>::shell.astrale.ai:class.User.method.deactivate" -i <domain>
+astrale call "<user>::shell.astrale.ai:class.User.method.delete" -i <domain>
 ```
 
 ## 5. Make the first app a delight, fast

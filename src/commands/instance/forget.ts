@@ -11,7 +11,7 @@ Behavior:
   Drops a bookmark reference only — never touches the remote kernel.
   To destructively remove an admin-managed instance use \`astrale instance delete\`.
 `,
-  arguments: [{ name: 'name', description: 'Bookmark name (slug or name)', required: true }],
+  arguments: [{ name: 'name', description: 'Bookmark name or instance domain', required: true }],
   action: async (name: string) => {
     await removeInstance(name)
     log.success(`Forgot bookmark "${name}" (no kernel-side change)`)

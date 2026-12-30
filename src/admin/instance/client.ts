@@ -7,6 +7,9 @@ import { MethodKey, PropertyKey } from '@astrale-os/sdk/schema'
 
 import { AstraleError } from '../../errors'
 import { randomOperationId } from '../../lib/idempotency'
+import { parseInstanceAddress, warnInstanceSlug } from '../../lib/instance/address'
+import { normalizeInstanceKernelUrl } from '../../lib/instance/bookmarks'
+import { fetchKernelBehind } from '../../lib/meta'
 import { AdminContract, callAdminMethod, callAdminStaticMethod } from '../contract'
 import { readAllNodes, type AdminGraphQueryApi } from '../graph'
 import { resolveAdminFleet } from '../selection'
@@ -26,9 +29,12 @@ export interface AdminInstanceContext {
   readonly fleet?: string
   readonly session: ClientSession
   readonly graph: AdminGraphQueryApi
+  /** The Kernel an alias leads to; asked of the alias itself unless a test answers. */
+  readonly kernelBehind?: (address: string) => Promise<string | undefined>
 }
 
 export interface AdminInstanceApi {
+  /** One Instance by its domain, permanent or alias, its Node Path or, for now, its slug. */
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   inventory(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
@@ -127,6 +133,13 @@ export async function connectAdminInstances(
     let found: InstanceInfo | undefined
     if (direct !== undefined) found = await readExactInstance(context.graph, direct)
     else {
+      const address = parseInstanceAddress(identifier)
+      const kernel =
+        address === undefined
+          ? undefined
+          : normalizeInstanceKernelUrl(
+              (await (context.kernelBehind ?? fetchKernelBehind)(address)) ?? address,
+            )
       const nodes = await readAllNodes(
         context.graph,
         {
@@ -135,19 +148,22 @@ export async function connectAdminInstances(
             nodes: [INSTANCE],
             where: {
               op: 'eq',
-              property: AdminContract.properties.instance.slug,
-              value: identifier,
+              ...(kernel === undefined
+                ? { property: AdminContract.properties.instance.slug, value: identifier }
+                : { property: AdminContract.properties.instance.issuer, value: kernel }),
             },
             select: 'value',
           },
         },
-        { label: 'Instance slug lookup', maximum: 100, maximumPages: 2 },
+        { label: 'Instance lookup', maximum: 100, maximumPages: 2 },
       )
       const candidates = nodes
         .map(instanceFromNode)
         .filter((instance) => instance.state !== 'deleted')
       if (candidates.length > 1) throw instanceAmbiguous(identifier)
       found = candidates[0]
+      if (address === undefined && found !== undefined && found.url !== '')
+        warnInstanceSlug(identifier, found.url)
     }
     if (found === undefined) throw new AdminInstanceNotFoundError(identifier)
     return found

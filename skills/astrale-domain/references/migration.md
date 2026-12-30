@@ -139,7 +139,7 @@ refused `INSTANCE_MAINTENANCE` (`BACKEND_UNAVAILABLE` 5001 with a retry delay; C
 retries run out), and Root's writes are refused while `apply` validates. Prepare the repair before
 entering; warn the Instance's users.
 
-- Root: on an Instance you own, `astrale instance root import <slug>` saves it as `<slug>-root`
+- Root: on an Instance you own, `astrale instance root import <domain>` saves it as `<slug>-root`
   (`--as <slug>-root`). A Shell administrator or business role is not Root. Record identity,
   Instance, reason and effects of every Root use.
 - During the session Root writes raw graph Mutations in the union of the source and target

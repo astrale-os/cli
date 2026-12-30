@@ -76,7 +76,7 @@ describe('Instance root identity import', () => {
       mode: 'local' as const,
       issuer: envelope.issuer,
     }))
-    const bookmark = mock(async () => ({ entry: { url: instance.url } }))
+    const bookmark = mock(async () => ({ key: 'demo.example.test', entry: { url: instance.url } }))
     const clearCaches = mock(async () => {})
 
     const result = await importing({
@@ -108,7 +108,6 @@ describe('Instance root identity import', () => {
     })
     expect(clearCaches).toHaveBeenCalledTimes(1)
     expect(bookmark).toHaveBeenCalledWith({
-      key: 'demo',
       slug: 'demo',
       url: instance.url,
       defaultIdentity: 'workos-owner',

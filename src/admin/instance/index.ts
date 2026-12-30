@@ -3,6 +3,7 @@ export {
   AdminInstanceNotFoundError,
   findOwnedInstance,
   formatInstanceState,
+  nameOfInstance,
   type InvitationInfo,
   type InvitationState,
   type InstanceInfo,

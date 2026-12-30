@@ -1,4 +1,5 @@
 import { AstraleError } from '../../errors'
+import { domainOf, parseInstanceAddress, sameHost } from '../../lib/instance/address'
 
 /** CLI-stable projection of one caller-visible Admin Instance. */
 export type InstanceState = 'provisioning' | 'ready' | 'deleting' | 'failed' | 'deleted'
@@ -101,15 +102,17 @@ export class AdminInstanceNotFoundError extends AstraleError {
 }
 
 /**
- * Match an owner-scoped Instance by slug, canonical Node Path, or bare Node id. The list spans
+ * Match an owner-scoped Instance by domain, canonical Node Path, bare Node id or, for now, slug. The list spans
  * every Fleet: a slug held twice is refused rather than resolved to either.
  */
 export function findOwnedInstance(
   instances: readonly InstanceInfo[],
   identifier: string,
 ): InstanceInfo | undefined {
+  const address = parseInstanceAddress(identifier)
   const matches = instances.filter(
     (instance) =>
+      (address !== undefined && sameHost(instance.url, address)) ||
       instance.slug === identifier ||
       instance.id === identifier ||
       (instance.id.startsWith('@') && instance.id.slice(1) === identifier),
@@ -122,9 +125,14 @@ export function findOwnedInstance(
 export function instanceAmbiguous(identifier: string): AstraleError {
   return new AstraleError(
     'INSTANCE_AMBIGUOUS',
-    `Instance slug "${identifier}" is ambiguous.`,
-    'Name the Instance by its @id: astrale instance list',
+    `Several Instances answer to "${identifier}".`,
+    'Name the Instance by its domain or its @id: astrale instance list --admin-only --json',
   )
+}
+
+/** What to call an Instance: its permanent domain, or its Node Path before it has one. */
+export function nameOfInstance(info: Pick<InstanceInfo, 'id' | 'url'>): string {
+  return info.url === '' ? info.id : domainOf(info.url)
 }
 
 /** Human-readable non-ready lifecycle state for one Instance. */
