@@ -58,7 +58,7 @@ type EnsureFreshSessionOptions = {
   resolveOrganizationId?: (audience: string) => Promise<string | undefined>
 }
 
-function idpSessionLockPath(identityName: string): string {
+export function idpSessionLockPath(identityName: string): string {
   // Lives next to the session file; listIdpSessions only picks up *.json.
   return `${idpSessionPath(identityName)}.lock`
 }

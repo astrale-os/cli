@@ -129,7 +129,42 @@ export async function getIdentity(name: string): Promise<Identity> {
   return identityIn(await readIdentities(), name)
 }
 
-/** Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. */
+/**
+ * The name of the identity `nameOrEmail` designates. An `@` is never part of a name: it designates
+ * the signed-in account with that email, refused when several names hold it.
+ */
+export async function resolveIdentityName(nameOrEmail: string): Promise<string> {
+  if (!nameOrEmail.includes('@')) return nameOrEmail
+  const email = nameOrEmail.trim().toLowerCase()
+  const names = Object.entries((await readIdentities()).identities)
+    .filter(([, identity]) => identity.profile?.email?.toLowerCase() === email)
+    .map(([name]) => name)
+  if (names.length > 1) {
+    throw new AstraleError(
+      'IDENTITY_AMBIGUOUS',
+      `Several identities hold ${nameOrEmail}: ${names.join(', ')}.`,
+      'Name one of them.',
+    )
+  }
+  const [name] = names
+  if (name === undefined) throw new IdentityNotFoundError(nameOrEmail)
+  return name
+}
+
+/** Whether `identity` holds the account `(issuer, subject)`. */
+export function holdsAccount(
+  identity: Identity | undefined,
+  account: { readonly issuer: string; readonly subject: string },
+): boolean {
+  return identity?.issuer === account.issuer && identity.subject === account.subject
+}
+
+/**
+ * Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. A name that
+ * holds another account is refused unless `replace`. Without `use`, a new name becomes the default
+ * and a name already here leaves the default as it is: signing in again never changes who the next
+ * command runs as.
+ */
 export async function upsertIdpIdentity(
   name: string,
   options: {
@@ -139,6 +174,7 @@ export async function upsertIdpIdentity(
     readonly audience?: string
     readonly profile?: IdentityProfile
     readonly use?: boolean
+    readonly replace?: boolean
   },
 ): Promise<Identity> {
   validateName(name, 'Identity')
@@ -147,7 +183,17 @@ export async function upsertIdpIdentity(
     const existing = findIdentity(store, name)
     if (existing && existing.source !== 'idp')
       throw new IdentityExistsError(name, { source: 'key' })
-    const sameAccount = existing?.issuer === options.issuer && existing.subject === options.subject
+    const sameAccount = holdsAccount(existing, options)
+    if (existing && !sameAccount && options.replace !== true) {
+      const signedIn = options.profile?.email ?? options.subject
+      throw new AstraleError(
+        'IDENTITY_ACCOUNT_CONFLICT',
+        `${signedIn} signed in, but "${name}" holds ${existing.profile?.email ?? existing.subject}. Nothing was saved.`,
+        'Sign in with the account it holds, pass another --name, or --replace to give it this account.',
+      )
+    }
+    const hasDefault = findIdentity(store, store.default) !== undefined
+    const use = options.use ?? !(existing && hasDefault)
     const identity: Identity = {
       subject: options.subject,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -157,12 +203,12 @@ export async function upsertIdpIdentity(
       issuer: options.issuer,
       audience: options.audience,
       // Signing in to the account again keeps what this sign-in did not assert, as a refresh does.
-      profile: mergeProfiles(options.profile, sameAccount ? existing.profile : undefined),
-      registrations: existing?.registrations,
+      profile: mergeProfiles(options.profile, sameAccount ? existing?.profile : undefined),
+      registrations: sameAccount ? existing?.registrations : undefined,
     }
     return {
       next: {
-        default: options.use === false ? store.default : name,
+        default: use ? name : store.default,
         identities: { ...store.identities, [name]: identity },
       },
       value: identity,

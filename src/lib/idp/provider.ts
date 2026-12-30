@@ -284,6 +284,15 @@ export function workosApiHost(
   return bundled ? DEFAULT_WORKOS_API_HOST : (env.WORKOS_API_HOSTNAME ?? DEFAULT_WORKOS_API_HOST)
 }
 
+/** The built-in IdP with the CLI's own application, the one whose loopback address is registered. */
+export function isOwnWorkosClient(idp: IdpConfig, clientId: string): boolean {
+  return (
+    idp.name === BUILTIN_WORKOS_IDP_NAME &&
+    idp.entry.builtIn === true &&
+    clientId === DEFAULT_WORKOS_CLIENT_ID
+  )
+}
+
 function idpMetadataPath(name: string): string {
   return join(paths.idpDir(name), 'metadata.json')
 }
@@ -547,7 +556,7 @@ export async function postForm(url: string, params: URLSearchParams): Promise<To
   return tokenResponseFrom(await fetch(url, post(params)))
 }
 
-async function tokenResponseFrom(response: Response): Promise<TokenResponse> {
+export async function tokenResponseFrom(response: Response): Promise<TokenResponse> {
   const text = await response.text()
   let body: TokenResponse = {}
   try {

@@ -46,7 +46,8 @@ describe('the built-in WorkOS IdP client', () => {
     let server: ReturnType<typeof tokenEndpoint>
 
     beforeEach(async () => {
-      server = tokenEndpoint()
+      // WorkOS names the user in every answer, whichever application asked.
+      server = tokenEndpoint({ user: { id: 'user_alice' } })
       await writeBuiltin(server.url, CLI)
     })
 

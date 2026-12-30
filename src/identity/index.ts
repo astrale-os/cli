@@ -11,6 +11,8 @@ export {
   setIdentityMode,
   setRegistration,
   upsertIdpIdentity,
+  resolveIdentityName,
+  holdsAccount,
 } from './registry'
 export {
   decodeIdentityExport,

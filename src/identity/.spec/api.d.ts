@@ -98,7 +98,20 @@ export function setDefault(name: string): Promise<void>
 export function getDefault(): Promise<Identity & { readonly name: string }>
 export function getIdentity(name: string): Promise<Identity>
 
-/** Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. */
+/** The name an identity name or a signed-in account's email designates; refused when ambiguous. */
+export function resolveIdentityName(nameOrEmail: string): Promise<string>
+
+/** Whether `identity` holds the account `(issuer, subject)`. */
+export function holdsAccount(
+  identity: Identity | undefined,
+  account: { readonly issuer: string; readonly subject: string },
+): boolean
+
+/**
+ * Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. A name that
+ * holds another account is refused unless `replace`. Without `use`, a new name becomes the default
+ * and a name already here leaves the default as it is.
+ */
 export function upsertIdpIdentity(
   name: string,
   options: {
@@ -108,6 +121,7 @@ export function upsertIdpIdentity(
     readonly audience?: string
     readonly profile?: IdentityProfile
     readonly use?: boolean
+    readonly replace?: boolean
   },
 ): Promise<Identity>
 

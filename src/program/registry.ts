@@ -21,6 +21,7 @@ export function registerCommand(parent: Command, def: CommandDefinition, isDefau
   }
 
   const valuedByEquals: string[] = []
+  const identities: string[] = []
   for (const opt of def.options ?? []) {
     const option = new Option(opt.flags, opt.description)
     if (opt.choices) option.choices(opt.choices)
@@ -37,7 +38,19 @@ export function registerCommand(parent: Command, def: CommandDefinition, isDefau
       ])
       if (option.optional && option.long !== undefined) valuedByEquals.push(option.long)
     }
+    if (opt.identity) identities.push(option.attributeName())
     cmd.addOption(option)
+  }
+  if (identities.length > 0) {
+    cmd.hook('preAction', async (_, action) => {
+      for (const key of identities) {
+        const value: unknown = action.getOptionValue(key)
+        // Only an email needs the registry, whose modules a command without one never loads.
+        if (typeof value !== 'string' || !value.includes('@')) continue
+        const { resolveIdentityName } = await import('../identity/registry')
+        action.setOptionValue(key, await resolveIdentityName(value))
+      }
+    })
   }
   if (valuedByEquals.length > 0) {
     // Commander gives an optional value the next argument when it is not an option; these

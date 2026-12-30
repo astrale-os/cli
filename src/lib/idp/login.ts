@@ -1,13 +1,26 @@
 import { AstraleError } from '../../errors'
-import { upsertIdpIdentity } from '../../identity/registry'
-import { readIdentityStore, type IdentityProfile } from '../../state/index'
+import { findIdentity, holdsAccount, upsertIdpIdentity } from '../../identity/registry'
+import {
+  readIdentityStore,
+  withFileLock,
+  type Identity,
+  type IdentityProfile,
+  type IdentityStore,
+} from '../../state/index'
+import { mailbox } from '../terminal/format'
+import { canPrompt } from '../terminal/interactive'
 import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
+import { promptSelect, promptText, promptYesNo } from '../terminal/prompt'
+import { validateName } from '../validation'
+import { browserIsLocal, signInThroughBrowser } from './loopback'
 import {
   BUILTIN_WORKOS_IDP_NAME,
   LEGACY_WORKOS_CLIENT_ID,
   decodeTokenClaims,
+  deleteIdpSession,
   identityNameFromClaims,
+  isOwnWorkosClient,
   normalizeTokenResponse,
   post,
   postForm,
@@ -25,6 +38,7 @@ import {
   type IdpSession,
   type TokenResponse,
 } from './provider'
+import { idpSessionLockPath } from './session'
 
 /**
  * The IdP login flow, lifted out of the `auth login` command so it can be
@@ -47,8 +61,15 @@ export type LoginFlowOpts = {
   code?: string
   redirectUri?: string
   codeVerifier?: string
-  /** Switch the default identity to the one we just logged in (default true). */
+  /** Sign in with a link and a code, even where the browser can return to this machine. */
+  device?: boolean
+  /**
+   * Whether the identity becomes the default. Unset, a new one does and one already here leaves
+   * the default as it is.
+   */
   use?: boolean
+  /** Let the name change account: without it, a name keeps the account it holds. */
+  replace?: boolean
   /**
    * Optional device-flow presentation boundary. When supplied, the caller
    * receives the verification coordinates instead of terminal log output.
@@ -82,9 +103,14 @@ export type LoginResult = {
  */
 export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   // Reject unsupported local state before requesting credentials or publishing a session.
-  await readIdentityStore()
-  const idpName = await resolveIdpName(opts.idp)
-  const previous = opts.name && !opts.clientId ? await readIdpSession(opts.name) : null
+  const store = await readIdentityStore()
+  if (opts.name !== undefined) validateName(opts.name, 'Identity')
+  // An unknown IdP is refused before any question.
+  if (opts.idp !== undefined) await readIdpConfigOrBuiltin(opts.idp)
+  const expected = await expectedAccount(opts, store)
+  const { name } = expected
+  const idpName = await resolveIdpName(opts.idp ?? expected.idp)
+  const previous = name && !opts.clientId ? await readIdpSession(name) : null
   // A login under the name of a session of the environment's default application moves to the
   // CLI's own; any other client the session names is kept.
   const savedClientId =
@@ -99,7 +125,14 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   const clientId = requireClientId(idp, requestedClientId)
   const scope = opts.scope ?? idp.client.scope ?? 'openid profile email offline_access'
 
-  const token = normalizeTokenResponse(await obtainToken(idp, { ...opts, clientId }, scope))
+  const token = normalizeTokenResponse(
+    await obtainToken(
+      idp,
+      { ...opts, clientId, email: expected.email },
+      scope,
+      expected.signInAgain,
+    ),
+  )
   if (!token.access_token) {
     throw new AstraleError('IDP_PROTOCOL_ERROR', 'IdP response did not include access_token.')
   }
@@ -114,7 +147,11 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   const subject =
     typeof claims?.sub === 'string' && claims.sub ? claims.sub : (token.user?.id ?? clientId)
   const issuer = typeof claims?.iss === 'string' && claims.iss ? claims.iss : idp.metadata.issuer
-  const identityName = opts.name ?? identityNameFromClaims(claims, idpName)
+  const profile = signInProfile(token)
+  if (expected.required !== undefined) requireAccount(expected.required, profile)
+  const identityName =
+    name ?? nameFor(store, { issuer, subject }, identityNameFromClaims(claims, idpName))
+  if (expected.confirm) await confirmAccount(identityName, subject, profile)
   const session: IdpSession = {
     identity: identityName,
     idp: idpName,
@@ -133,19 +170,132 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
     updatedAt: new Date().toISOString(),
   }
 
-  const profile = signInProfile(token)
-  if (opts.email !== undefined) requireAccount(opts.email, profile)
-  await saveIdpSession(session)
-  await upsertIdpIdentity(identityName, {
-    subject,
-    idp: idpName,
-    issuer,
-    audience: opts.audience,
-    profile,
-    use: opts.use,
+  // Under the refresh lock: a refresh in flight must not write the former session over this one.
+  await withFileLock(idpSessionLockPath(identityName), async () => {
+    // First the registry, which refuses a name that holds another account: its session is kept.
+    await upsertIdpIdentity(identityName, {
+      subject,
+      idp: idpName,
+      issuer,
+      audience: opts.audience,
+      profile,
+      use: opts.use,
+      replace: opts.replace,
+    })
+    // A name that changed account keeps nothing of the former one.
+    if (!holdsAccount(findIdentity(store, identityName), session))
+      await deleteIdpSession(identityName)
+    await saveIdpSession(session)
   })
 
   return { session, identityName, idpName, profile }
+}
+
+type ExpectedAccount = {
+  /** The identity to sign in, when it is known before the sign-in. */
+  readonly name?: string
+  readonly idp?: string
+  /** The email the sign-in page is told. */
+  readonly email?: string
+  /** The email the account must have; a renewed identity is checked by its account instead. */
+  readonly required?: string
+  /** The browser's current account may be another one: ask for the account. */
+  readonly signInAgain: boolean
+  /** Nobody named the account: the person says whether the one that signed in is right. */
+  readonly confirm: boolean
+}
+
+/**
+ * Which account this sign-in is for, settled before the browser opens: the one `--email` names,
+ * else the one `--name` holds, else the one the person picks. The browser may be signed in as
+ * someone else, so once this machine holds an account nothing is left to it: where nobody can be
+ * asked, `--email` is required.
+ */
+async function expectedAccount(
+  opts: LoginFlowOpts,
+  store: IdentityStore,
+): Promise<ExpectedAccount> {
+  const { name, email } = opts
+  const named = name === undefined ? undefined : findIdentity(store, name)
+  const accounts = Object.entries(store.identities).filter(([, { source }]) => source === 'idp')
+  const signInAgain = email !== undefined || accounts.length > 0
+  if (named?.source === 'idp' && opts.replace !== true) {
+    return {
+      name,
+      idp: named.idp,
+      email: email ?? named.profile?.email,
+      required: email,
+      signInAgain,
+      confirm: false,
+    }
+  }
+  const browser = opts.code === undefined && opts.clientCredentials !== true
+  if (!browser || email !== undefined || accounts.length === 0) {
+    return { name, email, required: email, signInAgain, confirm: false }
+  }
+  if (!canPrompt()) {
+    throw new AstraleError(
+      'IDP_ACCOUNT_REQUIRED',
+      'This machine already holds an account, and the browser may be signed in as any of yours.',
+      'Say which account signs in: --email <email>, or --name <identity> to renew one.',
+    )
+  }
+  if (name === undefined) {
+    const picked = await promptSelect<[string, Identity] | null>('Which account?', [
+      ...accounts.map(([each, identity]) => ({
+        name: accountLabel(each, identity),
+        value: [each, identity] as [string, Identity],
+      })),
+      { name: 'Add another account', value: null },
+    ])
+    if (picked) {
+      const [each, identity] = picked
+      return {
+        name: each,
+        idp: identity.idp,
+        email: identity.profile?.email,
+        signInAgain,
+        confirm: false,
+      }
+    }
+  }
+  const typed = await promptText('Email of the account (Enter to choose it in the browser):')
+  return { name, email: typed, required: typed, signInAgain, confirm: typed === undefined }
+}
+
+function accountLabel(name: string, identity: Identity): string {
+  return identity.profile?.email === undefined ? name : `${identity.profile.email} (${name})`
+}
+
+/**
+ * The name a sign-in without one is saved under: the name this machine already gives the account,
+ * else the one its claims suggest.
+ */
+function nameFor(
+  store: IdentityStore,
+  account: { readonly issuer: string; readonly subject: string },
+  suggested: string,
+): string {
+  if (holdsAccount(findIdentity(store, suggested), account)) return suggested
+  const known = Object.entries(store.identities).find(
+    ([, identity]) => identity.source === 'idp' && holdsAccount(identity, account),
+  )
+  return known?.[0] ?? suggested
+}
+
+async function confirmAccount(
+  name: string,
+  subject: string,
+  profile: IdentityProfile | undefined,
+): Promise<void> {
+  const account = profile ? mailbox(profile) : subject
+  const kept = await promptYesNo(`${account} signed in. Save it as "${name}"?`, { default: true })
+  if (kept === true) return
+  throw new AstraleError(
+    'IDP_ACCOUNT_DECLINED',
+    `${account} was not saved. Nothing was changed.`,
+    'Name the account: astrale auth login --email <email>',
+  )
 }
 
 /**
@@ -194,6 +344,7 @@ async function obtainToken(
   idp: IdpConfig,
   opts: LoginFlowOpts & { readonly clientId: string },
   scope: string,
+  signInAgain: boolean,
 ): Promise<TokenResponse> {
   const { clientId, audience } = opts
   const tokenEndpoint = idp.metadata.token_endpoint
@@ -231,6 +382,15 @@ async function obtainToken(
         client_secret: resolveClientSecret(idp, opts.clientSecretEnv),
       }),
     )
+  }
+
+  if (
+    opts.device !== true &&
+    opts.onVerification === undefined &&
+    isOwnWorkosClient(idp, clientId) &&
+    browserIsLocal()
+  ) {
+    return signInThroughBrowser(idp, { clientId, loginHint: opts.email, signInAgain })
   }
 
   const endpoint = idp.metadata.device_authorization_endpoint

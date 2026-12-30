@@ -181,6 +181,7 @@ Examples:
     },
     {
       flags: '--registry-as <identity>',
+      identity: true,
       description: 'Identity that reads version references in the Admin registry (default: --as)',
     },
     {
