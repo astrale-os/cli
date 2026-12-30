@@ -164,7 +164,7 @@ export default withIssueAdminOptions(
   Admin refused is not kept: the refusal prints its code and failing input.
 
   $ astrale issue "Short title" --body "Context and details"
-  $ cat issue.md | astrale issue report "Short title" --project ./orders -i staging
+  $ cat issue.md | astrale issue report "Short title" --project ./orders -i staging.on.astrale.cloud
 `,
     action: async (title: string | undefined, options: IssueOptions) => {
       try {

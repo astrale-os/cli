@@ -111,9 +111,9 @@ Behavior:
   (--allow-issuer-change).
 
 Examples:
-  $ astrale domain uninstall grc.example -i staging
+  $ astrale domain uninstall grc.example -i staging.on.astrale.cloud
   $ astrale domain uninstall app.example shared.example --destructive
-  $ astrale domain uninstall grc.example -i staging --yes --json
+  $ astrale domain uninstall grc.example -i staging.on.astrale.cloud --yes --json
   $ astrale domain uninstall grc.example --operation 139137b5-af47-47ce-92b2-b64a2b0c63d7 --yes
 `,
   arguments: [

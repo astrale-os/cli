@@ -682,9 +682,9 @@ Examples:
   $ astrale view crm.example.dev
   $ astrale view crm.example.dev --view dashboard --snapshot
   $ astrale view /:crm.example.dev:view.dashboard
-  $ astrale view /:agents.astrale.ai:view.agent --as alice
-  $ astrale view /:agents.astrale.ai:view.agent -i my-instance --as-owner
-  $ astrale view /:integrations.astrale.ai:view.application
+  $ astrale view /:agents.astrale.app:view.application --as alice
+  $ astrale view /:agents.astrale.app:view.application -i acme.on.astrale.cloud --as-owner
+  $ astrale view /:integrations.astrale.app:view.application
   $ astrale view crm.example.dev --list
   $ astrale view --list
   $ astrale view --sessions ; astrale view --close --all

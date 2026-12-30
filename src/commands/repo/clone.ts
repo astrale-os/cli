@@ -242,11 +242,15 @@ Behavior:
 
 Examples:
   $ astrale repo clone
-  $ astrale repo clone marc
-  $ astrale repo clone marc my-domains
+  $ astrale repo clone acme.on.astrale.cloud
+  $ astrale repo clone acme.on.astrale.cloud my-domains
 `,
   arguments: [
-    { name: 'instance', description: 'Instance name (default: the current one)', required: false },
+    {
+      name: 'instance',
+      description: 'Instance domain or bookmark (default: the current one)',
+      required: false,
+    },
     {
       name: 'directory',
       description: 'Directory to clone into (default: domains)',

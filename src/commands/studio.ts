@@ -880,9 +880,9 @@ async function launchStudio(
 }
 
 /**
- * @deprecated The local Domain Studio (L-CLI-3). Replaced by `astrale studio`, the instance's
- * cloud Studio (`studio-cloud.ts`). Removal: once the cloud Studio shows a Project's code and its
- * lenses, and no desktop app in use launches `astrale studio --embedded` without `--ui cloud`.
+ * @deprecated The local Domain Studio (L-CLI-3). Replaced by `astrale studio`, the same folder
+ * with the cloud Studio's interface (`studio-cloud.ts`). Removal: once the cloud Studio shows a
+ * Project's code and its lenses, and no desktop app in use launches `astrale studio --embedded` without `--ui cloud`.
  */
 export const legacyStudioCommand = {
   name: 'legacy',
@@ -931,9 +931,9 @@ export const legacyStudioCommand = {
   commands: [statusCommand, stopCommand],
   afterHelpText: `
 Legacy:
-  This is the local Studio Astrale shipped before the cloud one. \`astrale
-  studio\` now opens the instance's cloud Studio; this one stays reachable here
-  until the cloud Studio covers what it does.
+  This is the interface the local Studio had before the cloud one. \`astrale
+  studio\` now opens the Project's folder with the cloud Studio's interface;
+  this one stays reachable here until the cloud one covers what it does.
 
 Behavior:
   Launches the Domain Studio — a local web GUI to author and inspect a domain —
@@ -941,7 +941,7 @@ Behavior:
   any Project. It opens on the Project: its Domains on a map, what asks for
   action beside it. Without a path, in a folder that holds no Project, it opens
   with none, and a Project is opened from the Studio. The production Studio and
-  its Bun 1.4 runtime are embedded in the standalone Astrale executable; no
+  its Bun runtime are embedded in the standalone Astrale executable; no
   separate Bun or Node install is needed.
 
   Port: binds the first free loopback port in 4319-4338, so a studio (or any

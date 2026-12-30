@@ -58,10 +58,10 @@ Behavior:
   JSON output carries "path": "shell" or "admin".
 
 Examples:
-  $ astrale instance invite my-app person@example.com
-  $ astrale instance invite my-app person@example.com --profile admin --name "Ada Lovelace"
-  $ astrale instance invite my-app person@example.com --expires-in-days 14
-  $ astrale instance invite my-app person@example.com --json
+  $ astrale instance invite my-app.on.astrale.cloud person@example.com
+  $ astrale instance invite my-app.on.astrale.cloud person@example.com --profile admin --name "Ada Lovelace"
+  $ astrale instance invite my-app.on.astrale.cloud person@example.com --expires-in-days 14
+  $ astrale instance invite my-app.on.astrale.cloud person@example.com --json
 `,
   arguments: [
     { name: 'instance', description: 'Instance domain or bookmark', required: true },

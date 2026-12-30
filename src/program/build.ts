@@ -466,9 +466,9 @@ Examples:
   $ astrale admin status
   $ astrale update --check
   $ astrale instance bookmark staging --url https://kernel.example.com
-  $ astrale instance create my-app
-  $ astrale instance invite my-app person@example.com
-  $ astrale instance status staging
+  $ astrale instance create my-app.on.astrale.cloud
+  $ astrale instance invite my-app.on.astrale.cloud person@example.com
+  $ astrale instance status my-app.on.astrale.cloud
   $ astrale token --audience shell.astrale.ai
   $ astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["notes.example.dev:class.Note"],"select":"value"}}'
   $ astrale introspect /:kernel.astrale.ai:class.Identity:whois
