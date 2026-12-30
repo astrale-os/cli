@@ -1,6 +1,6 @@
 {
   "name": "@astrale-os/cli",
-  "version": "1.0.0-beta.247",
+  "version": "1.0.0-beta.248",
   "private": true,
   "description": "Astrale CLI — connect to existing Astrale kernels",
   "keywords": [
