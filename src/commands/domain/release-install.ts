@@ -22,7 +22,7 @@ import type { PlannedReference, SavedInstall, SavedOperations } from './saved-op
 import type { ResolvedVersion, VersionReference } from './version-reference'
 
 import { connectAdminRegistry, RegistryError, registryFailure } from '../../admin/registry'
-import { adminSessionOptions, withAdminClientSession, withClientSession } from '../../connection'
+import { withAdminClientSession, withClientSession } from '../../connection'
 import { operationRecovery } from '../../connection/command'
 import {
   announcingLifecycle,
@@ -76,6 +76,7 @@ import {
   type IssuerChangeConsent,
 } from './issuer-consent'
 import { acceptDomainOperationId, createDomainOperationId } from './operation'
+import { registrySessionOptions } from './registry-identity'
 import {
   admitSavedOperation,
   exactName,
@@ -113,6 +114,8 @@ export type ReferenceInstallOpts = KernelCommandOpts &
     readonly revokePrevious?: boolean
     /** `--yes`: install without the question new or changed schedules ask at a terminal. */
     readonly yes?: boolean
+    /** `--registry-as`: the identity that reads the Admin registry, when it is not the installer. */
+    readonly registryAs?: string
   }
 
 /** An installation as a report shows it. */
@@ -164,7 +167,8 @@ export interface ReferenceInstallDependencies {
   ) => Lifecycle
   /**
    * Opens the Admin registry of the configured Admin target (`--admin`, `--admin-url`, or the CLI
-   * configuration) with the caller's own identity ([.79495]): never the install target that
+   * configuration) with the caller's own identity ([.79495]), or the account that reads for an
+   * instance Root (`registrySessionOptions`): never the install target that
    * `-i`/`--url` select, and never `--creds`, the raw credential of that target.
    */
   readonly openRegistry: <Value>(
@@ -191,8 +195,8 @@ const defaultDependencies: ReferenceInstallDependencies = {
   createOperationId: () => createDomainOperationId('install'),
   withClientSession,
   lifecycle: announcingLifecycle,
-  openRegistry: (opts, work) =>
-    withAdminClientSession(adminSessionOptions(opts), async (context) =>
+  openRegistry: async (opts, work) =>
+    withAdminClientSession(await registrySessionOptions(opts), async (context) =>
       work(connectAdminRegistry(context)),
     ),
   readDeployment: readServedDeployment,
@@ -1357,6 +1361,7 @@ function installCommand(
     ...targetFlags(opts),
     ...flag('--timeout', opts.timeout),
     ...admin,
+    ...(references.some(isVersionReference) ? flag('--registry-as', opts.registryAs) : []),
   ])
 }
 
