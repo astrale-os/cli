@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { close, listen, PORTS, taken } from '../../__tests__/fixtures/ports'
 import { findFreePort } from '../port'
 import { withViewPortAllocationLock } from '../view/port-allocation'
 
@@ -17,46 +17,31 @@ afterEach(async () => {
   await rm(tmp, { recursive: true, force: true })
 })
 
-function listen(port: number): Promise<net.Server> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer()
-    server.once('error', reject)
-    server.listen({ port, host: '127.0.0.1', exclusive: true }, () => resolve(server))
-  })
-}
-
-function close(server: net.Server): Promise<void> {
-  return new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()))
-  })
-}
-
 describe('view port allocation', () => {
   test('serializes concurrent probe-then-listen allocations', async () => {
-    const base = await findFreePort(48000, 200)
-    expect(base).not.toBeNull()
-    if (base === null) throw new Error('test port window exhausted')
+    const { start, span } = PORTS.viewPortAllocation
     const lockPath = join(tmp, 'ports.lock')
 
-    const allocate = () =>
+    let inside = 0
+    const allocate = (base: number) =>
       withViewPortAllocationLock(async () => {
-        const port = await findFreePort(base, 4)
+        // The ports alone do not show it: two probes at once each see the other's port as busy.
+        expect(++inside).toBe(1)
+        const port = await findFreePort(base, start + span - base)
         if (port === null) throw new Error('test port window exhausted')
 
-        // Widen the race: without the lock both callers would finish the advisory probe before
-        // either one binds, then one would fail with EADDRINUSE.
         await Bun.sleep(40)
-        const server = await listen(port)
-        return { port, server }
+        return listen(port).finally(() => inside--)
       }, lockPath)
 
-    const allocations = await Promise.all([allocate(), allocate()])
-    try {
-      const ports = allocations.map(({ port }) => port).sort((a, b) => a - b)
-      expect(ports[0]).toBe(base)
-      expect(ports[1]).toBeGreaterThan(base)
-    } finally {
-      await Promise.all(allocations.map(({ server }) => close(server)))
+    // Another process may take the port between the probe and the bind.
+    for (let attempt = 0; ; attempt++) {
+      const base = start + attempt * 10
+      const allocations = await Promise.allSettled([allocate(base), allocate(base)])
+      await Promise.all(allocations.map((one) => one.status === 'fulfilled' && close(one.value)))
+      const refused = allocations.find((one) => one.status === 'rejected')
+      if (refused === undefined) return
+      if (attempt === 9 || !taken(refused.reason)) throw refused.reason
     }
   })
 })
