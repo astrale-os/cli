@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-beta.250](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.249...cli/v1.0.0-beta.250) (2026-12-30)
+
+
+### Features
+
+* **commands:** list the Hosts with the release each one runs ([#1308](https://github.com/astrale-os/cli/issues/1308)) ([d71fee1](https://github.com/astrale-os/cli/commit/d71fee1fca2cfc710312f82ac23516964ec51d30))
+* **commands:** read the registry as the person when an instance Root installs ([#1310](https://github.com/astrale-os/cli/issues/1310)) ([78c0a3f](https://github.com/astrale-os/cli/commit/78c0a3fa3ad214855290e7f35bbc8b1513b1ca34))
+
+
+### Bug Fixes
+
+* **skills:** align the skills and docs with the current Studio, Services and SDK ([#1311](https://github.com/astrale-os/cli/issues/1311)) ([675536c](https://github.com/astrale-os/cli/commit/675536c17a931719c9ebe8e916118143542b25c8))
+
 ## [1.0.0-beta.249](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.248...cli/v1.0.0-beta.249) (2026-12-30)
 
 
