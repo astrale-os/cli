@@ -65,7 +65,7 @@ split an Action to ease testing. Step costs and durability: `workflows.md`.
 | Slow | Fast |
 | --- | --- |
 | An SDK before 0.6.0-beta.130: each opening compiles the Schemas of the Domain and its dependencies | The current SDK and its adapter together (`development.md`), then a new deployment |
-| A frontend built outside `astrale-domain build`, `vite build` included | The declared frontend: its build embeds the compiled Schemas |
+| A frontend built outside `astrale-domain build`, `vite build` included | The declared frontend: its build embeds the compiled Schemas. Another Vite build embeds them with `frontend.embeddedSchemas` (`@astrale-os/sdk/deployment/build`) |
 | A View imported by the entry or by every route | One route per View: the router splits it |
 
 Measure the built frontend, not the dev server, with the CPU slowed 4 times: an empty Domain runs

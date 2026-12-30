@@ -47,7 +47,7 @@ publish and yank.
 astrale auth login
 
 # 2. Create a managed instance.
-astrale instance create my-app
+astrale instance create my-app.on.astrale.cloud
 
 # 3. Check local CLI context.
 astrale status
@@ -175,7 +175,7 @@ again**. It also detects stale local Astrale skills and offers to repair them.
 
 ```sh
 astrale issue "Short title" --body "Context and details"
-cat issue.md | astrale issue "Short title" --project ./orders -i staging
+cat issue.md | astrale issue "Short title" --project ./orders -i acme.eu.astrale.ai
 ```
 
 A title and body are enough. Prefer optional `--project` and `-i` when known. The project selects
@@ -245,7 +245,7 @@ to stop only that local session; neither command removes a deployment.
 To compare callers, opt into a session-local identity picker:
 
 ```bash
-astrale view /:app.example:view.application -i staging --as alice --allow-identity bob charlie
+astrale view /:app.example:view.application -i acme.eu.astrale.ai --as alice --allow-identity bob charlie
 ```
 
 The viewer offers the initial identity and the explicitly allowed local names. **Switch & reload**
@@ -256,7 +256,7 @@ defaults, register identities, or grant permissions. It cannot be combined with 
 On an Admin instance you own, open the View the way the Admin back-office does instead:
 
 ```bash
-astrale view /:app.example:view.application -i my-instance --as-owner
+astrale view /:app.example:view.application -i acme.eu.astrale.ai --as-owner
 ```
 
 Ownership is Admin's `OwnInstanceOrAdministerAdminInstance` Policy on the instance (its owner, or,

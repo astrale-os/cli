@@ -108,6 +108,7 @@ durable callable, with nothing else to wire.
 | `sleep(ms)` | Durable timer, kept while the Domain is down |
 | `awaitSignal(name, { timeoutMs? })` | With `timeoutMs`: `{ kind: 'signal', value } \| { kind: 'timeout' }` |
 | `exhausted(error)`, `cancelled(error)` | In a `catch`: a Step that spent its budget or was refused for good; a cancellation |
+| `tick.dueAt()`, `tick.elapsed()` | In a Workflow a schedule can start, outside a Step: the instant its tick was due, and the ms since |
 | `retryAfter(ms, cause?)` | Thrown in a Step: next attempt waits `ms` (≤ 1 h); spends an attempt |
 | `execution` | `id` (record it in the graph), `function`, `kernel`, `initiator`, `receiver`: data, never authority |
 
@@ -256,8 +257,10 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
   `step.call`, `call` or `invoke`, or an `upload` the Kernel may have stored, spends an attempt even
   on an outage.
 - Fails the Step at once: a request the Kernel never accepts (malformed, invalid, method not allowed
-  or unsupported, a stale expectation or callable fingerprint), or an `ACCESS_DENIED` to a call made
-  `{ as: 'caller' }`.
+  or unsupported, a stale expectation or callable fingerprint), an `ACCESS_DENIED` to a call made
+  `{ as: 'caller' }`, an `IDEMPOTENCY_KEY_CONFLICT` (the key already names another request), or a
+  keyed Mutation retried after the Kernel's receipt retention, 8 days by default
+  (`STEP_RETRY_EXPIRED`).
 - A Step that spends its budget or fails at once throws into the Workflow; catch with
   `exhausted(cause)`. Uncaught: `failed`, `STEP_EXHAUSTED`,
   `details: { step, refusal?: { code, reason?, cause?, claim? } }`; `cause` and `claim` say why the
@@ -448,7 +451,7 @@ Options, guarantees, reading Schedules: Scheduled Workflows in `docs/durable-wor
 - **One Execution per instant**, keyed by the Schedule and the instant, whatever the restarts.
   Steps inside it keep the rules above.
 - **Nothing before install**: a schedule fires only instants after the activation that created it.
-  A tick starts within about 30 s of its instant while the instance is open; none fires during
+  On an idle, open instance a tick starts up to about 15 s after its instant; none fires during
   maintenance or under the break-glass mark.
 - **Daylight saving**: a local time inside a spring-forward gap fires at the first instant after
   the gap; a repeated local time fires once, at its first occurrence. A tick's identity is its UTC

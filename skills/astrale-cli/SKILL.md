@@ -220,7 +220,7 @@ Not for your own code or configuration error, nor a correct refusal. Once per pr
 the workaround.
 
 ```sh
-astrale issue "Factual title" --body "$BODY" --project ./orders -i staging
+astrale issue "Factual title" --body "$BODY" --project ./orders -i acme.eu.astrale.ai
 ```
 
 - Title: the observed fact, at most 100 characters, not a request ("`domain install` fails with
