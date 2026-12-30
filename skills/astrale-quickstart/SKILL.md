@@ -89,10 +89,10 @@ Look at who is signed in first: `astrale whoami --json` gives the current accoun
 astrale auth login --email <email>
 ```
 
-- It is another account: keep it, and add the right one beside it, under the instance's CLI name:
+- It is another account: keep it, and add the right one beside it, under a name of its own:
 
 ```sh
-astrale auth login --email <email> --name <slug> --no-use
+astrale auth login --email <email> --name <name> --no-use
 ```
 
   The link opens in the person's browser, which may still be signed in as the other account: give them the email to use, and tell them to open the link in a private window.
