@@ -67,6 +67,7 @@ describe('sign-in through the browser of this machine', () => {
       clientId: 'c_1',
       loginHint: 'lea@acme.com',
       signInAgain: true,
+      organizationId: 'org_1',
       open,
     })
 
@@ -78,6 +79,7 @@ describe('sign-in through the browser of this machine', () => {
       provider: 'authkit',
       login_hint: 'lea@acme.com',
       prompt: 'login',
+      organization_id: 'org_1',
       code_challenge_method: 'S256',
     })
     expect(asked.redirect_uri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
@@ -101,6 +103,7 @@ describe('sign-in through the browser of this machine', () => {
     await signInThroughBrowser(idp([], tokens), { clientId: 'c_1', open })
     expect(opened[0]!.searchParams.has('prompt')).toBe(false)
     expect(opened[0]!.searchParams.has('login_hint')).toBe(false)
+    expect(opened[0]!.searchParams.has('organization_id')).toBe(false)
   })
 
   test('ignores an answer that is not for this sign-in', async () => {

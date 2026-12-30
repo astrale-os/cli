@@ -17,6 +17,7 @@ import { browserIsLocal, signInThroughBrowser } from './loopback'
 import {
   BUILTIN_WORKOS_IDP_NAME,
   LEGACY_WORKOS_CLIENT_ID,
+  WORKOS_SIGN_IN_ORGANIZATION_ID,
   decodeTokenClaims,
   deleteIdpSession,
   identityNameFromClaims,
@@ -390,7 +391,12 @@ async function obtainToken(
     isOwnWorkosClient(idp, clientId) &&
     browserIsLocal()
   ) {
-    return signInThroughBrowser(idp, { clientId, loginHint: opts.email, signInAgain })
+    return signInThroughBrowser(idp, {
+      clientId,
+      loginHint: opts.email,
+      signInAgain,
+      organizationId: WORKOS_SIGN_IN_ORGANIZATION_ID,
+    })
   }
 
   const endpoint = idp.metadata.device_authorization_endpoint

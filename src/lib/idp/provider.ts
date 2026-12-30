@@ -262,6 +262,13 @@ const DEFAULT_WORKOS_API_HOST = 'https://api.workos.com'
  */
 const DEFAULT_WORKOS_CLIENT_ID = 'client_01M9T693EA51X8V0WJA855VWWY'
 /**
+ * The "Accounts" organization, which the Admin keeps every account of two organizations or more in
+ * (admin `operations/RUNBOOK.md`, *Shared sign-in organization*). Naming it spares them the WorkOS
+ * organization picker, whose answer the CLI ignores: it asks a token per organization. It opens no
+ * instance.
+ */
+export const WORKOS_SIGN_IN_ORGANIZATION_ID = 'org_01MAKWSF4H6NR5ARJE0WC2WCXP'
+/**
  * The default application of the environment (console, instances), which the CLI used before it had
  * its own. A session signed in with it keeps refreshing with it; a new login moves to the CLI's.
  */

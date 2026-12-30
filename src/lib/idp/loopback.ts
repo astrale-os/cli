@@ -34,6 +34,8 @@ export type LoopbackOptions = {
   readonly loginHint?: string
   /** Show the sign-in page even when the browser is signed in, as another account may be. */
   readonly signInAgain?: boolean
+  /** The organization the session starts in; none lets the IdP ask an account of several. */
+  readonly organizationId?: string
   readonly open?: (url: string) => void
   readonly waitMs?: number
 }
@@ -71,6 +73,7 @@ export async function signInThroughBrowser(
       code_challenge_method: 'S256',
       login_hint: options.loginHint,
       prompt: options.signInAgain ? 'login' : undefined,
+      organization_id: options.organizationId,
     }
     for (const [name, value] of Object.entries(parameters))
       if (value !== undefined) url.searchParams.set(name, value)
