@@ -33,20 +33,22 @@ function close(server: net.Server): Promise<void> {
 
 describe('view port allocation', () => {
   test('serializes concurrent probe-then-listen allocations', async () => {
-    const base = await findFreePort(48000, 200)
+    const base = await findFreePort(28_200, 200)
     expect(base).not.toBeNull()
     if (base === null) throw new Error('test port window exhausted')
     const lockPath = join(tmp, 'ports.lock')
 
+    let inside = 0
     const allocate = () =>
       withViewPortAllocationLock(async () => {
+        // The ports alone do not show it: two probes at once each see the other's port as busy.
+        expect(++inside).toBe(1)
         const port = await findFreePort(base, 4)
         if (port === null) throw new Error('test port window exhausted')
 
-        // Widen the race: without the lock both callers would finish the advisory probe before
-        // either one binds, then one would fail with EADDRINUSE.
         await Bun.sleep(40)
         const server = await listen(port)
+        inside--
         return { port, server }
       }, lockPath)
 

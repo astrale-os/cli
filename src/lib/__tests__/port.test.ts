@@ -14,7 +14,7 @@ const close = (s: net.Server) => new Promise<void>((r) => s.close(() => r()))
 
 describe('port', () => {
   it('portFree: true for an unbound port, false once it is bound', async () => {
-    const p = await findFreePort(48000, 200)
+    const p = await findFreePort(28_000, 200)
     expect(p).not.toBeNull()
     expect(await portFree(p as number)).toBe(true)
     const srv = await listen(p as number)
@@ -26,8 +26,8 @@ describe('port', () => {
   })
 
   it('findFreePort: skips a busy port for a later free one, and an empty band has none', async () => {
-    expect(await findFreePort(48000, 0)).toBeNull()
-    const base = await findFreePort(48000, 200)
+    expect(await findFreePort(28_000, 0)).toBeNull()
+    const base = await findFreePort(28_000, 200)
     expect(base).not.toBeNull()
     const srv = await listen(base as number)
     try {
@@ -40,7 +40,7 @@ describe('port', () => {
   })
 
   it('portAnswers: true only while something accepts connections on the port', async () => {
-    const p = await findFreePort(48000, 200)
+    const p = await findFreePort(28_000, 200)
     expect(p).not.toBeNull()
     expect(await portAnswers(p as number, '127.0.0.1')).toBe(false)
     // ::1 may be unavailable (IPv6 disabled): that must read as "nobody answers", not hang.
