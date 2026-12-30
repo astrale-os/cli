@@ -39,6 +39,17 @@ export class IdpAudienceMismatchError extends AstraleError {
   }
 }
 
+/**
+ * The mismatch of a target whose address names no organization: no instance answers there, so the
+ * IdP kept the session's previous one. The domain is what to check, not the IdP.
+ */
+export class IdpInstanceUnknownError extends IdpAudienceMismatchError {
+  constructor(requested: string, actual: string | undefined) {
+    super(requested, actual)
+    this.message = `No instance answers at ${URL.parse(requested)?.host ?? requested}.`
+  }
+}
+
 /** No cached session file exists for the identity — only a login creates one. */
 export class IdpSessionMissingError extends AstraleError {
   override readonly name = 'IdpSessionMissingError'

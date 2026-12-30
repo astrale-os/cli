@@ -8,6 +8,7 @@ import {
   accessTokenForAudience,
   classifyRefreshFailure,
   IdpAudienceMismatchError,
+  IdpInstanceUnknownError,
   IdpSessionMissingError,
   IdpSessionNoRefreshTokenError,
   readIdpSession,
@@ -138,6 +139,9 @@ function resolveCredentialHint(
   // target requires (e.g. WorkOS stamps a fixed API audience and ignores the
   // requested one). Re-login mints the *same* aud again, so don't suggest it —
   // point at targeting an instance whose audience matches what the IdP issues.
+  if (error instanceof IdpInstanceUnknownError) {
+    return 'Check the domain: `astrale instance list` shows yours. If it is right, retry: its address did not answer.'
+  }
   if (error instanceof IdpAudienceMismatchError) {
     return error.actual
       ? `The IdP issues tokens for audience ${error.actual}, not the target's ${error.requested}. Target an instance whose URL/issuer is ${error.actual} (re-login won't change the audience).`

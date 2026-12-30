@@ -111,6 +111,20 @@ describe('ensureFreshSession', () => {
     expect((await readSession()).refresh_token).toBe('rt-1')
   })
 
+  test('says no instance answers at an Astrale domain that names no organization', async () => {
+    await writeSession({ expires_at: past() })
+
+    const result = await runDriver('ensure', {
+      DRIVER_AUDIENCE: 'https://nowhere.eu.astrale.ai/api',
+    })
+
+    expect(result).toMatchObject({
+      ok: false,
+      message: 'No instance answers at nowhere.eu.astrale.ai.',
+    })
+    expect((await readSession()).refresh_token).toBe('rt-1')
+  })
+
   test('asks the host again when a missed organization lookup minted the previous organization', async () => {
     const audiences: Record<string, string> = {
       org_previous: 'https://previous.example.com',
