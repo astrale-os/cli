@@ -14,14 +14,15 @@ installs. Only an install changes what an Instance runs.
 ## Deploy, then install
 
 ```sh
-pnpm run deploy development                 # astrale-domain deploy development: prints the deployment URL
-astrale domain install <url> -i acme-dev    # pin that release on the instance
+pnpm run deploy development                               # astrale-domain deploy development: prints the deployment URL
+astrale domain install <url> -i acme-dev.eu.astrale.ai   # pin that release on the instance
 ```
 
 - A deploy makes one immutable deployment of one release (build + the Environment's frozen
-  configuration) at `https://<line>-<content>.<routing domain>`, with its own generated signing key.
-  `line` = f(origin, Environment), or a Service name its host assigned; `content` = f(build,
-  configuration). The same release reuses its
+  configuration) at its own URL, with its own generated signing key. The label is
+  `<line>-<content>`: `line` = f(origin, Environment), or a Service name its host assigned;
+  `content` = f(build, configuration). A host that addresses by version uses `<name>-<id>`: the
+  first label of the origin, then f(origin, Environment, content). The same release reuses its
   deployment; other code, another variable or another set of secret names gives another URL.
   Earlier deployments keep serving.
 - A deployment without a version is a preview, installable by URL only. Hosts keep every deployment
@@ -35,14 +36,14 @@ astrale domain install <url> -i acme-dev    # pin that release on the instance
 ```sh
 URL_A=$(pnpm --dir projects exec astrale-domain deploy staging --json | jq -r .url)
 URL_B=$(pnpm --dir teams exec astrale-domain deploy staging --json | jq -r .url)
-astrale domain install "$URL_A" "$URL_B" --allow-issuer-change -i acme-stg
+astrale domain install "$URL_A" "$URL_B" --allow-issuer-change -i acme-stg.eu.astrale.ai
 ```
 
 - `deploy --json`: one DeployResultV1 on stdout (`url` is what install takes); progress on stderr.
 - `astrale-domain list`: the deployments of the Project's Environments, each named by the
   registry's version of its release (`1.5.0`) or build (`1.5.0 · staging`), else by a name computed
   from its commit (`1.4.2 + 7 commits · a1b2c3d · staging`), the SDK version its record declares,
-  and `current` for the one its Service serves. `--instance <name>` (repeatable) fills INSTALLED
+  and `current` for the one its Service serves. `--instance <domain>` (repeatable) fills INSTALLED
   ON: `?` unknown (not asked, or cannot tell), `—` every asked Instance listed all it runs and none
   runs it. An unreadable registry fails the listing.
 
@@ -210,10 +211,10 @@ or the diff never runs on it.
 
 ```sh
 astrale domain versions issues.example                                          # every published version
-astrale domain install issues.example@1.5 -i acme-prod                          # highest stable 1.5.x
-astrale domain install issues.example@1.5.0 --allow-issuer-change -i acme-prod  # an upgrade, scripted
-astrale domain install projects.example@1.5.0 teams.example@2.0.0 --allow-issuer-change -i acme-prod
-astrale domain install issues.example@1.4.2 --allow-issuer-change -i acme-prod  # rollback
+astrale domain install issues.example@1.5 -i acme.eu.astrale.ai                          # highest stable 1.5.x
+astrale domain install issues.example@1.5.0 --allow-issuer-change -i acme.eu.astrale.ai  # an upgrade, scripted
+astrale domain install projects.example@1.5.0 teams.example@2.0.0 --allow-issuer-change -i acme.eu.astrale.ai
+astrale domain install issues.example@1.4.2 --allow-issuer-change -i acme.eu.astrale.ai  # rollback
 astrale-domain yank 1.5.0                                                       # --undo puts it back
 ```
 

@@ -148,7 +148,7 @@ export default defineProject({
 - An Environment = how to deploy + its secrets file and plain `vars`. A deploy never installs;
   `astrale domain install -i <instance>` chooses (`deployment.md`). `astrale({ instance:
   '<instance domain>' })` deploys on that instance's own Services instead of Admin's (a Dev
-  instance; the origin must then sit under the instance's domain, such as `crm.lea.eu.astrale.ai`).
+  instance), whatever the Domain's origin: never change it to fit an instance.
   `astrale({ organization: '<id>' })` names the Organization that owns and pays for the Service
   on Admin's Services (never with `instance`); an unknown parameter is refused, and an Environment
   declaring `installation` is refused.
@@ -189,8 +189,8 @@ astrale domain install <url> --allow-issuer-change -i <dev-instance>
 
 ```sh
 pnpm install && pnpm typecheck && pnpm test && pnpm lint:code && pnpm build
-astrale get /:issues.example -i development --as operator --schema --json
-astrale introspect /:issues.example -i development --as operator
+astrale get /:issues.example -i acme-dev.eu.astrale.ai --as operator --schema --json
+astrale introspect /:issues.example -i acme-dev.eu.astrale.ai --as operator
 ```
 
 - Typecheck/lint/build prove source boundaries, not installed behavior. Claim deployment success

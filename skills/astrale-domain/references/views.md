@@ -166,11 +166,11 @@ astrale ui doctor
 ```sh
 astrale instance list --bookmarked --json
 astrale identity list --json
-astrale get @self -i staging --as alice --json
-astrale introspect /:issues.example:class.Issue:close -i staging --as alice
-astrale view /:issues.example:view.application -i staging --as alice
-astrale view issues.example --list -i staging --as alice
-astrale logs -i staging --as alice --topic-prefix function. --limit 20
+astrale get @self -i acme.eu.astrale.ai --as alice --json
+astrale introspect /:issues.example:class.Issue:close -i acme.eu.astrale.ai --as alice
+astrale view /:issues.example:view.application -i acme.eu.astrale.ai --as alice
+astrale view issues.example --list -i acme.eu.astrale.ai --as alice
+astrale logs -i acme.eu.astrale.ai --as alice --topic-prefix function. --limit 20
 astrale view --sessions
 astrale view --close <session-id>
 ```

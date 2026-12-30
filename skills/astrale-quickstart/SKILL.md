@@ -17,7 +17,7 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
 - Their first instance may be the only one their business runs on, or one of several (for example staging and production).
   Never assume it is a throwaway: ask before anything that deletes data or breaks what already runs.
 - The instance comes with Shell, Services, Repositories and Studio installed:
-  - Repositories (origin `repositories.astrale.app`) holds the instance's Git repositories. Your code goes there.
+  - Repositories (origin `repositories.astrale.app`) holds the instance's Git repositories, stored by Astrale or hosted on GitHub. Your code goes there.
   - Services hosts the deployments of the instance's own Domains.
   - The Studio shows the instance to the person, in two modes: Instance shows live what is installed; Code shows the code of a repository and branch they pick. It updates from your pushes and installs.
 - Do not start a Studio on this machine (`astrale studio`, or `astrale studio legacy`) unless the person asks for it: they follow your work in the instance's cloud Studio, at `https://<instance>/builder`.
@@ -118,20 +118,32 @@ Then pick the instance:
 
 ## 3. Clone the repository
 
-Use the Git URL from the start prompt as is, in single quotes, and name the folder `domains` (without it, git names the folder `class.repository"(domains)`):
+Ask the Studio where the code is, with the command of the start prompt:
+
+```sh
+astrale call /:studio.astrale.app:function.agentContext --url https://<instance> --json
+```
+
+It answers the installed `apps` (each with its `repository`, `directory`, `branch` and `commit` when they are known), the `repositories` (each with its `remote`, your `access` and its `branches`) and the `defaultRepository`.
+
+- An installed app to change: its repository, folder and branch.
+  Without a `branch`, or when the branch lacks the deployed `commit`, start a temporary branch from that commit and tell the person its name. With a `source` instead of a `repository`, the instance does not have its repository: ask the person.
+- A new app: the `defaultRepository`, on its default branch. None: ask the person which repository.
+
+Clone the `remote` as is, in single quotes, and name the folder (without it, git names the folder `class.repository"(domains)`):
 
 ```sh
 git clone 'astrale::https://<instance>/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)' domains
 cd domains
 ```
 
-No URL in the start prompt: `astrale repo clone <domain>` finds the instance's `domains` repository and clones it into `./domains`.
+The Studio of the instance may not have this Function yet: use the Git URL of the start prompt, or, without one, `astrale repo clone <domain>`, which finds the instance's `domains` repository and clones it into `./domains`.
 
 `astrale::` makes git use the Astrale helper (`git-remote-astrale`, installed with the CLI), which signs in with your CLI session.
 Never put a token in a Git URL.
 
-- `Repository not found`: the Studio creates the `domains` repository the first time the person opens it. Ask them to open `https://<instance>/builder` once, then clone again.
-- An empty repository clones with a warning and may start on `master`: run `git symbolic-ref HEAD refs/heads/main` before the first commit, and push the first time with `git push -u origin main`. The Studio reads `main`.
+- `Repository not found`, or no repository at all: the Studio creates the `domains` repository the first time the person opens it on an instance that has none. Ask them to open `https://<instance>/builder` once, then clone again.
+- An empty repository clones with a warning and may start on `master`: run `git symbolic-ref HEAD refs/heads/main` before the first commit, and push the first time with `git push -u origin main`.
 
 ## 4. The loop
 
@@ -139,8 +151,8 @@ Never put a token in a Git URL.
 code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
 ```
 
-- Code: one folder per Domain inside the clone. The origin must sit under the instance host, e.g. `crm.lea.eu.astrale.ai`.
-  Under `astrale.ai` it runs on this instance but only Astrale operators can register it to publish versions: for an app meant for other instances, read "What an origin needs" in astrale-domain's `references/deployment.md` first.
+- Code: one folder per Domain inside the clone. Any origin deploys on the instance; choose the final one from the start, since another origin is another Domain, without its data.
+  One under the instance host (`crm.lea.eu.astrale.ai`, the scaffold's default) runs on this instance but only Astrale operators can register it to publish versions: for an app meant for other instances, read "What an origin needs" in astrale-domain's `references/deployment.md` first.
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
@@ -148,12 +160,13 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, its PERMANENT DOMAIN in `astrale instance list`).
   The React frontend it creates is mounted by the Shell and already reads the graph as the signed-in person (`@astrale-os/shell-react`).
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
-  Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
+  Its origin is `<name>.<instance domain>`, or the one `--origin <origin>` gives, and its `development` deployment targets the instance's Services.
   Ignore its hint about installing skills: `astrale skills configure` already did.
   The scaffold has `zod` at the SDK's version and one example Class, `Item`, in `schema/modules/example`: replace it with your first Class.
   Add packages from the Domain's folder with `-w`, since the folder is a pnpm workspace: `pnpm add -D -w lucide-react` for what only the frontend uses (the build bundles it), `pnpm add -w <pkg>` for what Worker code imports.
   The scaffold refuses third-party versions published less than seven days ago (`minimumReleaseAge`, a supply-chain guard): pnpm picks the newest older version, and its "versions suppressed" lines are expected. Never lower or remove that setting; pin an older version when a package asks for a fresh one.
-- Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
+- Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance domain>', secrets: '.env.dev' })` and keep its origin.
+  If the deploy says the instance's Services are too old for this origin, update the Services Domain there; do not change the origin.
 - Deploy from the Domain's folder with `pnpm run deploy development`, after `git add -A && git commit && git push`: deploy refuses a commit that is not pushed.
   Never use `--allow-unpushed`.
   The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
@@ -181,10 +194,7 @@ astrale mutate -i <domain> --data '{"preconditions":[],"operations":[{"op":"edge
   `<user>` is the `user` that the first command returns (`@...`). The second gives it the member
   profile, so it opens the workspace; add the Domain's Roles the same way, or from the Shell's
   administration. Link it to your records like any `User`.
-  Tell the person about it: on a dev instance (their page has an orange rail with a "Dev" label), the
-  plus on that rail opens the instance as a test person, beside their own page. A builder can view as
-  test people only; an administrator, as anyone.
-  Without that plus, the instance does not offer it: give them `astrale view <origin> --as-owner -i <domain> --headed`,
+  Tell the person about it, and give them `astrale view <origin> --as-owner -i <domain> --headed`,
   which the owner of the instance runs to open one View as a person they pick.
   Test people stay until deleted: name the ones you created, and offer to remove them. An account is
   deactivated first, then deleted:

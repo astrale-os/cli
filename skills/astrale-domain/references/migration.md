@@ -89,8 +89,8 @@ An install or uninstall is a durable Execution; its status `detail.class`:
   Consent to an issuer change only after checking it (`deployment.md`).
 
 ```sh
-astrale domain install "$URL_A" "$URL_B" -i staging
-astrale domain install a.example@2.1.0 b.example@3.0.0 -i production
+astrale domain install "$URL_A" "$URL_B" -i acme-stg.eu.astrale.ai
+astrale domain install a.example@2.1.0 b.example@3.0.0 -i acme.eu.astrale.ai
 ```
 
 ## Staged online transition: expand, migrate, contract
@@ -146,7 +146,7 @@ entering; warn the Instance's users.
   vocabularies, with the state rules (required Properties, cardinality, accepted endpoints) of
   neither; `apply` validates against the target and activates in one step. No intermediate
   revision. Application Actions stay closed, even to Root. Read with
-  `astrale query --uncertified --as "$INSTANCE-root"`: no validation covers the data then, so the
+  `astrale query --uncertified --as "$ROOT"`: no validation covers the data then, so the
   Kernel refuses a Query without it and marks the answer `"certification": "uncertified"`. A Host
   before 1.0.0-beta.78 serves no v7 there: only then, read with a Query V6 document.
 
@@ -170,21 +170,22 @@ entering; warn the Instance's users.
    non-Root reads and writes. An Execution id, a status read or an accepted signal proves nothing.
 
 ```sh
+# INSTANCE: the full domain; ROOT: the identity the import saves, <slug>-root
 astrale instance root import "$INSTANCE" --yes
-astrale domain install "$TARGET_URL" -i "$INSTANCE" --as "$INSTANCE-root" \
+astrale domain install "$TARGET_URL" -i "$INSTANCE" --as "$ROOT" \
   --operation "$OPERATION" --mode maintenance --no-wait --json
-astrale execution status "$EXECUTION" -i "$INSTANCE" --as "$INSTANCE-root" --json
+astrale execution status "$EXECUTION" -i "$INSTANCE" --as "$ROOT" --json
 # repair, then apply at the command the session awaits
-astrale domain installation apply "$EXECUTION" -i "$INSTANCE" --as "$INSTANCE-root" \
+astrale domain installation apply "$EXECUTION" -i "$INSTANCE" --as "$ROOT" \
   --validation-scope full --json
-astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --as "$INSTANCE-root" --json
+astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --as "$ROOT" --json
 ```
 
 The online refusal's report, or `detail.report.summary` after a refused `apply`, lists each failing
 rule: Class, Property, count, ≤ 20 offenders (`truncated` past them). Beyond them, read the Class as
 Root (`astrale query --ast`, a list of the Class; `--uncertified` in a session) and select offenders
 yourself. A repair is an ordinary Mutation
-(`astrale mutate --as "$INSTANCE-root"`; `--dry` checks its form, not the data) keyed by full
+(`astrale mutate --as "$ROOT"`; `--dry` checks its form, not the data) keyed by full
 Property keys; `node.delete` and `edge.delete` (`edge: { source, target, class }`) remove facts:
 
 ```json

@@ -379,19 +379,18 @@ a Team. The name and email of a provided account change only in the directory
 Use an authorized operator and IDs from the same instance:
 
 ```sh
-astrale introspect /:shell.astrale.ai:class.User:create -i staging --as operator
+astrale introspect /:shell.astrale.ai:class.User:create -i acme.eu.astrale.ai --as operator
 astrale call /:shell.astrale.ai:class.User:create \
-  email=alice@example.com name="Alice Martin" -i staging --as operator
+  email=alice@example.com name="Alice Martin" -i acme.eu.astrale.ai --as operator
 astrale call /:shell.astrale.ai:class.Invitation:send \
-  user=@user-id -i staging --as operator
+  user=@user-id -i acme.eu.astrale.ai --as operator
 ```
 
 To try a Domain as several people without inviting anyone, create test people: `User.createTest`
 (`{ name, givenName?, familyName?, attributes? }`, by a holder of `user.writer`) returns
 `{ user, email }`. It is a `User` with `test: true`, fixed at creation: no one signs in to it, and it
-takes Roles, groups and your Edges like any account. On a dev instance, the builders view the
-instance as a test person from the plus of the orange rail; only an administrator can view it as a
-real one.
+takes Roles, groups and your Edges like any account. The owner of the instance opens a View as one
+with `astrale view <origin> --as-owner -i <domain>`, whose picker lists the instance's Users.
 
 Verify the same account before and after sign-in, its `holds_account` Edge, and a real allowed and
 refused business call for a holder and a non-holder of each Role. Root success proves nothing about a
