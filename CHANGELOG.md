@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.248](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.247...cli/v1.0.0-beta.248) (2026-12-30)
+
+
+### Bug Fixes
+
+* **connection:** leave a slow upload time before its credential runs short ([#1303](https://github.com/astrale-os/cli/issues/1303)) ([59bec8e](https://github.com/astrale-os/cli/commit/59bec8ee6929b2616af10c3c295504f1879f8983))
+
 ## [1.0.0-beta.247](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.246...cli/v1.0.0-beta.247) (2026-12-30)
 
 
