@@ -132,9 +132,9 @@ instance runs. Reinstalling the running release changes nothing.
 - References: a deployment URL, `<origin>@1.5.0` (exactly that version, pre-release or yanked
   included) or `<origin>@1.5` (highest stable, not yanked). Several references install in one
   atomic operation: install Domains that depend on each other together.
-- A version reference reads the Admin registry as you: an identity that is no Admin account, such as
-  an instance Root, is refused `REGISTRY_FORBIDDEN`. Install the Publication's deployment URL
-  instead (`domain versions <origin> --json`).
+- A version reference reads the Admin registry as you. Under an instance Root (`--as`), which has no
+  Admin account, your default account reads it and the Root installs; `--registry-as` names another
+  reader.
 - A new issuer needs consent: `--allow-issuer-change` for a new deployment of the same line (the
   development loop), `--allow-issuer-change=<origin>` for any other change.
 - The compatibility pre-check is advisory: it proposes the grouped install that fixes broken

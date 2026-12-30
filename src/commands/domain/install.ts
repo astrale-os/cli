@@ -84,6 +84,9 @@ Behavior:
   one you cannot read is reported as not found. The version becomes its
   Publication's deployment URL and release digest: the CLI checks that the
   deployment still serves that release, and the Kernel refuses any other.
+  An instance Root (--as <name>-root) has no account there: the registry is
+  then read as the account a command without --as uses on Admin, which the CLI
+  names, and the Root only installs. --registry-as <identity> names the reader.
   Versions and URLs mix in one atomic install. If Admin cannot answer, a
   version reference fails before any install. URLs alone read Admin only to
   propose a compatible version of a dependent the pre-check finds broken.
@@ -175,6 +178,10 @@ Examples:
       flags: '--operation <uuid>',
       description:
         'Operation to send again, as printed after an unknown outcome; or your own id, for automation',
+    },
+    {
+      flags: '--registry-as <identity>',
+      description: 'Identity that reads version references in the Admin registry (default: --as)',
     },
     {
       flags: '--allow-issuer-change [origin]',
