@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.246](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.245...cli/v1.0.0-beta.246) (2026-12-30)
+
+
+### Features
+
+* **commands:** name an instance by its full domain ([#1298](https://github.com/astrale-os/cli/issues/1298)) ([53d7f45](https://github.com/astrale-os/cli/commit/53d7f459842033a461ee4d82dbccb859058a59a9))
+
+
+### Bug Fixes
+
+* **repo:** try again once when a removed app's remembered credential is refused ([#1299](https://github.com/astrale-os/cli/issues/1299)) ([a7d7e14](https://github.com/astrale-os/cli/commit/a7d7e14ff47adfa5b89197ce405fdc22d274bbde))
+
 ## [1.0.0-beta.245](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.244...cli/v1.0.0-beta.245) (2026-12-30)
 
 
