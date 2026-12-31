@@ -81,6 +81,16 @@ describe('the Kernel behind an address', () => {
     expect(await fetchKernelBehind('https://acme.astrale.cloud/api', fetch)).toBe(KERNEL)
   })
 
+  test('is asked once more when the request is lost', async () => {
+    let asked = 0
+    const fetch = async () => {
+      if (++asked === 1) throw new TypeError('connection reset')
+      return Response.json({ issuer: KERNEL })
+    }
+    expect(await fetchKernelBehind('https://acme.astrale.cloud/api', fetch)).toBe(KERNEL)
+    expect(asked).toBe(2)
+  })
+
   test('is unknown when the address is the Kernel own, or states nothing usable', async () => {
     for (const fetch of [
       saying({ issuer: 'https://acme.astrale.cloud/api' }),

@@ -852,6 +852,7 @@ export async function refreshSession(
   }
   const claims = decodeTokenClaims(token.id_token ?? token.access_token)
   const expiresAt = tokenExpiresAt(token)
+  const refused = audience !== undefined && !tokenAudienceMatches(token.access_token, audience)
   const next: IdpSession = {
     ...session,
     clientId,
@@ -860,7 +861,8 @@ export async function refreshSession(
     refresh_token: token.refresh_token ?? session.refresh_token,
     token_type: token.token_type ?? session.token_type,
     scope: token.scope ?? session.scope,
-    audience,
+    // A refused audience is never remembered: later refreshes that name none would ask for it again.
+    audience: !refused ? audience : session.audience === audience ? undefined : session.audience,
     organizationId: organizationId ?? session.organizationId,
     expires_at: expiresAt,
     tokens: withCachedToken(session.tokens, token.access_token, expiresAt),
@@ -873,10 +875,11 @@ export async function refreshSession(
   // the cache is stranded on the now-invalid old token and every subsequent
   // refresh dies with "Refresh token already exchanged".
   await saveIdpSession(next)
-  if (audience && !tokenAudienceMatches(next.access_token, audience)) {
+  // Only the caller's own audience fails the refresh, never the one the session remembered.
+  if (refused && opts.audience !== undefined) {
     const actual = decodeTokenClaims(next.access_token)?.aud
     throw new IdpAudienceMismatchError(
-      audience,
+      opts.audience,
       Array.isArray(actual) ? actual.join(', ') : (actual as string | undefined),
     )
   }

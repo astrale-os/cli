@@ -90,7 +90,10 @@ export async function fetchKernelBehind(
     : undefined
 }
 
-/** What an instance host says of itself, unverified; empty when it says nothing. */
+/**
+ * What an instance host says of itself, unverified; empty when it says nothing. A lost request is
+ * asked once more: taken for silence, it makes a chosen name pass for the Kernel's own address.
+ */
 async function fetchInstanceHint(
   url: string,
   timeoutMs: number,
@@ -98,7 +101,8 @@ async function fetchInstanceHint(
 ): Promise<Readonly<{ organizationId?: unknown; issuer?: unknown }>> {
   try {
     const origin = new URL(url).origin
-    const r = await fetchImpl(`${origin}/auth/org`, { signal: AbortSignal.timeout(timeoutMs) })
+    const ask = () => fetchImpl(`${origin}/auth/org`, { signal: AbortSignal.timeout(timeoutMs) })
+    const r = await ask().catch(ask)
     if (!r.ok) return {}
     return ((await r.json()) as { organizationId?: unknown; issuer?: unknown } | null) ?? {}
   } catch {
