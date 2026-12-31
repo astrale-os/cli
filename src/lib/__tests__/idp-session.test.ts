@@ -111,6 +111,27 @@ describe('ensureFreshSession', () => {
     expect((await readSession()).refresh_token).toBe('rt-1')
   })
 
+  test('forgets an audience it was refused, and never fails over one nobody asked for', async () => {
+    await server.stop()
+    server = tokenEndpoint({ mint: () => unsignedJwt({ aud: AUD, exp: futureEpoch() }) })
+    await writeIdp(tmp, server.url)
+    const chosen = 'https://chosen.example.com'
+
+    await writeSession({ audience: AUD, expires_at: past() })
+    const refused = await runDriver('ensure', { DRIVER_AUDIENCE: chosen })
+    expect(refused).toMatchObject({ ok: false, errorName: 'IdpAudienceMismatchError' })
+    expect((await readSession()).audience).toBe(AUD)
+
+    // Written by an earlier version: the next refresh serves, and drops it.
+    await writeSession({
+      audience: chosen,
+      expires_at: past(),
+      refresh_token: (await readSession()).refresh_token,
+    })
+    expect(await runDriver('ensure', {})).toMatchObject({ ok: true })
+    expect((await readSession()).audience).toBeUndefined()
+  })
+
   test('says no instance answers at an Astrale domain that names no organization', async () => {
     await writeSession({ expires_at: past() })
 
