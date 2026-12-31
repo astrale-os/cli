@@ -27,6 +27,7 @@ export default {
     { flags: '--ca <path>', description: 'CA certificate file to trust for this bookmark' },
     {
       flags: '--as <identity>',
+      identity: true,
       description: 'Default identity for this bookmark',
     },
     { flags: '--use', description: 'Set as active instance after bookmarking' },

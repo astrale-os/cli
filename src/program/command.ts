@@ -33,6 +33,8 @@ export interface CommandOption {
    * occurrence collects `''` and the next argument stays an argument of the command.
    */
   readonly repeatable?: boolean
+  /** Its value designates a local identity, by name or by account email; the action gets the name. */
+  readonly identity?: boolean
 }
 
 export interface CommandDefinition {

@@ -360,6 +360,9 @@ a Team. The name and email of a provided account change only in the directory
 - Write `extends_with` toward Shell Roles or Shell groups yourself: you neither own nor grant them
   (`roles.md`). Shell groups change only through `Group.assignMember`/`unassignMember`, by
   `group.writer`, and a group that holds a Role only by an administrator (`GROUP_ROLE_PROTECTED`).
+  Even an administrator cannot withdraw a member or delete a group when that leaves no active
+  administrator (`ROLE_LAST_ADMINISTRATOR`) or ends their own administration
+  (`ROLE_OWN_ADMINISTRATION`); a directory's changes to the groups it provides are exempt.
 - Check Shell's `hasRole`, or walk `extends_with` by hand: `subject` is already the composition.
 - Register a login onto an account, or treat your record's email as the login.
 

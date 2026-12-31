@@ -83,7 +83,7 @@ The start prompt may name the account to use ("Sign the CLI in as lea@acme.com")
 Look at who is signed in first: `astrale whoami --json` gives the current account as `profile.email` (`NO_IDENTITY`: nobody).
 
 - It is that account (compare without case): go on to the instance, no sign-in needed.
-- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list` (leave `--email` out when the prompt names no account):
+- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list` (when the prompt names no account, leave `--email` out if nobody is signed in, else ask the person for it: the CLI then requires it, `IDP_ACCOUNT_REQUIRED`):
 
 ```sh
 astrale auth login --email <email>
@@ -101,6 +101,7 @@ astrale auth login --email <email> --name <name> --no-use
 Run it in the background (or with a timeout of 10 minutes or more), read the link and the code from its output as soon as they appear, give both to the person, with the email to sign in with when the prompt names it, ask them to sign in, and wait for the command to end.
 Without a terminal, the link and the code go to stderr.
 
+A name keeps the account it holds: signing in under it with another one is refused (`IDENTITY_ACCOUNT_CONFLICT`); use another `--name`, never `--replace` unless the person asks for it.
 With `--email`, the CLI refuses any other account (`IDP_ACCOUNT_MISMATCH`) and saves nothing: say which account signed in and which one is expected, and run the same command again, with the link opened in a private window. Do not go on with another account and do not try other instances.
 An older CLI has no `--email`: update it (`astrale update`), or check `profile.email` in `astrale identity list --json` after the sign-in.
 Once the added identity is the right one, pass `--as <slug>` to every command that reaches the instance, the deploy included (`pnpm run deploy <environment> --as <slug>`): the person's active account stays as it was. Without `--as`, a command uses the active one.
@@ -172,9 +173,8 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
 - Deploy to the instance's own Services, never to Admin's.
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
-- The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <domain>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
-  Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: add `--wait` to the printed `astrale call ... retire` command, and it calls again after each delay until the deployment is retired.
-  It takes about a minute by design (every router must stop serving the old deployment before it is deleted): run it in the background and verify meanwhile; only the next deploy needs it finished.
+- The deploy prints its URL and the next commands: install with `astrale domain install <url> -i <domain>` (`--allow-issuer-change` from the second version on).
+  It also prints a command to retire each earlier deployment: optional, do not run it by default. Runs started on a replaced deployment finish there, and retiring it stops them. It is kept 7 days after the install without counting towards the limit of 2, and the next deploy makes room by itself.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session (set up in step 1). The same session opens `https://<instance>/` to check the Dock.

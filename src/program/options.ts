@@ -16,7 +16,11 @@ const KERNEL_PASSTHROUGH_OPTIONS: readonly CommandOption[] = Object.freeze([
     flags: '--timeout <ms>',
     description: `Request timeout in ms (default: ${DEFAULT_TIMEOUT_MS})`,
   },
-  { flags: '--as <identity>', description: 'Call as a specific identity' },
+  {
+    flags: '--as <identity>',
+    description: 'Call as a specific identity, by name or account email',
+    identity: true,
+  },
   { flags: '--creds <token>', description: 'Use a pre-signed credential (e.g. delegation token)' },
   {
     flags: '--anonymous',

@@ -18,6 +18,7 @@ test('mailbox shows an account as a mail client does, from whichever of name and
   expect(mailbox({ name: 'Ada Lovelace', email: 'ada@example.com' })).toBe(
     'Ada Lovelace <ada@example.com>',
   )
+  expect(mailbox({ name: 'ada@example.com', email: 'ada@example.com' })).toBe('ada@example.com')
   expect(mailbox({ email: 'ada@example.com' })).toBe('ada@example.com')
   expect(mailbox({ name: 'Ada Lovelace' })).toBe('Ada Lovelace')
 })

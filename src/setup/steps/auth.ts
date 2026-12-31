@@ -48,8 +48,13 @@ export const authStep: SetupStep = {
       return 'unchanged'
     }
 
-    log.step('Sign in with your Astrale account (a URL + code will appear) …')
-    const login = await loginViaIdp({ use: true })
+    log.step('Sign in with your Astrale account (your browser opens, or a URL + code appears) …')
+    // A lapsed session is renewed for the account it holds, never for the browser's current one.
+    const { identity } = await readLocalStatus()
+    const login = await loginViaIdp({
+      use: true,
+      ...(identity?.source === 'idp' ? { name: identity.name } : {}),
+    })
     log.success(`Signed in as "${login.identityName}"`)
     if (login.profile) log.dim(`  account: ${mailbox(login.profile)}`)
     // Setup records its Admin target in a later step; activate on the one it was given now.
