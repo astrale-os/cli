@@ -32,6 +32,7 @@ function viewNode(route: ResolvedView['route']) {
   }
 }
 const bundleMock = mock(async (_origin: unknown): Promise<unknown> => installedDomain)
+const credentialMock = mock((_credential: unknown) => undefined)
 const abMock = mock(async (_args: string[]) => ({
   ok: true,
   data: { snapshot: '- button "Ready" [ref=e1]' },
@@ -68,11 +69,14 @@ mock.module('../../connection', () => ({
       }
       target: { url: string; kernelIssuer: string }
     }) => Promise<unknown>,
-  ) =>
-    run({
+    credential?: unknown,
+  ) => {
+    credentialMock(credential)
+    return run({
       session: { view: viewMock, viewsFor: viewsForMock, schema: { bundle: bundleMock } },
       target: { url: 'https://kernel.test', kernelIssuer: 'https://kernel.test' },
-    }),
+    })
+  },
 }))
 
 mock.module('../../lib/browser/agent-browser', () => ({
@@ -86,6 +90,7 @@ mock.module('../../lib/browser/agent-browser', () => ({
 beforeEach(() => {
   viewsAnswer.current = { views: [] }
   viewMock.mockClear()
+  credentialMock.mockClear()
   viewsForMock.mockClear()
   bundleMock.mockClear()
   abMock.mockClear()
@@ -184,6 +189,8 @@ describe('view session resolution', () => {
     answerViews({ views: resolved })
     const result = await view.resolveSession('ai-gateway.astrale.ai', { list: true })
     expect(result.view).toBeUndefined()
+    // As the person: on Admin, the default Domain credential reads none of their Views.
+    expect(credentialMock.mock.calls).toEqual([[{ principal: 'caller' }]])
     expect(viewMock.mock.calls).toEqual([[{ domain: ORIGIN }]])
     expect(result.candidates).toEqual([
       expect.objectContaining({

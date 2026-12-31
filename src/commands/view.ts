@@ -135,10 +135,11 @@ export async function resolveSession(
     return resolveDomainViews(context, parsed.origin, { entrypoint: !opts.list && !opts.view })
   }
   // The owner resolves as root: running a View as an Identity never requires that Identity, or the
-  // CLI identity, to be allowed to discover it.
+  // CLI identity, to be allowed to discover it. Everyone else discovers as themselves: on Admin, the
+  // default is a Domain's credential, which reads none of the Views its user may open.
   const views =
     opts.owner === undefined
-      ? await withClientSession(opts, resolve)
+      ? await withClientSession(opts, resolve, { principal: 'caller' })
       : await withOwnerAccess(opts.owner, ownerKernel(await resolveViewTarget(opts)), (access) =>
           resolve(access.context),
         )
@@ -294,7 +295,7 @@ export async function startViewSession(
   // An owner-mode session authenticates with no local identity: it starts as the instance root.
   const { identity, target } =
     opts.owner === undefined
-      ? await withClientSession(opts, async (context) => context)
+      ? await withClientSession(opts, async (context) => context, { principal: 'caller' })
       : { identity: ROOT_IDENTITY.label, target: await resolveViewTarget(opts) }
   const [instances, runtime] = await Promise.all([
     readInstances(),
