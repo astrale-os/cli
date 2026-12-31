@@ -83,8 +83,8 @@ export async function signInThroughBrowser(
   let named = false
 
   /** Where the browser goes for this attempt, and what it keeps meanwhile. */
-  const leave = (nameShared: boolean): Leave => {
-    named = shared !== undefined && nameShared
+  const leave = (cookies: string | undefined): Leave => {
+    named = shared !== undefined && namesSharedOrganization(cookies, attempt.again)
     const url = new URL(endpoint)
     const parameters: Record<string, string | undefined> = {
       client_id: options.clientId,
@@ -100,9 +100,9 @@ export async function signInThroughBrowser(
     }
     for (const [name, value] of Object.entries(parameters))
       if (value !== undefined) url.searchParams.set(name, value)
-    return { location: url.href, ...(named ? { cookie: leftCookie() } : {}) }
+    return { location: url.href, ...(named ? { cookie: leftCookie(cookies) } : {}) }
   }
-  const callback = await listen((cookies) => leave(namesSharedOrganization(cookies, attempt.again)))
+  const callback = await listen(leave)
 
   const authenticate = async (grant: Record<string, string>): Promise<TokenResponse> =>
     normalizeTokenResponse(
@@ -152,7 +152,8 @@ export async function signInThroughBrowser(
           mayAskAgain = false
           attempt = attemptOf(true)
           callback.expect(attempt.state)
-          await answer.redirect(leave(true))
+          // That sign-in came back: no cookie of an unfinished one counts.
+          await answer.redirect(leave(undefined))
           continue
         }
         const settled = await settle(token)

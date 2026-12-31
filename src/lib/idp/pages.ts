@@ -19,14 +19,14 @@ export const PAGE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 }
 
-export function resultPage(title: string, text: string): string {
+export function resultPage(title: string, ...lines: string[]): string {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
 <style>${STYLE}</style>
-<main>${MARK}<h1>${escape(title)}</h1><p>${escape(text)}</p></main>
+<main>${MARK}<h1>${escape(title)}</h1>${lines.map((line) => `<p>${escape(line)}</p>`).join('')}</main>
 </html>`
 }
 
@@ -34,7 +34,8 @@ export function signedInPage(token: TokenResponse): string {
   const email = signInProfile(token)?.email
   return resultPage(
     'Astrale CLI is signed in',
-    `${email === undefined ? '' : `As ${email}. `}You can close this tab.`,
+    ...(email === undefined ? [] : [`As ${email}`]),
+    'You can close this tab.',
   )
 }
 

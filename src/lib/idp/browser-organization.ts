@@ -6,7 +6,7 @@
  * account of one or none does not: naming it makes AuthKit ask for the sign-in again, and naming none
  * brings the person straight back. AuthKit never tells beforehand, so a cookie of the browser, on
  * 127.0.0.1, keeps what its last sign-in showed. An account of several that the Admin has not added
- * yet never comes back from a sign-in that names the shared one: the next try names none. The cookie
+ * yet never comes back from a sign-in that names the shared one: after two, the next names none. The cookie
  * holds no identity and decides no access; any local page may read it. The MCP server does the same
  * (`mcp/src/auth/sign-in-organization.ts`).
  */
@@ -14,8 +14,10 @@
 const COOKIE = 'astrale-cli-sign-in'
 /** The last account to sign in here is not in the shared organization. */
 const OUTSIDE = 'outside'
-/** A sign-in naming the shared organization left, at this time (ms); it has not come back. */
-const LEFT = /^left\.(\d{1,16})$/u
+/** How many sign-ins naming the shared organization left in a row without coming back; the last, when (ms). */
+const LEFT = /^left\.(\d)\.(\d{1,16})$/u
+/** One may be a closed tab; after two, naming the organization is what blocks. */
+const STUCK_AFTER = 2
 const OUTSIDE_SECONDS = 365 * 24 * 60 * 60
 const LEFT_SECONDS = 60 * 60
 /** A sign-in begun this soon after another is a double click, not one that never came back. */
@@ -27,22 +29,33 @@ export function namesSharedOrganization(
   /** The sign-in page is shown to any account: what the last one was says nothing. */
   again: boolean,
 ): boolean {
-  const known = cookies
-    ?.split(';')
-    .map((part) => part.trim().split('='))
-    .find(([name]) => name === COOKIE)?.[1]
-  if (known === undefined) return true
-  if (known === OUTSIDE) return again
-  const left = LEFT.exec(known)?.[1]
-  return left === undefined || Date.now() - Number(left) <= STUCK_AFTER_MS
+  if (kept(cookies) === OUTSIDE) return again
+  const { times, doubleClick } = left(cookies)
+  return times < STUCK_AFTER || doubleClick
 }
 
-export function leftCookie(): string {
-  return cookie(`left.${Date.now()}`, LEFT_SECONDS)
+/** Records a sign-in that leaves naming the shared organization. */
+export function leftCookie(cookies: string | undefined): string {
+  const { times, doubleClick } = left(cookies)
+  return cookie(`left.${doubleClick ? times : times + 1}.${Date.now()}`, LEFT_SECONDS)
 }
 
 export function returnedCookie(inShared: boolean): string {
   return inShared ? cookie('', 0) : cookie(OUTSIDE, OUTSIDE_SECONDS)
+}
+
+function kept(cookies: string | undefined): string | undefined {
+  return cookies
+    ?.split(';')
+    .map((part) => part.trim().split('='))
+    .find(([name]) => name === COOKIE)?.[1]
+}
+
+/** The sign-ins that did not come back, and whether one starting now is the last one's double click. */
+function left(cookies: string | undefined): { times: number; doubleClick: boolean } {
+  const [, times, at] = LEFT.exec(kept(cookies) ?? '') ?? []
+  if (times === undefined) return { times: 0, doubleClick: false }
+  return { times: Number(times), doubleClick: Date.now() - Number(at) <= STUCK_AFTER_MS }
 }
 
 /** 127.0.0.1 has no HTTPS: no `Secure`. */

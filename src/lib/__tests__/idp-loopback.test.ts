@@ -241,19 +241,20 @@ describe('sign-in through the browser of this machine', () => {
       expect(joined.token.refresh_token).toBe('rt-shared')
     })
 
-    test('names none once a sign-in never came back, in the same command too', async () => {
-      const stuck = `${KEPT}left.${Date.now() - 60_000}`
+    test('names none once two sign-ins never came back, in the same command too', async () => {
+      const stuck = `${KEPT}left.2.${Date.now() - 60_000}`
       expect((await signInHolding(stuck, 'org_own', true)).named).toBeNull()
-      expect((await signInHolding(`${KEPT}left.${Date.now()}`, 'org_own', true)).named).toBe(
-        'org_shared',
-      )
+      for (const kept of [`left.1.${Date.now() - 60_000}`, `left.2.${Date.now()}`])
+        expect((await signInHolding(KEPT + kept, 'org_own', true)).named).toBe('org_shared')
       const asked: (string | null)[] = []
       await signInThroughBrowser(idp([], tokens), {
         clientId: 'c_1',
         organizationId: 'org_shared',
         open: (url) =>
           void leaveFrom(url).then(async (first) => {
-            expect(first.cookie).toMatch(/=left\.\d+$/u)
+            expect(first.cookie).toMatch(/=left\.1\.\d+$/u)
+            const closedTab = await leaveFrom(url, `${KEPT}left.1.${Date.now() - 60_000}`)
+            expect(closedTab.cookie).toMatch(/=left\.2\.\d+$/u)
             const again = await leaveFrom(url, stuck)
             for (const { to } of [first, again]) asked.push(to.searchParams.get('organization_id'))
             const callback = new URL(again.to.searchParams.get('redirect_uri')!)
