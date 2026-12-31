@@ -236,6 +236,30 @@ describe('Admin Instance adapter', () => {
     })
   })
 
+  test('refuses the chosen name of an Instance that records no slug, with its domain', async () => {
+    const { slug, homeUrl } = AdminContract.properties.instance
+    const { [slug]: _slug, ...props } = instance().props
+    const acme = 'https://acme.on.astrale.cloud'
+    const node = { ...instance(), props: normalizeProperties({ ...props, [homeUrl]: acme }) }
+    const fixture = admin({ instances: [node] })
+    const api = await fixture.connect()
+    await expect(api.status('acme')).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use acme.on.astrale.cloud.'),
+    })
+    expect(fixture.query.mock.calls[0]?.[0]).toMatchObject({
+      list: {
+        where: {
+          op: 'or',
+          operands: [
+            { op: 'eq', property: slug, value: 'acme' },
+            { op: 'in', property: homeUrl, values: [acme, 'https://acme.astrale.cloud'] },
+          ],
+        },
+      },
+    })
+  })
+
   test('finds an Instance by its permanent domain or an alias, through its Kernel issuer', async () => {
     const node = instance()
     const fixture = admin({ instances: [node], invoke: () => summary(node) })
