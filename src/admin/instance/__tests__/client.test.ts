@@ -228,6 +228,19 @@ describe('Admin Instance adapter', () => {
     ).toMatchObject({ slug: 'acme', url: 'https://demo.eu.astrale.ai' })
   })
 
+  test('deletes and reads an Instance that records no slug, by its domain', async () => {
+    const { [AdminContract.properties.instance.slug]: _slug, ...props } = instance().props
+    const node = { ...instance(), props: normalizeProperties(props) }
+    const fixture = admin({ instances: [node], invoke: () => summary(instance()) })
+    const api = await fixture.connect()
+    await expect(api.status('demo.eu.astrale.ai')).resolves.toMatchObject({ slug: 'demo' })
+    await expect(api.delete('demo.eu.astrale.ai')).resolves.toMatchObject({ slug: 'demo' })
+    expect(fixture.calls.map(({ target }) => target)).toEqual([
+      `${INSTANCE}.status`,
+      `${INSTANCE}.delete`,
+    ])
+  })
+
   test('refuses the slug of an Instance, with its domain', async () => {
     const api = await admin({ instances: [instance()] }).connect()
     await expect(api.status('demo')).rejects.toMatchObject({
