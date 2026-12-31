@@ -1,161 +1,106 @@
-import { ClassKey } from '@astrale-os/sdk/graph/class'
-import { NodeId } from '@astrale-os/sdk/graph/node'
-import { normalizeProperties } from '@astrale-os/sdk/graph/properties'
-import { K, PropertyKey } from '@astrale-os/sdk/schema'
-import { expect, mock, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import type { AdminGraphQueryApi } from '../graph'
+import { resolveOrganizationPlace } from '../selection'
+import { adminSession } from './fixture'
 
-import { AdminContract } from '../contract'
-import { connectAdminInstances } from '../instance/client'
-import { resolveAdminFleet } from '../selection'
-import { adminSession, nodeListAnswer } from './fixture'
+const MINE = '/:admin.astrale.ai:class.Organization:mine'
 
-function fixture(entries: Entries, explicit?: string) {
-  const nodes = entries.map(([slug]) => ({
-    id: NodeId(slug),
-    class: ClassKey.of(AdminContract.classes.Fleet),
-    props: normalizeProperties({
-      [PropertyKey.of(AdminContract.classes.Fleet, 'slug')]: slug,
-      [K.classes.Named.properties.name.key]: slug,
-    }),
-  }))
-  const query = mock(async () => nodeListAnswer(nodes))
-  const remote = adminSession((target, input) => {
-    if (target.endsWith(':class.Identity:can')) {
-      const { checks } = input as { checks: { policy: string; object: string }[] }
-      return {
-        decisions: checks.map(({ policy, object }) => {
-          expect(policy).toBe('/:admin.astrale.ai:policy.UseFleet')
-          return { allowed: entries.find(([id]) => id === object)?.[1] ?? false }
-        }),
-      }
-    }
-    if (target.endsWith('.method.createInstance'))
-      return { id: '@created', slug: 'demo', state: 'ready', url: 'https://demo.test' }
-    throw new Error(`Unexpected call: ${target}`)
+type Places = readonly { id: string; kind: 'fleet' | 'host'; name?: string; devTools: boolean }[]
+
+const fleet = { id: '@shared', kind: 'fleet', devTools: true } as const
+const host = { id: '@eu-1', kind: 'host', name: 'eu-1', devTools: false } as const
+
+const organization = (id: string, places: Places = [fleet], refusal?: string) => ({
+  id: `@${id}`,
+  slug: id,
+  name: id.toUpperCase(),
+  access: 'admin',
+  creation: { ...(refusal === undefined ? {} : { refusal }), standard: false, names: [], places },
+})
+
+function admin(
+  organizations: readonly ReturnType<typeof organization>[],
+  instances: readonly { id: string; organization?: string }[] = [],
+) {
+  return adminSession((target) => {
+    if (target !== MINE) throw new Error(`Unexpected call: ${target}`)
+    return { person: '@me', organizations, instances }
   })
-  return {
-    context: {
-      fleet: explicit,
-      graph: { query } as unknown as AdminGraphQueryApi,
-      session: remote.session,
-    },
-    nodes,
-    query,
-    remote,
-  }
 }
 
-type Entries = [string, boolean][]
-
-test.each([
-  [[['shared', true]]],
-  [
-    [
-      ['default', false],
-      ['shared', true],
-    ],
-  ],
-  [
-    [
-      ['observer-only', false],
-      ['shared', true],
-    ],
-  ],
-] as [Entries][])(
-  'selects the one Fleet the native UseFleet decision allows (%j)',
-  async (entries) => {
-    expect(String((await resolveAdminFleet(fixture(entries).context)).raw)).toBe('@shared')
-  },
-)
-
-test.each([
-  [[]],
-  [
-    [
-      ['default', true],
-      ['shared', true],
-    ],
-  ],
-  [[['shared', false]]],
-  [
-    [
-      ['shared', true],
-      ['astrale', true],
-    ],
-  ],
-] as [Entries][])(
-  'refuses absence or ambiguity without choosing a default (%j)',
-  async (entries) => {
-    await expect(resolveAdminFleet(fixture(entries).context)).rejects.toThrow(/No Fleet|Choose one/)
-  },
-)
-
-test('an explicit receiver bypasses selection, not the callable policy', async () => {
-  const { context, query, remote } = fixture([], '@chosen')
-  expect((await resolveAdminFleet(context)).raw).toEqual(expect.stringMatching(/^@chosen$/))
-  expect(query).not.toHaveBeenCalled()
-  expect(remote.call).not.toHaveBeenCalled()
-})
-
-test('never selects a Fleet the caller may only observe', async () => {
-  const { context } = fixture([['client', false]])
-  await expect(resolveAdminFleet(context)).rejects.toThrow('No Fleet')
-})
-
-test('the instance client creates in its sole usable Fleet', async () => {
-  const { context, remote } = fixture([['shared', true]])
-  const api = await connectAdminInstances(context)
-  await expect(api.create('demo', 'create-shared')).resolves.toMatchObject({ id: '@created' })
-  expect(JSON.stringify(remote.call.mock.calls)).toContain(
-    '@shared::admin.astrale.ai:class.Fleet.method.createInstance',
-  )
-})
-
-test('lists the usable choices and never creates when default is one of several', async () => {
-  const { context, remote } = fixture([
-    ['default', true],
-    ['shared', true],
-    ['observer', false],
-  ])
-  const api = await connectAdminInstances(context)
-  await expect(api.create('demo')).rejects.toMatchObject({
-    code: 'FLEET_SELECTION_REQUIRED',
-    hint: 'Pass --fleet with one of: default (@default), shared (@shared).',
+test('takes the only Organization and the only place its subscription opens', async () => {
+  const { session, call } = admin([organization('acme')])
+  await expect(resolveOrganizationPlace(session, {})).resolves.toEqual({
+    organization: '@acme',
+    on: '@shared',
   })
-  expect(
-    remote.call.mock.calls.every(([request]) =>
-      String(request.target).endsWith(':class.Identity:can'),
-    ),
-  ).toBe(true)
+  expect(call).toHaveBeenCalledTimes(1)
 })
 
-test('checks subsequent pages before automatically selecting a Fleet', async () => {
-  const { context, nodes, query } = fixture([
-    ['default', true],
-    ['shared', true],
+test('leaves out an Organization the caller may not create in, whatever Admin bases it on', async () => {
+  const { session } = admin([
+    organization('member', [], 'not-administrator'),
+    organization('acme', [host]),
   ])
-  query.mockResolvedValueOnce(nodeListAnswer(nodes.slice(0, 1), 'second'))
-  query.mockResolvedValueOnce(nodeListAnswer(nodes.slice(1)))
-  await expect(resolveAdminFleet(context)).rejects.toMatchObject({
-    code: 'FLEET_SELECTION_REQUIRED',
+  await expect(resolveOrganizationPlace(session, {})).resolves.toEqual({
+    organization: '@acme',
+    on: '@eu-1',
   })
-  expect(query).toHaveBeenCalledTimes(2)
 })
 
-test('decides every Fleet in one call, then in one more past the most a call takes', async () => {
-  for (const [fleets, calls] of [
-    [19, 1],
-    [257, 2],
+test('lets Admin refuse what its plan or subscription refuses', async () => {
+  for (const [places, refusal, on] of [
+    [[], 'no-subscription', undefined],
+    [[fleet], 'quota-reached', '@shared'],
   ] as const) {
-    const entries = Array.from({ length: fleets }, (_, i): Entries[number] => [
-      `fleet-${i}`,
-      i === fleets - 1,
-    ])
-    const { context, query, remote } = fixture(entries)
-    expect((await resolveAdminFleet(context)).raw as string).toBe(`@fleet-${fleets - 1}`)
-    expect(remote.call).toHaveBeenCalledTimes(calls)
-    expect(query).toHaveBeenCalledTimes(1)
+    const { session } = admin([organization('acme', places, refusal)])
+    await expect(resolveOrganizationPlace(session, {})).resolves.toEqual({
+      organization: '@acme',
+      ...(on === undefined ? {} : { on }),
+    })
   }
+})
+
+test('never chooses between Organizations or places, and names the choices', async () => {
+  const several = admin([organization('acme'), organization('globex')])
+  await expect(resolveOrganizationPlace(several.session, {})).rejects.toMatchObject({
+    code: 'INSTANCE_ORGANIZATION_REQUIRED',
+    hint: 'Pass --organization with one of: ACME (@acme), GLOBEX (@globex).',
+  })
+  const places = admin([organization('acme', [fleet, host])])
+  await expect(resolveOrganizationPlace(places.session, {})).rejects.toMatchObject({
+    code: 'INSTANCE_PLACE_REQUIRED',
+    hint: "Pass --organization '@acme' and --on with one of: fleet (@shared), eu-1 (@eu-1).",
+  })
+  for (const none of [[], [organization('member', [], 'not-administrator')]])
+    await expect(resolveOrganizationPlace(admin(none).session, {})).rejects.toMatchObject({
+      code: 'INSTANCE_ORGANIZATION_REQUIRED',
+      message: 'You may create an Instance in no Organization.',
+    })
+})
+
+test('a named Organization reaches Admin even when the caller sees nothing of it', async () => {
+  const { session } = admin([organization('acme')])
+  await expect(resolveOrganizationPlace(session, { organization: '@other' })).resolves.toEqual({
+    organization: '@other',
+  })
+})
+
+test('a named Organization and place are kept as they are, with no read', async () => {
+  const { session, call } = admin([])
+  await expect(
+    resolveOrganizationPlace(session, { organization: '@acme', on: '@eu-1' }),
+  ).resolves.toEqual({ organization: '@acme', on: '@eu-1' })
+  expect(call).not.toHaveBeenCalled()
+})
+
+test('resumes in the Organization of the existing Instance, among several', async () => {
+  const { session } = admin(
+    [organization('acme'), organization('globex', [host])],
+    [{ id: '@instance', organization: '@globex' }],
+  )
+  await expect(resolveOrganizationPlace(session, {}, '@instance')).resolves.toEqual({
+    organization: '@globex',
+    on: '@eu-1',
+  })
 })

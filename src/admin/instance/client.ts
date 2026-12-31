@@ -5,6 +5,8 @@ import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { MethodKey, PropertyKey } from '@astrale-os/sdk/schema'
 
+import type { OrganizationPlace } from '../selection'
+
 import { AstraleError } from '../../errors'
 import { randomOperationId } from '../../lib/idempotency'
 import {
@@ -16,7 +18,6 @@ import { normalizeInstanceKernelUrl } from '../../lib/instance/bookmarks'
 import { fetchKernelBehind } from '../../lib/meta'
 import { AdminContract, callAdminMethod, callAdminStaticMethod } from '../contract'
 import { readAllNodes, type AdminGraphQueryApi } from '../graph'
-import { resolveAdminFleet } from '../selection'
 import {
   AdminInstanceNotFoundError,
   instanceAmbiguous,
@@ -42,8 +43,22 @@ export interface AdminInstanceApi {
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   inventory(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
-  /** `organization` is a node path; without it, Admin takes the only one the caller administers. */
-  create(slug: string, requestedOperationId?: string, organization?: string): Promise<InstanceInfo>
+  /** Create or replay an Instance of an Organization, where its subscription opens. */
+  create(
+    place: OrganizationPlace,
+    slug: string,
+    requestedOperationId?: string,
+  ): Promise<InstanceInfo>
+  /**
+   * Create or replay an Instance in one exact Fleet (`UseFleet`), whether a subscription opens it
+   * or not. Without `organization`, Admin takes the only one the caller administers.
+   */
+  createInFleet(
+    fleet: string,
+    slug: string,
+    requestedOperationId?: string,
+    organization?: string,
+  ): Promise<InstanceInfo>
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
   invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
@@ -198,7 +213,26 @@ export async function connectAdminInstances(
     list,
     inventory,
     require: requireInstance,
-    async create(slug: string, requestedOperationId?: string, organization?: string) {
+    async create(place: OrganizationPlace, slug: string, requestedOperationId?: string) {
+      return instanceFromSummary(
+        await callAdminMethod(
+          context.session,
+          Path.parse(place.organization),
+          MethodKey.of(AdminContract.classes.Organization, 'createInstance'),
+          {
+            operationId: requestedOperationId ?? operationId('create'),
+            slug,
+            ...(place.on === undefined ? {} : { on: place.on }),
+          },
+        ),
+      )
+    },
+    async createInFleet(
+      fleet: string,
+      slug: string,
+      requestedOperationId?: string,
+      organization?: string,
+    ) {
       const input = Object.freeze({
         operationId: requestedOperationId ?? operationId('create'),
         slug,
@@ -208,7 +242,7 @@ export async function connectAdminInstances(
       return instanceFromSummary(
         await callAdminMethod(
           context.session,
-          await resolveAdminFleet(context),
+          Path.parse(fleet),
           MethodKey.of(AdminContract.classes.Fleet, 'createInstance'),
           input,
         ),

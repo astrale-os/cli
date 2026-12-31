@@ -1,9 +1,12 @@
+import { ResponseError } from '@astrale-os/sdk/client'
+
 import type { AdminInstanceApi, InstanceInfo, RootIdentityRecipient } from '../../admin/instance'
 import type { AdminConnectionOptions, ConnectionContext } from '../../connection'
 
 import { connectAdminInstances, AdminInstanceNotFoundError } from '../../admin/instance'
-import { resolveAdminFleet } from '../../admin/selection'
+import { resolveOrganizationPlace, type OrganizationPlace } from '../../admin/selection'
 import { withAdminClientSession } from '../../connection'
+import { reasonCode } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { type InstanceOwnership, type KernelLocation, matchAdminInstance } from './ownership'
 
@@ -83,25 +86,58 @@ export function listOwnedInstancesWithIdentity(options: AdminConnectionOptions) 
   )
 }
 
+/** Where a creation goes: the Fleet named, or else a place an Organization's subscription opens. */
+export type InstanceCreationTarget = Partial<OrganizationPlace> & { readonly fleet?: string }
+
 /** Create or resume one managed Instance from its durable Admin receipt. */
 export function createOwnedInstance(
-  options: AdminConnectionOptions & { readonly organization?: string },
+  options: AdminConnectionOptions & InstanceCreationTarget,
   slug: string,
   operationId?: string,
-  onFleetSelected?: (fleet: string) => void,
+  /** The Organization and the place selected: a repeat of this creation names them. */
+  onPlaceSelected?: (place: OrganizationPlace) => void,
   /** Called right before the creation is sent: every failure before it left nothing behind. */
   onSending?: () => void,
 ) {
   return withAdminClientSession(options, async (context) => {
-    const fleet = (await resolveAdminFleet({ ...context, fleet: options.fleet })).raw
-    onFleetSelected?.(fleet)
+    const { fleet, organization, on } = options
     const instances = await connectAdminInstances({ ...context, fleet })
-    const plan = planInstanceCreate(await instances.list(), slug, operationId)
+    const inventory = await instances.list()
+    const plan = planInstanceCreate(inventory, slug, operationId)
     // Inventory is caller-visible, not proof of creation ownership. Even ready
     // Instances must replay their receipt so Admin verifies its actor and input.
+    if (fleet !== undefined) {
+      onSending?.()
+      return instances.createInFleet(fleet, slug, plan.operationId, organization)
+    }
+    const existing = inventory.find((instance) => instance.slug === slug)
+    const place = await resolveOrganizationPlace(
+      context.session,
+      { organization, on },
+      existing?.id,
+    )
+    onPlaceSelected?.(place)
     onSending?.()
-    return instances.create(slug, plan.operationId, options.organization)
+    try {
+      return await instances.create(place, slug, plan.operationId)
+    } catch (conflict) {
+      if (existing?.fleetId === undefined || !refusedWith(conflict, 'OPERATION_CONFLICT'))
+        throw conflict
+      // An Instance created through its Fleet keeps that receipt, which only the same Method
+      // replays. Its operation exists, so this can only resume it, never create another.
+      try {
+        return await instances.createInFleet(existing.fleetId, slug, plan.operationId, organization)
+      } catch (error) {
+        throw error instanceof ResponseError && error.code === ACCESS_DENIED ? conflict : error
+      }
+    }
   })
+}
+
+const ACCESS_DENIED = 2004
+
+function refusedWith(error: unknown, code: string): boolean {
+  return error instanceof ResponseError && reasonCode(error.reason) === code
 }
 
 type InstanceCreatePlan = Readonly<{ operationId?: string }>

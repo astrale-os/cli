@@ -124,8 +124,8 @@ describe('instance creation journey', () => {
     )
   })
 
-  test('replays one operation in the Fleet it resolved, through server failures, until ready', async () => {
-    const fleets: Array<string | undefined> = []
+  test('replays one operation where it resolved, through server failures, until ready', async () => {
+    const chosen: unknown[] = []
     const answers = [
       // A slow Admin answers so just before the request would time out.
       () => {
@@ -139,9 +139,9 @@ describe('instance creation journey', () => {
     ]
     const run = journey({
       createOwnedInstance: mock(async (opts, _slug, operationId, selected) => {
-        fleets.push(opts.fleet)
+        chosen.push([opts.organization, opts.on])
         expect(operationId).toBe(OPERATION)
-        selected?.('@shared')
+        selected?.({ organization: '@org', on: '@shared' })
         return answers.shift()!()
       }),
     })
@@ -149,7 +149,8 @@ describe('instance creation journey', () => {
     const result = await provision({}, run)
 
     expect(result.created).toEqual(ready)
-    expect(fleets).toEqual([undefined, '@shared', '@shared', '@shared'])
+    const place = ['@org', '@shared']
+    expect(chosen).toEqual([[undefined, undefined], place, place, place])
     expect(run.dependencies.sleep).toHaveBeenCalledTimes(3)
   })
 
@@ -229,7 +230,7 @@ describe('instance creation journey', () => {
       now: () => now,
       sleep: async () => {},
       createOwnedInstance: mock(async (_opts, _slug, _operation, selected, sending) => {
-        selected?.('@shared')
+        selected?.({ organization: '@org', on: '@shared' })
         before?.()
         sending?.()
         attempts += 1
@@ -253,7 +254,7 @@ describe('instance creation journey', () => {
     }
     return { text: all, json: JSON.parse(written.join('')), sends: wire.sends.domain, attempts }
   }
-  const resend = `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --admin eu --fleet @shared --organization @org --creds '<credential>'`
+  const resend = `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --admin eu --organization @org --on @shared --creds '<credential>'`
   const denied = { error: { code: 2004, message: 'Access denied.' } }
   const internal = { error: { code: 5000, message: 'Internal error.' } }
 
@@ -305,7 +306,7 @@ describe('instance creation journey', () => {
       },
     })
     expect(json.resend).toBe(
-      `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --admin-url https://admin.example/api --domain-issuer https://domain.example --fleet @shared --as ada --creds '<credential>'`,
+      `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --admin-url https://admin.example/api --domain-issuer https://domain.example --organization @org --on @shared --as ada --creds '<credential>'`,
     )
   })
 
@@ -327,7 +328,7 @@ describe('instance creation journey', () => {
         }
         const run = journey({
           createOwnedInstance: mock(async (_opts, _slug, _operation, selected, sending) => {
-            selected?.('@shared')
+            selected?.({ organization: '@org', on: '@shared' })
             if (at === 'read') return stop()
             sending?.()
             if (at === 'again') throw refusal(5000)
@@ -355,7 +356,7 @@ describe('instance creation journey', () => {
   }
 
   test('an interrupt after the creation was sent names its operation and the command that repeats it', async () => {
-    const command = `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --fleet @shared --creds '<credential>'`
+    const command = `astrale instance create demo.on.astrale.cloud --operation ${OPERATION} --organization @org --on @shared --creds '<credential>'`
     const sent = await interruptedAt('create')
     expect(sent.text).toContain('Interrupted before Admin answered the creation.')
     expect(sent.text).toContain(
@@ -399,6 +400,14 @@ describe('instance creation journey', () => {
       expect(text).not.toContain('Outcome unknown')
       expect(json).not.toHaveProperty('operation')
     }
+  })
+
+  test('refuses two answers to where the instance is created, before contacting Admin', async () => {
+    const run = journey()
+    await expect(provision({ fleet: '@shared', on: '@eu-1' }, run)).rejects.toMatchObject({
+      code: 'INVALID_FLAG',
+    })
+    expect(run.dependencies.createOwnedInstance).not.toHaveBeenCalled()
   })
 
   test('stops at a declared refusal of the failed operation and points at a new one', async () => {

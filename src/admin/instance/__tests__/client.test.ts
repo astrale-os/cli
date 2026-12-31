@@ -66,7 +66,7 @@ function admin(
 }
 
 describe('Admin Instance adapter', () => {
-  test('lists in the selected Fleet, creates and replays there without reading its directory', async () => {
+  test('lists in the selected Fleet, and creates and replays in the exact Fleet named', async () => {
     const created = { ...summary(instance()), fleetId: '@customer-fleet' }
     const elsewhere = { ...summary(instance()), id: '@elsewhere', fleetId: '@other-fleet' }
     const fixture = admin({
@@ -84,9 +84,9 @@ describe('Admin Instance adapter', () => {
         updatedAt: CREATED_AT,
       },
     ])
-    await api.create('demo')
-    await api.create('demo', 'cli.instance.create.retained')
-    await api.create('demo', 'cli.instance.create.placed', '@customer')
+    await api.createInFleet('@customer-fleet', 'demo')
+    await api.createInFleet('@customer-fleet', 'demo', 'cli.instance.create.retained')
+    await api.createInFleet('@customer-fleet', 'demo', 'cli.instance.create.placed', '@customer')
     expect(fixture.can).not.toHaveBeenCalled()
     expect(fixture.calls).toEqual([
       { target: LIST, value: { includeRetired: true } },
@@ -108,6 +108,21 @@ describe('Admin Instance adapter', () => {
       },
     ])
     expect(fixture.query).not.toHaveBeenCalled()
+  })
+
+  test('creates and replays on an Organization, on the place chosen when there is one', async () => {
+    const fixture = admin({ fleet: null, invoke: () => summary(instance()) })
+    const api = await fixture.connect()
+    await api.create({ organization: '@acme' }, 'demo')
+    await api.create({ organization: '@acme', on: '@eu-1' }, 'demo', 'cli.instance.create.retained')
+    const target = '@acme::admin.astrale.ai:class.Organization.method.createInstance'
+    expect(fixture.calls).toEqual([
+      { target, value: { operationId: generated('create'), slug: 'demo' } },
+      {
+        target,
+        value: { operationId: 'cli.instance.create.retained', slug: 'demo', on: '@eu-1' },
+      },
+    ])
   })
 
   test('lists every Fleet without a selection, asking no Fleet decision', async () => {

@@ -2,7 +2,12 @@ import type { CommandDefinition } from '../../program/index'
 
 import { formatKernelError } from '../../connection/errors'
 import { AstraleError } from '../../errors'
-import { ADMIN_TARGET_OPTIONS, FLEET_OPTION, ORGANIZATION_OPTION } from '../../lib/admin/target'
+import {
+  ADMIN_TARGET_OPTIONS,
+  FLEET_OPTION,
+  ORGANIZATION_OPTION,
+  PLACE_OPTION,
+} from '../../lib/admin/target'
 import { ALIAS_DOMAIN } from '../../lib/instance/address'
 import { provisionInstance, type ProvisionOpts } from '../../lib/instance/provision'
 import { isMachine, output } from '../../lib/terminal/output'
@@ -22,10 +27,13 @@ Behavior:
   from the successful creation, with a command to bookmark under an unused name.
   To switch afterwards, run astrale instance use <bookmark-name>. If finalization
   is interrupted, rerun the same create command with the same Admin target options
-  (--admin, --admin-url, --domain-issuer), Fleet (--fleet), Organization
-  (--organization), operation (--operation) and creator's WorkOS identity (--as).
-  The instance belongs to one Organization that the caller administers: the one
-  --organization names or, without it, the only one.
+  (--admin, --admin-url, --domain-issuer), Organization (--organization), place
+  (--on or --fleet), operation (--operation) and creator's WorkOS identity (--as).
+  The instance belongs to one Organization in which the caller may create: the one
+  --organization names or, without it, the only one. It is created where the
+  subscription of that Organization opens, within the quota of its plan; --on
+  chooses when it opens several places. --fleet creates in a Fleet the caller was
+  given access to instead, whether the subscription opens it or not.
   Admin verifies and resumes its retained creation receipt; the Instance and
   reserved owner are not recreated.
   An unfinished journey returns a nonzero exit status with the retained receipt.
@@ -55,8 +63,12 @@ Examples:
   ],
   options: [
     ...ADMIN_TARGET_OPTIONS,
-    FLEET_OPTION,
     ORGANIZATION_OPTION,
+    PLACE_OPTION,
+    {
+      ...FLEET_OPTION,
+      description: 'Fleet to create in when you were given access to it, as @<id>',
+    },
     {
       flags: '--operation <id>',
       description: 'Reuse an exact create operation id for explicit retry and recovery',

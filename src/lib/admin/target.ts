@@ -283,10 +283,16 @@ function requireDomainIssuer(value: string | undefined, label: string): string {
 export const ORGANIZATION_OPTION = {
   flags: '--organization <path>',
   description:
-    'Organization the instance is for, as @<id> (required when you administer more than one)',
+    'Organization the instance is for, as @<id> (required when you may create in more than one)',
+}
+
+export const PLACE_OPTION = {
+  flags: '--on <path>',
+  description:
+    'Fleet or Host to create on, as @<id> (required when the subscription opens more than one)',
 }
 
 export const FLEET_OPTION = {
   flags: '--fleet <path>',
-  description: 'Fleet path (required when more than one Fleet is usable)',
+  description: 'Fleet path, as @<id>',
 }

@@ -16,6 +16,7 @@ const Fleet = classRef('Fleet')
 const Domain = classRef('Domain')
 const Instance = classRef('Instance')
 const Invitation = classRef('Invitation')
+const Organization = classRef('Organization')
 const Publication = classRef('Publication')
 
 export const AdminContract = Object.freeze({
@@ -25,6 +26,7 @@ export const AdminContract = Object.freeze({
     Domain,
     Instance,
     Invitation,
+    Organization,
     Publication,
   }),
   edges: Object.freeze({
@@ -33,7 +35,6 @@ export const AdminContract = Object.freeze({
   }),
   policies: Object.freeze({
     administerFleet: Object.freeze({ origin, kind: 'policy', name: 'AdministerFleet' } as const),
-    useFleet: Object.freeze({ origin, kind: 'policy', name: 'UseFleet' } as const),
     /**
      * Ownership in the Admin sense: the Instance's owner or, for Admin's own Instance only, the
      * administrators of the `admin` Fleet. It gates `Instance.retrieveRootToken`.
