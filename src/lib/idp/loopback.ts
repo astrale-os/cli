@@ -7,8 +7,10 @@ import { AstraleError } from '../../errors'
 import { openUrl } from '../proc'
 import { canPrompt, type PromptGate } from '../terminal/interactive'
 import { log, withSpinner } from '../terminal/log'
+import { leftCookie, namesSharedOrganization, returnedCookie } from './browser-organization'
 import { failedPage, otherAccountPage, PAGE_HEADERS, resultPage, signedInPage } from './pages'
 import {
+  decodeTokenClaims,
   normalizeTokenResponse,
   post,
   tokenResponseFrom,
@@ -47,7 +49,7 @@ export type LoopbackOptions = {
   readonly accepts?: (token: TokenResponse) => boolean
   /** Show the sign-in page at once: the person is to choose an account, whoever the browser is. */
   readonly signInAgain?: boolean
-  /** The organization the session starts in; none lets the IdP ask an account of several. */
+  /** The organization shared by the accounts of several (`browser-organization.ts`). */
   readonly organizationId?: string
   readonly open?: (url: string) => void
   readonly waitMs?: number
@@ -71,62 +73,94 @@ export async function signInThroughBrowser(
     )
   }
   const waitMs = options.waitMs ?? WAIT_MS
-  const callback = await listen()
-  const ask = (again: boolean): Attempt => {
-    const state = randomBytes(32).toString('base64url')
-    const verifier = randomBytes(32).toString('base64url')
+  const shared = options.organizationId
+  const attemptOf = (again: boolean): Attempt => ({
+    state: randomBytes(32).toString('base64url'),
+    verifier: randomBytes(32).toString('base64url'),
+    again,
+  })
+  let attempt = attemptOf(options.signInAgain === true)
+  let named = false
+
+  /** Where the browser goes for this attempt, and what it keeps meanwhile. */
+  const leave = (nameShared: boolean): Leave => {
+    named = shared !== undefined && nameShared
     const url = new URL(endpoint)
     const parameters: Record<string, string | undefined> = {
       client_id: options.clientId,
       response_type: 'code',
       provider: 'authkit',
       redirect_uri: callback.redirectUri,
-      state,
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      state: attempt.state,
+      code_challenge: createHash('sha256').update(attempt.verifier).digest('base64url'),
       code_challenge_method: 'S256',
       login_hint: options.loginHint,
-      prompt: again ? 'login' : undefined,
-      organization_id: options.organizationId,
+      prompt: attempt.again ? 'login' : undefined,
+      organization_id: named ? shared : undefined,
     }
     for (const [name, value] of Object.entries(parameters))
       if (value !== undefined) url.searchParams.set(name, value)
-    return { url: url.href, state, verifier }
+    return { location: url.href, ...(named ? { cookie: leftCookie() } : {}) }
   }
-  const exchange = async (code: string, verifier: string): Promise<TokenResponse> =>
+  const callback = await listen((cookies) => leave(namesSharedOrganization(cookies, attempt.again)))
+
+  const authenticate = async (grant: Record<string, string>): Promise<TokenResponse> =>
     normalizeTokenResponse(
       await tokenResponseFrom(
         await fetch(
           idp.metadata.token_endpoint,
-          post(
-            new URLSearchParams({
-              grant_type: 'authorization_code',
-              client_id: options.clientId,
-              code,
-              code_verifier: verifier,
-              redirect_uri: callback.redirectUri,
-            }),
-            idp,
-          ),
+          post(new URLSearchParams({ client_id: options.clientId, ...grant }), idp),
         ),
       ),
     )
-  const signIn = async (first: Attempt): Promise<TokenResponse> => {
-    let attempt = first
-    let mayAskAgain = options.signInAgain !== true && options.accepts !== undefined
+  /**
+   * The cookie for the next sign-in, and the session to keep. A sign-in that named no organization
+   * asks for the shared one now: the account may have joined it, and is then spared the picker.
+   */
+  const settle = async (
+    token: TokenResponse,
+  ): Promise<{ token: TokenResponse; cookie?: string }> => {
+    if (shared === undefined) return { token }
+    const organization = decodeTokenClaims(token.access_token)?.org_id
+    if (named || organization === shared || token.refresh_token === undefined)
+      return { token, cookie: returnedCookie(organization === shared) }
+    try {
+      const scoped = await authenticate({
+        grant_type: 'refresh_token',
+        refresh_token: token.refresh_token,
+        organization_id: shared,
+      })
+      return { token: { ...token, ...definedOf(scoped) }, cookie: returnedCookie(true) }
+    } catch {
+      // WorkOS leaves the session as it is when it refuses an organization.
+      return { token, cookie: returnedCookie(false) }
+    }
+  }
+  const signIn = async (): Promise<TokenResponse> => {
+    let mayAskAgain = !attempt.again && options.accepts !== undefined
     for (;;) {
       const answer = await callback.answer(attempt.state)
       try {
-        const token = await exchange(answer.code, attempt.verifier)
+        const token = await authenticate({
+          grant_type: 'authorization_code',
+          code: answer.code,
+          code_verifier: attempt.verifier,
+          redirect_uri: callback.redirectUri,
+        })
         const accepted = options.accepts?.(token) ?? true
         if (!accepted && mayAskAgain) {
           mayAskAgain = false
-          attempt = ask(true)
+          attempt = attemptOf(true)
           callback.expect(attempt.state)
-          await answer.redirect(attempt.url)
+          await answer.redirect(leave(true))
           continue
         }
-        await answer.show(accepted ? signedInPage(token) : otherAccountPage(token, options))
-        return token
+        const settled = await settle(token)
+        await answer.show(
+          accepted ? signedInPage(token) : otherAccountPage(token, options),
+          settled.cookie,
+        )
+        return settled.token
       } catch (cause) {
         await answer.show(failedPage())
         throw cause
@@ -134,20 +168,20 @@ export async function signInThroughBrowser(
     }
   }
   try {
-    const first = ask(options.signInAgain === true)
-    callback.expect(first.state)
+    callback.expect(attempt.state)
 
     log.info(
       `Opening your browser${options.loginHint ? ` to sign in as ${options.loginHint}` : ''}`,
     )
-    log.dim(`  If it does not open: ${first.url}`)
-    log.dim('  If that page cannot return here, press Ctrl-C and add --device.')
-    ;(options.open ?? openUrl)(first.url)
+    // Opened again, it starts over without the shared organization (`browser-organization.ts`).
+    log.dim(`  If it does not open, or the sign-in page does not let you in: ${callback.startUrl}`)
+    log.dim('  If the browser cannot reach this machine, press Ctrl-C and add --device.')
+    ;(options.open ?? openUrl)(callback.startUrl)
 
     return await withSpinner(
       'Waiting for you to sign in in your browser',
       true,
-      () => within(signIn(first), waitMs),
+      () => within(signIn(), waitMs),
       {
         safetyMs: waitMs,
         longRunningText: 'Still waiting for the sign-in in your browser.',
@@ -159,17 +193,31 @@ export async function signInThroughBrowser(
   }
 }
 
-type Attempt = { readonly url: string; readonly state: string; readonly verifier: string }
+type Attempt = {
+  readonly state: string
+  readonly verifier: string
+  /** Show the sign-in page whoever the browser is signed in as. */
+  readonly again: boolean
+}
+
+type Leave = { readonly location: string; readonly cookie?: string }
+
+/** The members a refresh answered with; the others keep what the sign-in said. */
+function definedOf(token: TokenResponse): TokenResponse {
+  return Object.fromEntries(Object.entries(token).filter(([, value]) => value !== undefined))
+}
 
 /** The browser came back with a code, and waits for what to show. */
 type Answer = {
   readonly code: string
-  readonly redirect: (url: string) => Promise<void>
-  readonly show: (page: string) => Promise<void>
+  readonly redirect: (to: Leave) => Promise<void>
+  readonly show: (page: string, cookie?: string) => Promise<void>
 }
 
 /** Wait on 127.0.0.1 for the answer that carries the expected `state`; any other request changes nothing. */
-async function listen(): Promise<{
+async function listen(leave: (cookies: string | undefined) => Leave): Promise<{
+  /** The address the browser opens: it leaves for the IdP from there. */
+  readonly startUrl: string
   readonly redirectUri: string
   /** Take the answer that carries `state`, once, from now on. */
   readonly expect: (state: string) => void
@@ -178,6 +226,7 @@ async function listen(): Promise<{
 }> {
   const waiting = new Map<string, PromiseWithResolvers<Answer>>()
   let expected: string | undefined
+  const startPath = `/sign-in/${randomBytes(8).toString('hex')}`
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
     const send = (status: number, headers: Record<string, string>, body = '') =>
@@ -191,8 +240,18 @@ async function listen(): Promise<{
         })
         response.end(body)
       })
-    const show = (status: number, page: string) =>
-      send(status, { 'Content-Type': 'text/html; charset=utf-8', ...PAGE_HEADERS }, page)
+    const setCookie = (cookie: string | undefined): Record<string, string> =>
+      cookie === undefined ? {} : { 'Set-Cookie': cookie }
+    const show = (status: number, page: string, cookie?: string) =>
+      send(
+        status,
+        { 'Content-Type': 'text/html; charset=utf-8', ...PAGE_HEADERS, ...setCookie(cookie) },
+        page,
+      )
+    const redirect = ({ location, cookie }: Leave) =>
+      send(302, { Location: location, ...setCookie(cookie) })
+    if (request.method === 'GET' && url.pathname === startPath && expected !== undefined)
+      return void redirect(leave(request.headers.cookie))
     if (request.method !== 'GET' || url.pathname !== CALLBACK_PATH)
       return void show(404, resultPage('Not found', ''))
     const state = url.searchParams.get('state')
@@ -207,8 +266,8 @@ async function listen(): Promise<{
     if (code) {
       return waiting.get(state)?.resolve({
         code,
-        redirect: (to) => send(302, { Location: to }),
-        show: (page) => show(200, page),
+        redirect,
+        show: (page, cookie) => show(200, page, cookie),
       })
     }
     void show(200, failedPage())
@@ -226,6 +285,7 @@ async function listen(): Promise<{
   await listening(server)
   const { port } = server.address() as AddressInfo
   return {
+    startUrl: `http://127.0.0.1:${port}${startPath}`,
     redirectUri: `http://127.0.0.1:${port}${CALLBACK_PATH}`,
     expect: (state) => {
       const answer = Promise.withResolvers<Answer>()

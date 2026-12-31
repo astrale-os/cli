@@ -39,15 +39,27 @@ function idp(requests: Json[], answer: () => Response): IdpConfig {
 
 const tokens = () => Response.json({ access_token: 'at', refresh_token: 'rt' })
 
+/** Opens the CLI's address, with the cookie the browser kept: where it leaves for, and its cookie. */
+async function leaveFrom(url: string, cookie = '') {
+  const left = await fetch(url, { redirect: 'manual', headers: { cookie } })
+  return { to: new URL(left.headers.get('location')!), cookie: keptBy(left) }
+}
+
+/** The cookie as the browser sends it back. */
+function keptBy(response: Response): string {
+  return response.headers.get('set-cookie')?.split(';')[0] ?? ''
+}
+
 /** The browser: hands the authorize address to `act` once, and keeps what it returned. */
 function browser(act: (authorize: URL, callback: URL) => Promise<void>) {
   const opened: URL[] = []
   return {
     opened,
     open: (url: string) => {
-      const authorize = new URL(url)
-      opened.push(authorize)
-      void act(authorize, new URL(authorize.searchParams.get('redirect_uri')!))
+      void leaveFrom(url).then(({ to }) => {
+        opened.push(to)
+        return act(to, new URL(to.searchParams.get('redirect_uri')!))
+      })
     },
   }
 }
@@ -179,6 +191,77 @@ describe('sign-in through the browser of this machine', () => {
     expect(opened).toHaveLength(2)
     const page = await shown
     expect(page).toContain('&#60;b&#62;max@acme.com signed in, but lea@acme.com was expected')
+  })
+
+  describe('which organization a sign-in names', () => {
+    const KEPT = 'astrale-cli-sign-in='
+    const jwt = (organization: string) =>
+      `e30.${Buffer.from(JSON.stringify({ sub: 'u', org_id: organization })).toString('base64url')}.sig`
+
+    /** One sign-in of a browser that holds `cookie`, by an account whose organizations are given. */
+    async function signInHolding(cookie: string, own: string, shared: boolean) {
+      const requests: Json[] = []
+      const kept = Promise.withResolvers<string>()
+      let named = null as string | null
+      const answer = () => {
+        const asked = requests.at(-1)!
+        if (asked.grant_type === 'refresh_token')
+          return shared
+            ? Response.json({ access_token: jwt('org_shared'), refresh_token: 'rt-shared' })
+            : Response.json({ error: 'invalid_grant' }, { status: 400 })
+        const organization = named !== null && shared ? 'org_shared' : own
+        return Response.json({ access_token: jwt(organization), refresh_token: 'rt' })
+      }
+      const token = await signInThroughBrowser(idp(requests, answer), {
+        clientId: 'c_1',
+        organizationId: 'org_shared',
+        open: (url) =>
+          void leaveFrom(url, cookie).then(async ({ to }) => {
+            named = to.searchParams.get('organization_id')
+            const callback = new URL(to.searchParams.get('redirect_uri')!)
+            kept.resolve(keptBy(await fetch(withAnswer(callback, 'c', to))))
+          }),
+      })
+      return { named, kept: await kept.promise, token, asked: requests.length }
+    }
+
+    test('names the shared one, and again for an account that is in it', async () => {
+      const first = await signInHolding('', 'org_own', true)
+      expect(first).toMatchObject({ named: 'org_shared', kept: KEPT, asked: 1 })
+    })
+
+    test('names none for an account outside it, until the account joins it', async () => {
+      const first = await signInHolding('', 'org_own', false)
+      expect(first).toMatchObject({ named: 'org_shared', kept: `${KEPT}outside`, asked: 1 })
+      const second = await signInHolding(first.kept, 'org_own', false)
+      expect(second).toMatchObject({ named: null, kept: `${KEPT}outside` })
+      expect(second.token.refresh_token).toBe('rt')
+      const joined = await signInHolding(`a=1; ${first.kept}`, 'org_own', true)
+      expect(joined).toMatchObject({ named: null, kept: KEPT })
+      expect(joined.token.refresh_token).toBe('rt-shared')
+    })
+
+    test('names none once a sign-in never came back, in the same command too', async () => {
+      const stuck = `${KEPT}left.${Date.now() - 60_000}`
+      expect((await signInHolding(stuck, 'org_own', true)).named).toBeNull()
+      expect((await signInHolding(`${KEPT}left.${Date.now()}`, 'org_own', true)).named).toBe(
+        'org_shared',
+      )
+      const asked: (string | null)[] = []
+      await signInThroughBrowser(idp([], tokens), {
+        clientId: 'c_1',
+        organizationId: 'org_shared',
+        open: (url) =>
+          void leaveFrom(url).then(async (first) => {
+            expect(first.cookie).toMatch(/=left\.\d+$/u)
+            const again = await leaveFrom(url, stuck)
+            for (const { to } of [first, again]) asked.push(to.searchParams.get('organization_id'))
+            const callback = new URL(again.to.searchParams.get('redirect_uri')!)
+            await fetch(withAnswer(callback, 'c', again.to))
+          }),
+      })
+      expect(asked).toEqual(['org_shared', null])
+    })
   })
 
   test('ignores an answer that is not for this sign-in', async () => {
