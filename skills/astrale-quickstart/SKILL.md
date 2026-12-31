@@ -172,9 +172,8 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
 - Deploy to the instance's own Services, never to Admin's.
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
-- The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <domain>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
-  Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: add `--wait` to the printed `astrale call ... retire` command, and it calls again after each delay until the deployment is retired.
-  It takes about a minute by design (every router must stop serving the old deployment before it is deleted): run it in the background and verify meanwhile; only the next deploy needs it finished.
+- The deploy prints its URL and the next commands: install with `astrale domain install <url> -i <domain>` (`--allow-issuer-change` from the second version on).
+  It also prints a command to retire each earlier deployment: optional, do not run it by default. Runs started on a replaced deployment finish there, and retiring it stops them. It is kept 7 days after the install without counting towards the limit of 2, and the next deploy makes room by itself.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session (set up in step 1). The same session opens `https://<instance>/` to check the Dock.

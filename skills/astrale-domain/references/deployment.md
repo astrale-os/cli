@@ -24,11 +24,12 @@ astrale domain install <url> -i acme-dev.eu.astrale.ai   # pin that release on t
   `content` = f(build, configuration). A host that addresses by version uses `<name>-<id>`: the
   first label of the origin, then f(origin, Environment, content). The same release reuses its
   deployment; other code, another variable or another set of secret names gives another URL.
-  Earlier deployments keep serving.
+  Earlier deployments keep serving until retired.
 - A deployment without a version is a preview, installable by URL only. Admin's Services keep every
   deployment until an administrator of its Service retires it. An instance's own Services keep two
   per Service, plus those an install replaced in the last 7 days (8 at most): a new deploy retires
-  the oldest unused one, or is refused `deployment-conflict` when both are in use.
+  a failed one, else the oldest, that is neither installed nor served, or is refused
+  `deployment-conflict`: install the served one first.
 - The URL is a pin: the CLI reads the release it serves and pins its release digest; the Kernel
   refuses any other (`SCHEMA_REVISION_CONFLICT`) and installs only a DomainRelease v4. New code
   reaches an Instance only through an install of its new URL or version.
@@ -109,8 +110,9 @@ it.
 
 The Organization's administrators, and the member who created the Service, administer it. Any other
 identity, in the Organization or not (a CI), deploys it once the Service's `share` Method gave it
-`deploy`, and is refused `service-owned-elsewhere` otherwise. `transfer` (`{ "owner" }`) gives the
-Service to another Organization of the caller. Every access and refusal: `astrale-services`,
+`deploy` or `admin`, and is refused `service-owned-elsewhere` otherwise. `transfer`
+(`{ "owner" }`) gives the Service to another Organization of the caller. Every access and refusal:
+`astrale-services`,
 [Who may do what](../../astrale-services/references/schema.md#who-may-do-what).
 
 ## Branch by branch

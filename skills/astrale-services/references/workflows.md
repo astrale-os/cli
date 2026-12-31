@@ -20,16 +20,15 @@ npm --prefix nightly-report install
   environment; the two never merge.
 
 ```sh
-npm run deploy -- production [--admin <bookmark> | --instance <domain>] [--as <identity>] [--no-promote]
+npm run deploy -- production [--admin <bookmark>] [--as <identity>] [--no-promote]
 ```
 
 - Builds and deploys through Admin's Services, then, when promoting, replaces the Service's crons
   with `service.json`'s set. `--no-promote` leaves routing and crons unchanged.
-- `--instance` takes an instance's full domain (`acme.eu.astrale.ai`) and deploys to the Services
-  installed there instead of Admin's; operate that Service with `-i <domain>` in place of `--admin`.
-- On Admin the first deploy gives the Service to your only Organization. In several, the scaffold is
-  refused with their ids: add `owner: '<organization-id>'` to what `serviceDeployment` returns in
-  `scripts/service.mjs` ([who may do what](schema.md#who-may-do-what)).
+- The first deploy gives the Service to your only Organization. In several, the scaffold is refused
+  with their ids: add `owner: '<organization-id>'` to what `serviceDeployment` returns in
+  `scripts/service.mjs`. An Organization is an owner on Admin's Services only
+  ([who may do what](schema.md#who-may-do-what)).
 - Prints the Service and deployment ids, label, URL, current status and secret-write status. Read
   both the deployment and the schedule outcome: a created Worker does not prove the schedule
   succeeded.

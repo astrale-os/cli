@@ -9,7 +9,7 @@ same Methods with `-i <its full domain>` instead.
 | Resource | Contract |
 | --- | --- |
 | `Service` / `CloudflareService` | The stable `(project, environment)` resource; its name is given by Services at the first deploy and never chosen; its URL serves `current_deployment`. States `active`, `deleting`. Not owner-scoped: another caller never gets its own copy of the same project and environment |
-| `service_owned_by` | At most one owner, which pays for the Service: on Admin an Organization, set by the first deploy |
+| `service_owned_by` | At most one owner. On Admin an Organization, set by the first deploy, which pays for the Service; on an instance's own Services the instance's credits pay |
 | Access: `read`, `deploy` or `admin` | What one Service gives to one Identity (a person, a group, a service account), one at most; a group's is its members' |
 | `Deployment` / `CloudflareDeployment` | One Worker build and frozen configuration; opaque label over the Service name, build digest and configuration digest; its own URL and, when requested, its own signing identity. States `deploying`, `active`, `failed`, `retiring`, `retired`; retirement is permanent |
 | `deployment_of`, `current_deployment` | A deployment belongs to its Service and follows its ownership and access; promotion changes which active deployment the Service serves |
@@ -22,24 +22,33 @@ same Methods with `-i <its full domain>` instead.
 | `deploy` | `read`, and `deploy`, `promote`, `setSecret`, `setSchedule` |
 | `admin` | `deploy`, and `share`, `unshare`, `shares`, `transfer`, `delete`, `CloudflareDeployment.retire` |
 
+On Admin:
+
 - The administrators of the owning Organization administer its Services without being given access. A
   member creates Services for it and gets `admin` on those; on the others it has only what was shared.
 - The first deploy gives the Service to the caller's only Organization, reached directly or through a
   group. A caller of several names one as `owner`, else `invalid-deployment` lists their names and
-  ids; a caller of none is refused `invalid-deployment`. A service account the Organization created
-  is not in it by that alone: an administrator adds it as a `member` (Admin's
-  `Organization.grantAccess`).
-- `deploy` access is enough to deploy an existing Service without being in its Organization, which keeps
-  paying.
+  ids; a caller of none is refused `invalid-deployment`.
+- `deploy` access is enough to deploy an existing Service without being in its Organization, which
+  keeps paying.
+- A service account made by `Organization.createServiceAccount` is not in the Organization and cannot
+  be added: a member creates the Service, then shares it with `deploy`. A Shell service account can
+  be a `member` (`Organization.grantAccess`), of one Organization only.
 - A Service still owned by a person or a group moves to an Organization, chosen the same way, at the
   next deploy by someone who administers it, or by `transfer`; the owner it leaves keeps `admin`.
   Until then a caller with only `deploy` is refused `service-owned-elsewhere`.
 - `transfer` gives a Service only to another Organization of the caller.
-- On an instance's own Services any Identity may own a Service: the caller by default, or an `owner`
-  it is or acts as (`ActAs`). Whoever acts as the owner administers the Service.
-- Without any access a Method answers `SERVICE_NOT_FOUND` / `DEPLOYMENT_NOT_FOUND`; with too little,
-  `SERVICE_ACCESS_DENIED` with `{ needed, access }`. `deploy` answers `service-owned-elsewhere` to
-  both.
+
+On an instance's own Services:
+
+- Any Identity may own a Service: the caller by default, or an `owner` it is or acts as (`ActAs`).
+  Whoever acts as the owner administers the Service. `transfer` takes any such Identity.
+
+Everywhere:
+
+- Without any access, `list` leaves the Service out and the other Methods answer `SERVICE_NOT_FOUND`
+  / `DEPLOYMENT_NOT_FOUND`; with too little, `SERVICE_ACCESS_DENIED` with `{ needed, access }`.
+  `deploy` answers `service-owned-elsewhere` to both.
 - A Service whose owner was deleted takes no deploy until someone with `admin` access transfers it.
 - Registering an account grants none of this authority.
 
@@ -66,7 +75,7 @@ is not this contract.
 - Services recomputes the build and the address. Runtime settings and secret names enter the label;
   secret values do not.
 - The same release reuses its deployment and may update its secret values in place. New code or
-  configuration makes another deployment; earlier ones keep serving.
+  configuration makes another deployment; earlier ones keep serving until retired.
 - Never edit configuration (such as appending compatibility flags) after hashing.
 - Host-owned bindings, never user vars or secrets: `WORKER_URL`, `ASTRALE_BUILD_DIGEST`,
   `ASTRALE_VERSION_METADATA`, `ASTRALE_SIGNING_IDENTITY`, `ROUTER`, `ASSETS`.
