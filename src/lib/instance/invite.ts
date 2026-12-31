@@ -19,6 +19,7 @@ import {
 } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { inviteOwnedInstance } from '../admin/instances'
+import { domainOf } from './address'
 import { readInstances, resolveInstanceKey, type InstanceStore } from './bookmarks'
 
 /**
@@ -550,7 +551,7 @@ export async function inviteToInstance(
       'Invite without --profile admin, or upgrade the Shell installed on the Instance first.',
     )
   }
-  const identifier = await (dependencies.adminIdentifier ?? bookmarkedAdminSlug)(instance)
+  const identifier = await (dependencies.adminIdentifier ?? bookmarkedInstanceDomain)(instance)
   const invitation = await (dependencies.adminInvite ?? inviteOwnedInstance)(
     withoutTarget(options),
     identifier,
@@ -569,11 +570,11 @@ export async function inviteToInstance(
 }
 
 /**
- * A bookmark may carry another name than the Instance's Admin slug, so Admin is given the slug the
- * bookmark records. A name that is no bookmark, or a registry that cannot be read, goes to Admin as
- * given; Admin resolves it as a slug or a Node path, or says it does not know it.
+ * Admin finds an Instance by its domain, so it is given the one of the bookmark `instance` names. A
+ * name that is no bookmark, or a registry that cannot be read, goes to Admin as given: a domain, a
+ * Node path, or a name it refuses.
  */
-async function bookmarkedAdminSlug(instance: string): Promise<string> {
+async function bookmarkedInstanceDomain(instance: string): Promise<string> {
   let store: InstanceStore
   try {
     store = await readInstances()
@@ -581,7 +582,8 @@ async function bookmarkedAdminSlug(instance: string): Promise<string> {
     return instance
   }
   const key = resolveInstanceKey(store, instance)
-  return (key === null ? undefined : store.instances[key]?.slug) ?? instance
+  const url = key === null ? undefined : store.instances[key]?.url
+  return url === undefined ? instance : domainOf(url)
 }
 
 function withoutTarget(options: ConnectionOptions): ConnectionOptions {

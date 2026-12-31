@@ -116,8 +116,8 @@ Behavior:
 
 Examples:
   $ export TOKEN=$(astrale token --audience shell.astrale.ai --raw)
-  $ astrale token --json -i staging
-  $ astrale token --audience worker.example.com --for alice -i staging
+  $ astrale token --json -i staging.on.astrale.cloud
+  $ astrale token --audience worker.example.com --for alice -i staging.on.astrale.cloud
 `,
   options: [
     {

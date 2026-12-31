@@ -7,7 +7,11 @@ import { MethodKey, PropertyKey } from '@astrale-os/sdk/schema'
 
 import { AstraleError } from '../../errors'
 import { randomOperationId } from '../../lib/idempotency'
-import { parseInstanceAddress, warnInstanceSlug } from '../../lib/instance/address'
+import {
+  ALIAS_DOMAIN,
+  parseInstanceAddress,
+  instanceDomainRequired,
+} from '../../lib/instance/address'
 import { normalizeInstanceKernelUrl } from '../../lib/instance/bookmarks'
 import { fetchKernelBehind } from '../../lib/meta'
 import { AdminContract, callAdminMethod, callAdminStaticMethod } from '../contract'
@@ -34,7 +38,7 @@ export interface AdminInstanceContext {
 }
 
 export interface AdminInstanceApi {
-  /** One Instance by its domain, permanent or alias, its Node Path or, for now, its slug. */
+  /** One Instance by its domain, permanent or alias, or its Node Path. A slug is refused. */
   require(identifier: string): Promise<InstanceInfo>
   list(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
   inventory(options?: Readonly<{ includeRetired?: boolean }>): Promise<InstanceInfo[]>
@@ -146,24 +150,29 @@ export async function connectAdminInstances(
           query: 'astrale.query/7',
           list: {
             nodes: [INSTANCE],
-            where: {
-              op: 'eq',
-              ...(kernel === undefined
-                ? { property: AdminContract.properties.instance.slug, value: identifier }
-                : { property: AdminContract.properties.instance.issuer, value: kernel }),
-            },
+            where:
+              kernel === undefined
+                ? namedBy(identifier)
+                : {
+                    op: 'eq',
+                    property: AdminContract.properties.instance.issuer,
+                    value: kernel,
+                  },
             select: 'value',
           },
         },
         { label: 'Instance lookup', maximum: 100, maximumPages: 2 },
       )
       const candidates = nodes
-        .map(instanceFromNode)
-        .filter((instance) => instance.state !== 'deleted')
+        .map((node) => ({ node, instance: instanceFromNode(node) }))
+        .filter(({ instance }) => instance.state !== 'deleted')
       if (candidates.length > 1) throw instanceAmbiguous(identifier)
-      found = candidates[0]
-      if (address === undefined && found !== undefined && found.url !== '')
-        warnInstanceSlug(identifier, found.url)
+      found = candidates[0]?.instance
+      if (address === undefined && candidates[0] !== undefined) {
+        const home = candidates[0].node.props[AdminContract.properties.instance.homeUrl]
+        const url = optionalStringValue(home) ?? candidates[0].instance.url
+        if (url !== '') throw instanceDomainRequired(identifier, url)
+      }
     }
     if (found === undefined) throw new AdminInstanceNotFoundError(identifier)
     return found
@@ -413,6 +422,21 @@ async function readExactInstance(
   return nodes[0] === undefined ? undefined : instanceFromNode(nodes[0])
 }
 
+/**
+ * The Instances a bare name may mean, to refuse it with their domain: the slug of an older one, or
+ * the chosen name of one that records none (`https://<name>.on.astrale.cloud`).
+ */
+function namedBy(name: string) {
+  const { slug, homeUrl } = AdminContract.properties.instance
+  const recorded = { op: 'eq', property: slug, value: name } as const
+  if (parseInstanceAddress(`${name}.${ALIAS_DOMAIN}`) === undefined) return recorded
+  const urls = [`https://${name}.${ALIAS_DOMAIN}`, `https://${name}.astrale.cloud`]
+  return {
+    op: 'or',
+    operands: [recorded, { op: 'in', property: homeUrl, values: urls }],
+  } as const
+}
+
 function directNodePath(input: string): ReturnType<typeof Path.parse> | undefined {
   try {
     const parsed = Path.parse(input)
@@ -471,7 +495,7 @@ function instanceFromSummary(input: unknown): InstanceInfo {
     ...(value.fleetId === undefined
       ? {}
       : { fleetId: requiredNodePath(value.fleetId, 'Admin Fleet id') }),
-    slug: requiredString(value.slug, 'Admin Instance slug'),
+    slug: instanceLabel(value),
     ...(value.operationId === undefined
       ? {}
       : { operationId: requiredString(value.operationId, 'Admin Instance operation id') }),
@@ -508,6 +532,16 @@ function instanceFromSummary(input: unknown): InstanceInfo {
       ? {}
       : { organizationId: requiredString(value.organizationId, 'Admin organization id') }),
   })
+}
+
+/** The first label of the domain people open: an Instance records no slug any more. */
+function instanceLabel(value: Readonly<Record<string, unknown>>): string {
+  const recorded = optionalStringValue(value.slug)
+  if (recorded !== undefined) return recorded
+  const url = optionalStringValue(value.homeUrl) ?? optionalStringValue(value.url)
+  // Before its address, only its id names it.
+  if (url === undefined) return requiredNodePath(value.id, 'Admin Instance id').slice(1)
+  return new URL(url).hostname.split('.')[0]!
 }
 
 function rootIdentityTransfer(input: unknown): RootIdentityTransfer {

@@ -1038,7 +1038,7 @@ describe('logs help', () => {
       'It takes no filter, --limit, --cursor or --follow.',
       'INVOCATION_NOT_FOUND',
       'JOURNAL_ACCESS_DENIED',
-      '$ astrale logs -i staging --invocation <the Invocation ID of a failed call>',
+      '$ astrale logs -i staging.on.astrale.cloud --invocation <the Invocation ID of a failed call>',
     ]) {
       expect(logs.afterHelpText).toContain(shown)
     }

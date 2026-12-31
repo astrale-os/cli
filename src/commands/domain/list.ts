@@ -80,8 +80,8 @@ Behavior:
   astrale.installed-list document.
 
 Examples:
-  $ astrale domain list -i acme-prod
-  $ astrale domain list -i acme-prod --json
+  $ astrale domain list -i acme.on.astrale.cloud
+  $ astrale domain list -i acme.on.astrale.cloud --json
   $ astrale domain list
 `,
   options: [...ADMIN_TARGET_OPTIONS],

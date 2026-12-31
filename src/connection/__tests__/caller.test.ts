@@ -22,9 +22,11 @@ test('the account resolves as the credential does: --as, then the bookmark, then
 })
 
 test('the line names the instance, the account and where the choice came from', () => {
-  expect(callerLine(target, { identity: 'bot', source: 'as' })).toBe('→ erp-demo · as bot (--as)')
+  expect(callerLine(target, { identity: 'bot', source: 'as' })).toBe(
+    '→ erp-demo.eu.astrale.ai · as bot (--as)',
+  )
   expect(callerLine(target, { identity: 'owner', source: 'bookmark' })).toBe(
-    '→ erp-demo · as owner (default of the erp-demo bookmark)',
+    '→ erp-demo.eu.astrale.ai · as owner (default of the erp-demo.eu.astrale.ai bookmark)',
   )
   expect(
     callerLine({ url: 'https://kernel.example.com/' }, { identity: 'marc', source: 'default' }),
@@ -60,7 +62,7 @@ test('an agent on a default account, with several accounts signed in, is warned 
     expect(write).not.toHaveBeenCalled()
     // an explicit --as without -i is stated
     await announceCaller({ json: true }, target, { identity: 'bot', source: 'as' }, async () => 2)
-    expect(write.mock.calls.flat().join('')).toContain('→ erp-demo · as bot (--as)')
+    expect(write.mock.calls.flat().join('')).toContain('→ erp-demo.eu.astrale.ai · as bot (--as)')
     expect(stderr).toHaveBeenCalledTimes(1)
   } finally {
     stderr.mockRestore()

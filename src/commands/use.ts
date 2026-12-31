@@ -32,7 +32,7 @@ export function resolveUseTarget(
 
   if (identityExists && instanceKey) return { kind: 'ambiguous', name }
   if (identityExists) return { kind: 'identity', name }
-  if (instanceKey) return { kind: 'instance', name: instanceKey }
+  if (instanceKey) return { kind: 'instance', name }
   return { kind: 'missing', name }
 }
 

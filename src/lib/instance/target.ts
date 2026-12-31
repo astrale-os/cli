@@ -9,7 +9,7 @@ import {
   type ResolvedAdminTarget,
 } from '../admin/target'
 import { validateSlug } from '../validation'
-import { parseInstanceAddress, sameHost, warnInstanceSlug } from './address'
+import { parseInstanceAddress, sameHost, instanceDomainRequired } from './address'
 import {
   activeName,
   bookmarkIn,
@@ -18,7 +18,7 @@ import {
   isManagedRoute,
   normalizeInstanceKernelUrl,
   readInstances,
-  isSlugOfBookmark,
+  refuseInstanceSlug,
   resolveInstance,
   type InstanceStore,
 } from './bookmarks'
@@ -31,7 +31,7 @@ type InstanceTargetRequest =
 
 export type ResolvedInstanceTarget = {
   name?: string
-  source: 'bookmark' | 'managed' | 'admin' | 'url'
+  source: 'bookmark' | 'admin' | 'url'
   url: string
   kernelIssuer: string
   /** Exact Domain issuer the selected identity is exchanged at. */
@@ -139,9 +139,8 @@ async function adminAtAddress(
 }
 
 /**
- * An instance by its name. A name nothing answers to may be the first label of an address: the
- * adapter of a Domain project names its instance that way, and an address under astrale.cloud is
- * not the instance's name.
+ * An instance by the name of its bookmark. A slug, or the first label of an address (an older Domain
+ * project's adapter names its instance that way), is refused with the domain to use.
  */
 async function resolveNamedInstanceTarget(
   identifier: string,
@@ -154,8 +153,7 @@ async function resolveNamedInstanceTarget(
     const key = bookmarkKeyAtAddress(opts.instances ?? (await readInstances()), identifier)
     if (key === undefined) throw e
     const target = await resolveBookmarkedInstanceTarget(key, opts)
-    warnInstanceSlug(identifier, target.url)
-    return target
+    throw instanceDomainRequired(identifier, target.url)
   }
 }
 
@@ -165,10 +163,8 @@ async function resolveInstanceByName(
 ): Promise<ResolvedInstanceTarget> {
   let notFound: AstraleError
   try {
-    const target = await resolveBookmarkedInstanceTarget(identifier, opts)
-    const store = opts.instances ?? (await readInstances())
-    if (isSlugOfBookmark(store, target.name!, identifier)) warnInstanceSlug(identifier, target.url)
-    return target
+    refuseInstanceSlug(opts.instances ?? (await readInstances()), identifier)
+    return await resolveBookmarkedInstanceTarget(identifier, opts)
   } catch (e) {
     if (!(e instanceof AstraleError) || e.code !== 'INSTANCE_NOT_FOUND') throw e
     notFound = e
@@ -178,7 +174,7 @@ async function resolveInstanceByName(
     const admin = await resolveAdminTarget(opts.admin ?? {}, opts.config, opts.instances)
     const target = adminTargetToInstance(admin)
     if (identifier === target.name) {
-      if (isManagedRoute(target.url)) warnInstanceSlug(identifier, target.url)
+      if (isManagedRoute(target.url)) throw instanceDomainRequired(identifier, target.url)
       return target
     }
   }
@@ -198,15 +194,7 @@ async function resolveInstanceByName(
     throw e
   }
 
-  // A managed Instance's users act for themselves: no Domain principal scopes their commands.
-  const url = normalizeInstanceKernelUrl(managed.url)
-  warnInstanceSlug(identifier, managed.homeUrl ?? url)
-  return {
-    name: managed.slug,
-    source: 'managed',
-    url,
-    kernelIssuer: url,
-  }
+  throw instanceDomainRequired(identifier, managed.homeUrl ?? managed.url)
 }
 
 async function resolveBookmarkedInstanceTarget(

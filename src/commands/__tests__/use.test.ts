@@ -28,7 +28,7 @@ const identities: IdentityStore = {
 test.each([
   ['alice', 'identity', 'alice'],
   ['staging', 'instance', 'staging'],
-  ['stage', 'instance', 'staging'],
+  ['stage', 'instance', 'stage'],
   ['prod', 'ambiguous', 'prod'],
   ['missing', 'missing', 'missing'],
   ['toString', 'missing', 'toString'],

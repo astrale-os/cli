@@ -185,7 +185,7 @@ describe('Admin Instance adapter', () => {
     }
   })
 
-  test('resolves a slug or a Node id to the exact Instance receiver of each Method', async () => {
+  test('resolves a domain or a Node id to the exact Instance receiver of each Method', async () => {
     const node = instance()
     const fixture = admin({
       instances: [node],
@@ -196,19 +196,81 @@ describe('Admin Instance adapter', () => {
       }),
     })
     const api = await fixture.connect()
-    await expect(api.status('demo')).resolves.toMatchObject({
+    await expect(api.status('demo.eu.astrale.ai')).resolves.toMatchObject({
       state: 'ready',
       release: '1.0.0-beta.92',
     })
     await expect(api.delete('@instance-node')).resolves.toMatchObject({ state: 'deleted' })
     expect(fixture.query.mock.calls.map(([document]) => document)).toMatchObject([
-      { list: { nodes: ['admin.astrale.ai:class.Instance'], where: { op: 'eq', value: 'demo' } } },
+      {
+        list: {
+          nodes: ['admin.astrale.ai:class.Instance'],
+          where: { op: 'eq', value: 'https://demo.eu.astrale.ai/api' },
+        },
+      },
       { list: { nodes: [{ path: '@instance-node' }], where: { op: 'isExactly' } } },
     ])
     expect(fixture.calls).toEqual([
       { target: `${INSTANCE}.status`, value: { operationId: generated('status') } },
       { target: `${INSTANCE}.delete`, value: { operationId: generated('delete') } },
     ])
+  })
+
+  test('reads an Instance that records no slug, by the domain people open', async () => {
+    const { [AdminContract.properties.instance.slug]: _slug, ...props } = instance().props
+    const known = async (more: object) => {
+      const node = { ...instance(), props: normalizeProperties({ ...props, ...more }) }
+      return (await admin({ instances: [node] }).connect()).require('@instance-node')
+    }
+    expect(await known({})).toMatchObject({ slug: 'demo' })
+    expect(
+      await known({ [AdminContract.properties.instance.homeUrl]: 'https://acme.on.astrale.cloud' }),
+    ).toMatchObject({ slug: 'acme', url: 'https://demo.eu.astrale.ai' })
+  })
+
+  test('deletes and reads an Instance that records no slug, by its domain', async () => {
+    const { [AdminContract.properties.instance.slug]: _slug, ...props } = instance().props
+    const node = { ...instance(), props: normalizeProperties(props) }
+    const fixture = admin({ instances: [node], invoke: () => summary(instance()) })
+    const api = await fixture.connect()
+    await expect(api.status('demo.eu.astrale.ai')).resolves.toMatchObject({ slug: 'demo' })
+    await expect(api.delete('demo.eu.astrale.ai')).resolves.toMatchObject({ slug: 'demo' })
+    expect(fixture.calls.map(({ target }) => target)).toEqual([
+      `${INSTANCE}.status`,
+      `${INSTANCE}.delete`,
+    ])
+  })
+
+  test('refuses the slug of an Instance, with its domain', async () => {
+    const api = await admin({ instances: [instance()] }).connect()
+    await expect(api.status('demo')).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use demo.eu.astrale.ai.'),
+    })
+  })
+
+  test('refuses the chosen name of an Instance that records no slug, with its domain', async () => {
+    const { slug, homeUrl } = AdminContract.properties.instance
+    const { [slug]: _slug, ...props } = instance().props
+    const acme = 'https://acme.on.astrale.cloud'
+    const node = { ...instance(), props: normalizeProperties({ ...props, [homeUrl]: acme }) }
+    const fixture = admin({ instances: [node] })
+    const api = await fixture.connect()
+    await expect(api.status('acme')).rejects.toMatchObject({
+      code: 'INSTANCE_DOMAIN_REQUIRED',
+      hint: expect.stringContaining('Use acme.on.astrale.cloud.'),
+    })
+    expect(fixture.query.mock.calls[0]?.[0]).toMatchObject({
+      list: {
+        where: {
+          op: 'or',
+          operands: [
+            { op: 'eq', property: slug, value: 'acme' },
+            { op: 'in', property: homeUrl, values: [acme, 'https://acme.astrale.cloud'] },
+          ],
+        },
+      },
+    })
   })
 
   test('finds an Instance by its permanent domain or an alias, through its Kernel issuer', async () => {
@@ -268,7 +330,9 @@ describe('Admin Instance adapter', () => {
       instances: [instance({ issuer: 'https://demo.eu.astrale.ai' })],
       invoke: (_target, value) => transfer((value as { requestId: string }).requestId),
     })
-    const retrieved = await (await fixture.connect()).retrieveRootIdentity('demo', recipient)
+    const retrieved = await (
+      await fixture.connect()
+    ).retrieveRootIdentity('demo.eu.astrale.ai', recipient)
     expect(retrieved.instance.id).toBe('@instance-node')
     expect(retrieved.transfer).toEqual(transfer(retrieved.transfer.requestId) as never)
     expect(fixture.calls).toEqual([
@@ -318,7 +382,9 @@ describe('Admin Instance adapter', () => {
     expect(fixture.calls).toEqual([{ target: `${INSTANCE}.retrieveRootToken`, value: {} }])
     expect(fixture.query).not.toHaveBeenCalled()
 
-    await expect(api.retrieveRootToken('demo')).rejects.toThrow('Admin Instance id is invalid.')
+    await expect(api.retrieveRootToken('demo.eu.astrale.ai')).rejects.toThrow(
+      'Admin Instance id is invalid.',
+    )
     for (const invalid of [
       { token: 'root-token', issuer: 'https://demo.eu.astrale.ai/api', expiresAt: expiresAt - 600 },
       { token: '', issuer: 'https://demo.eu.astrale.ai/api', expiresAt },
@@ -337,7 +403,9 @@ describe('Admin Instance adapter', () => {
     })
     const api = await fixture.connect()
     const expected = { ...INVITATION, user: '@user-node' }
-    await expect(api.invite('demo', 'Person@Example.com', 7)).resolves.toEqual(expected)
+    await expect(api.invite('demo.eu.astrale.ai', 'Person@Example.com', 7)).resolves.toEqual(
+      expected,
+    )
     await expect(api.statusInvitation('@invitation-node')).resolves.toEqual(expected)
     await expect(api.reconcileInvitation('@invitation-node')).resolves.toEqual(expected)
     expect(fixture.calls).toEqual([
@@ -391,7 +459,7 @@ describe('Admin Instance adapter', () => {
         instances: [instance()],
         invoke: () => ({ ...INVITATION, ...mismatch }),
       }).connect()
-      await expect(api.invite('demo', 'person@example.com')).rejects.toThrow(
+      await expect(api.invite('demo.eu.astrale.ai', 'person@example.com')).rejects.toThrow(
         'Admin Instance invitation does not match its requested scope.',
       )
     }
@@ -413,16 +481,16 @@ describe('Admin Instance adapter', () => {
       instances: [instance()],
       invoke: () => ({ ...summary(instance()), failure: {} }),
     })
-    await expect((await failed.connect()).status('demo')).rejects.toThrow(
+    await expect((await failed.connect()).status('demo.eu.astrale.ai')).rejects.toThrow(
       'Admin failure message is invalid.',
     )
     const unknown = admin({
       instances: [instance()],
       invoke: () => ({ ...INVITATION, state: 'unknown' }),
     })
-    await expect((await unknown.connect()).invite('demo', 'person@example.com')).rejects.toThrow(
-      'Admin Invitation state is invalid.',
-    )
+    await expect(
+      (await unknown.connect()).invite('demo.eu.astrale.ai', 'person@example.com'),
+    ).rejects.toThrow('Admin Invitation state is invalid.')
   })
 })
 

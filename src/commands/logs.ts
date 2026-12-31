@@ -968,13 +968,13 @@ Behavior:
   takes the Kernel journal.reader Role (JOURNAL_ACCESS_DENIED otherwise).
 
 Examples:
-  $ astrale logs -i staging --limit 50
+  $ astrale logs -i staging.on.astrale.cloud --limit 50
   $ astrale logs --topic function.invoke
   $ astrale logs --topic-prefix function. --follow
   $ astrale logs --caller @self --topic-prefix function.
   $ astrale logs --since 2026-12-07T00:00:00Z
   $ astrale logs --since 2026-12-07T00:00:00.000Z --cursor <the cursor it returned>
-  $ astrale logs -i staging --invocation <the Invocation ID of a failed call>
+  $ astrale logs -i staging.on.astrale.cloud --invocation <the Invocation ID of a failed call>
 `,
   options: [
     { flags: '--since <timestamp>', description: 'Inclusive journal timestamp lower bound' },

@@ -1,10 +1,9 @@
 /**
  * How people designate an instance: by its full domain, permanent (`space.eu.astrale.ai`,
  * `endorse-clever-valid-regret.astrale.cloud`) or an alias (`acme.on.astrale.cloud`,
- * `app.example.com`). A slug still works for now, with a warning that names the domain.
+ * `app.example.com`). A slug is refused, with the domain to use instead.
  */
 import { AstraleError } from '../../errors'
-import { log } from '../terminal/log'
 import { validateSlug } from '../validation'
 
 /** The domain under which a new instance takes the alias its creator chose. */
@@ -25,16 +24,22 @@ export function parseInstanceAddress(identifier: string): string | undefined {
   return domain.length <= 253 && DOMAIN.test(domain) ? `https://${domain}` : undefined
 }
 
-/**
- * The first label of the alias a new instance asks for: `acme` for `acme.on.astrale.cloud`. A bare
- * `acme` asks for the same alias.
- */
+/** The first label of the alias a new instance asks for: `acme` for `acme.on.astrale.cloud`. */
 export function newInstanceAlias(identifier: string): string {
   const address = parseInstanceAddress(identifier)
-  const domain = address === undefined ? identifier : domainOf(address)
   const suffix = `.${ALIAS_DOMAIN}`
+  if (address === undefined) {
+    // A name that could not be a label is refused as one; a good one is missing its domain only.
+    validateSlug(identifier)
+    throw new AstraleError(
+      'INSTANCE_DOMAIN_REQUIRED',
+      `A new instance is named by its full domain, not by "${identifier}".`,
+      `Use ${identifier}${suffix}.`,
+    )
+  }
+  const domain = domainOf(address)
   const label = domain.endsWith(suffix) ? domain.slice(0, -suffix.length) : domain
-  if (label.includes('.')) {
+  if (label === domain || label.includes('.')) {
     throw new AstraleError(
       'INVALID_INSTANCE_DOMAIN',
       `A new instance cannot take the domain "${domain}".`,
@@ -56,13 +61,12 @@ export function sameHost(left: string, right: string): boolean {
   return host !== undefined && host === URL.parse(right)?.host
 }
 
-const warned = new Set<string>()
-
-/** Say once per command that a slug designated an instance, and which domain to use instead. */
-export function warnInstanceSlug(slug: string, url: string): void {
-  if (warned.has(slug)) return
-  warned.add(slug)
-  log.warn(
-    `Naming an instance by its slug ("${slug}") will stop working. Use its domain: ${domainOf(url)}`,
+/** The refusal of a slug that designates the instance at `url`, which says the domain to use. */
+export function instanceDomainRequired(slug: string, url: string): AstraleError {
+  const domain = domainOf(url)
+  return new AstraleError(
+    'INSTANCE_DOMAIN_REQUIRED',
+    `An instance is named by its full domain, not by "${slug}".`,
+    `Use ${domain}. If a Domain project's scripts passed "${slug}", run \`astrale update\` in the project.`,
   )
 }

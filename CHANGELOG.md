@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.252](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.251...cli/v1.0.0-beta.252) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **instance:** refuse a slug where an instance's domain is expected ([#1317](https://github.com/astrale-os/cli/issues/1317))
+
+### Features
+
+* **instance:** refuse a slug where an instance's domain is expected ([#1317](https://github.com/astrale-os/cli/issues/1317)) ([e90e3b3](https://github.com/astrale-os/cli/commit/e90e3b3f60a57a03893d22e2b704d63209ffe2e4))
+
+## [1.0.0-beta.251](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.250...cli/v1.0.0-beta.251) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** run on SDK 0.6.0-beta.142 and embed Studio 0.1.0-beta.23 ([#1314](https://github.com/astrale-os/cli/issues/1314)) ([0cc1d51](https://github.com/astrale-os/cli/commit/0cc1d5166c696c35c918f0c57b40bbe8b336e33a))
+
 ## [1.0.0-beta.250](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.249...cli/v1.0.0-beta.250) (2026-12-30)
 
 
