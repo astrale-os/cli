@@ -266,7 +266,7 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
   `details: { step, refusal?: { code, reason?, cause?, claim? } }`; `cause` and `claim` say why the
   Kernel did not act for the run's caller (`EXECUTION_CALLER_REFUSED`).
 - The outcome never carries what the last attempt threw. The run logs it once, at warn level, in
-  the Domain's Worker logs (Workers Logs, `wrangler tail`, Cockpit), caught or not, as
+  the Domain's Worker logs (Workers Logs, `cf observability tail`, Cockpit), caught or not, as
   `[sdk] Workflow Step exhausted its retries` with `function`, `execution`, `step`, `kind?`,
   `refusal?` and `error: { name?, code?, message }` (`code` when a string, `message` at most 1,024
   characters). Search by the Execution id; a replay never logs it again.
