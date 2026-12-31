@@ -425,6 +425,15 @@ function refusedCreate(
       `A Fleet administrator provisions a Host first: ${provisionHost}. Then ${rerun}.`,
     )
   }
+  if (code === 'ORGANIZATION_PLACE_NOT_GRANTED') {
+    return new AstraleError(
+      code,
+      reasonDetail(error.reason, 'reason') === 'no-subscription'
+        ? 'This Organization has no subscription in force, so it cannot create an Instance.'
+        : 'The subscription of this Organization does not open this place.',
+      "Check its subscription on https://console.astrale.ai. For a Fleet you were given access to, rerun with --fleet '@<fleet-id>' instead of --on.",
+    )
+  }
   if (code === 'OPERATION_CONFLICT') {
     return new AstraleError(
       code,

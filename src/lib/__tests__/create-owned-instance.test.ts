@@ -90,39 +90,55 @@ test('a named Fleet is asked itself, and reads no Organization', async () => {
   ])
 })
 
-test('an Instance created through its Fleet resumes there, with the same operation', async () => {
-  const existing = { ...created, fleetId: '@old', fleet: '@old', operationId: 'operation-1' }
-  const conflict = refusal(4001, 'OPERATION_CONFLICT')
-  answer = (method) => {
-    if (method === LIST) return [existing]
-    if (method === MINE) return workspace
-    if (method === ORGANIZATION) throw conflict
-    return existing
-  }
-  await expect(create()).resolves.toMatchObject({ id: '@created' })
-  expect(sent.map(({ target }) => target)).toEqual([
-    '@acme::admin.astrale.ai:class.Organization.method.createInstance',
-    '@old::admin.astrale.ai:class.Fleet.method.createInstance',
-  ])
+const existing = { ...created, fleetId: '@old', operationId: 'operation-1' }
+const targets = () => sent.map(({ target }) => target.split('::')[0])
 
-  // Without access to that Fleet, the conflict is what the person can act on.
-  const denying = answer
-  answer = (method) => {
-    if (method === FLEET) throw refusal(2004, 'ACCESS_DENIED')
-    return denying(method)
-  }
-  await expect(create()).rejects.toBe(conflict)
+test('an Instance created through its Fleet resumes there, at every repeat', async () => {
+  answer = (method) => (method === LIST ? [existing] : existing)
+  await create()
+  await create()
+  expect(events).toEqual([LIST, 'sending', FLEET, LIST, 'sending', FLEET])
+  expect(places).toEqual([])
+  expect(sent[1]).toEqual({
+    target: '@old::admin.astrale.ai:class.Fleet.method.createInstance',
+    input: { operationId: 'operation-1', slug: 'demo' },
+  })
 })
 
-test('no other refusal, and no new creation, ever falls back to a Fleet', async () => {
+test('an Instance created through its Organization resumes there', async () => {
+  for (const refused of [refusal(4001, 'OPERATION_CONFLICT'), refusal(2004, 'ACCESS_DENIED')]) {
+    sent.length = 0
+    answer = (method) => {
+      if (method === FLEET) throw refused
+      return method === LIST ? [existing] : method === MINE ? workspace : existing
+    }
+    await create()
+    expect(targets()).toEqual(['@old', '@acme'])
+  }
+  // A repeat names the place the first one selected, and asks nothing else.
+  sent.length = 0
+  await create(places[0]!)
+  expect(targets()).toEqual(['@acme'])
+})
+
+test('any other refusal of the Fleet is the answer', async () => {
+  const failed = refusal(4001, 'INSTANCE_CAPACITY_UNAVAILABLE')
+  answer = (method) => {
+    if (method === LIST) return [existing]
+    throw failed
+  }
+  await expect(create()).rejects.toBe(failed)
+  expect(targets()).toEqual(['@old'])
+})
+
+test('a new creation never reaches a Fleet that was not named', async () => {
   for (const code of ['OPERATION_CONFLICT', 'ORGANIZATION_QUOTA_REACHED']) {
-    events.length = 0
     answer = (method) => {
       if (method === LIST) return []
       if (method === MINE) return workspace
       throw refusal(4001, code)
     }
     await expect(create()).rejects.toBeInstanceOf(ResponseError)
-    expect(events).not.toContain(FLEET)
   }
+  expect(events).not.toContain(FLEET)
 })

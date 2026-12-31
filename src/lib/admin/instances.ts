@@ -111,6 +111,17 @@ export function createOwnedInstance(
       return instances.createInFleet(fleet, slug, plan.operationId, organization)
     }
     const existing = inventory.find((instance) => instance.slug === slug)
+    const placed = organization !== undefined && on !== undefined
+    if (existing?.fleetId !== undefined && !placed) {
+      // A receipt replays only through the Method that made it. The operation of an existing
+      // Instance is retained, so its Fleet resumes it or refuses: it never creates another.
+      onSending?.()
+      try {
+        return await instances.createInFleet(existing.fleetId, slug, plan.operationId, organization)
+      } catch (error) {
+        if (!madeElsewhere(error)) throw error
+      }
+    }
     const place = await resolveOrganizationPlace(
       context.session,
       { organization, on },
@@ -118,26 +129,18 @@ export function createOwnedInstance(
     )
     onPlaceSelected?.(place)
     onSending?.()
-    try {
-      return await instances.create(place, slug, plan.operationId)
-    } catch (conflict) {
-      if (existing?.fleetId === undefined || !refusedWith(conflict, 'OPERATION_CONFLICT'))
-        throw conflict
-      // An Instance created through its Fleet keeps that receipt, which only the same Method
-      // replays. Its operation exists, so this can only resume it, never create another.
-      try {
-        return await instances.createInFleet(existing.fleetId, slug, plan.operationId, organization)
-      } catch (error) {
-        throw error instanceof ResponseError && error.code === ACCESS_DENIED ? conflict : error
-      }
-    }
+    return instances.create(place, slug, plan.operationId)
   })
 }
 
 const ACCESS_DENIED = 2004
 
-function refusedWith(error: unknown, code: string): boolean {
-  return error instanceof ResponseError && reasonCode(error.reason) === code
+/** A Fleet the caller may not use, or a receipt that is not one of its `createInstance`. */
+function madeElsewhere(error: unknown): boolean {
+  return (
+    error instanceof ResponseError &&
+    (error.code === ACCESS_DENIED || reasonCode(error.reason) === 'OPERATION_CONFLICT')
+  )
 }
 
 type InstanceCreatePlan = Readonly<{ operationId?: string }>

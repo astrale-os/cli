@@ -65,12 +65,12 @@ test('never chooses between Organizations or places, and names the choices', asy
   const several = admin([organization('acme'), organization('globex')])
   await expect(resolveOrganizationPlace(several.session, {})).rejects.toMatchObject({
     code: 'INSTANCE_ORGANIZATION_REQUIRED',
-    hint: 'Pass --organization with one of: ACME (@acme), GLOBEX (@globex).',
+    hint: 'Run `astrale instance create` with --organization, one of: ACME (@acme), GLOBEX (@globex).',
   })
   const places = admin([organization('acme', [fleet, host])])
   await expect(resolveOrganizationPlace(places.session, {})).rejects.toMatchObject({
     code: 'INSTANCE_PLACE_REQUIRED',
-    hint: "Pass --organization '@acme' and --on with one of: fleet (@shared), eu-1 (@eu-1).",
+    hint: "Run `astrale instance create` with --organization '@acme' and --on, one of: fleet (@shared), eu-1 (@eu-1).",
   })
   for (const none of [[], [organization('member', [], 'not-administrator')]])
     await expect(resolveOrganizationPlace(admin(none).session, {})).rejects.toMatchObject({

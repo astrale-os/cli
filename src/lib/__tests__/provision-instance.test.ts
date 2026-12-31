@@ -441,6 +441,24 @@ describe('instance creation journey', () => {
     })
   })
 
+  test('says what to do when the subscription opens no place for the instance', async () => {
+    for (const [reason, message] of [
+      ['no-subscription', 'has no subscription in force'],
+      ['not-granted', 'does not open this place'],
+    ] as const) {
+      const run = journey({
+        createOwnedInstance: mock(async () => {
+          throw refusal(4001, { code: 'ORGANIZATION_PLACE_NOT_GRANTED', details: { reason } })
+        }),
+      })
+      await expect(provision({}, run)).rejects.toMatchObject({
+        message: expect.stringContaining(message),
+        hint: expect.stringContaining('--fleet'),
+      })
+      expect(run.dependencies.createOwnedInstance).toHaveBeenCalledTimes(1)
+    }
+  })
+
   test('names the Organization to choose when Admin cannot tell which one the Instance is for', async () => {
     const refused = (reason: string) =>
       journey({

@@ -65,7 +65,7 @@ export async function resolveOrganizationPlace(
     throw new AstraleError(
       'INSTANCE_PLACE_REQUIRED',
       'The subscription of this Organization opens several places. Choose one for this Instance.',
-      `Pass --organization '${organization}' and --on with one of: ${choices.join(', ')}.`,
+      `Run \`astrale instance create\` with --organization '${organization}' and --on, one of: ${choices.join(', ')}.`,
     )
   }
   const [place] = places
@@ -88,6 +88,6 @@ function onlyOrganization(organizations: z.infer<typeof workspaceSchema>['organi
   throw new AstraleError(
     'INSTANCE_ORGANIZATION_REQUIRED',
     'Name the Organization this Instance is for: you may create in more than one.',
-    `Pass --organization with one of: ${candidates.map(({ id, name }) => `${name} (${id})`).join(', ')}.`,
+    `Run \`astrale instance create\` with --organization, one of: ${candidates.map(({ id, name }) => `${name} (${id})`).join(', ')}.`,
   )
 }
