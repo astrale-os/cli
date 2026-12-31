@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.256](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.255...cli/v1.0.0-beta.256) (2026-12-31)
+
+
+### Bug Fixes
+
+* **lib:** never remember an audience the sign-in was refused ([#1330](https://github.com/astrale-os/cli/issues/1330)) ([e8d397e](https://github.com/astrale-os/cli/commit/e8d397e14635f4c80a3e76db68791ef038536ce1))
+
 ## [1.0.0-beta.255](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.254...cli/v1.0.0-beta.255) (2026-12-31)
 
 
