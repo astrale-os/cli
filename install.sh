@@ -317,7 +317,10 @@ EOF
   then
     rm -rf "$tmp"
     trap - 0
-    exec "$install_dir/astrale" skills configure --source install </dev/tty >/dev/tty 2>&1
+    # macOS cannot watch /dev/tty for keys (kqueue answers EINVAL): read the terminal by its own name.
+    terminal=/dev/$(ps -o tty= -p $$ 2>/dev/null | tr -d ' ') || terminal=/dev/tty
+    { [ -c "$terminal" ] && [ -r "$terminal" ]; } || terminal=/dev/tty
+    exec "$install_dir/astrale" skills configure --source install <"$terminal" >/dev/tty 2>&1
   fi
   printf '  Skill setup skipped. Run: astrale skills configure\n'
 }
