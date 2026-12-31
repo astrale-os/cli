@@ -132,8 +132,16 @@ describe('resolveAdminTargetFromStore', () => {
       { admin: 'admin', adminUrl: 'https://override-admin.example.com' },
       'Choose one admin target override',
     ],
+    [{ adminUrl: 'notaurl' }, 'Invalid URL "notaurl"'],
+    [
+      { adminUrl: 'https://override-admin.example.com', domainIssuer: 'notaurl' },
+      'Invalid URL "notaurl"',
+    ],
+    [{ admin: 'malformed' }, 'Invalid URL "notaurl"'],
   ])('refuses %o as an Admin kernel target', (opts, message) => {
-    expect(() => resolveAdminTargetFromStore(opts, DEFAULT_CONFIG, instances)).toThrow(message)
+    const malformed = { url: 'https://admin.example.com', domainIssuer: 'notaurl' }
+    const store = { ...instances, instances: { ...instances.instances, malformed } }
+    expect(() => resolveAdminTargetFromStore(opts, DEFAULT_CONFIG, store)).toThrow(message)
   })
 
   /** @evidence TEST-CLI-ADMIN-REGISTRY-ISSUER-KEPT */

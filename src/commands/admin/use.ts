@@ -1,15 +1,8 @@
 import type { CommandDefinition } from '../../program/index'
 
 import { AstraleError } from '../../errors'
-import {
-  AdminTargetConfigSchema,
-  DEFAULT_ADMIN_DOMAIN_ISSUER,
-  DEFAULT_ADMIN_TARGET_NAME,
-} from '../../lib/admin/target'
-import { readConfig, writeConfig } from '../../lib/config'
-import { resolveInstance } from '../../lib/instance/bookmarks'
+import { saveAdminBookmark, saveAdminUrl } from '../../lib/admin/save'
 import { log } from '../../lib/terminal/log'
-import { validateUrl } from '../../lib/validation'
 
 type AdminUseOpts = {
   url?: string
@@ -57,7 +50,6 @@ Examples:
       )
     }
 
-    const config = await readConfig()
     if (opts.url) {
       if (opts.domainIssuer === undefined) {
         throw new AstraleError(
@@ -65,20 +57,9 @@ Examples:
           'Direct Admin targets require --domain-issuer <url> for token exchange.',
         )
       }
-      for (const url of [opts.url, opts.kernelIssuer, opts.domainIssuer]) {
-        if (url !== undefined) validateUrl(url)
-      }
-      const name = opts.name ?? DEFAULT_ADMIN_TARGET_NAME
-      await writeConfig({
-        ...config,
-        admin: AdminTargetConfigSchema.parse({
-          name,
-          url: opts.url,
-          kernelIssuer: opts.kernelIssuer ?? opts.url,
-          domainIssuer: opts.domainIssuer,
-        }),
-      })
-      log.success(`Admin target: ${name} (${opts.url})`)
+      const { url, name, kernelIssuer, domainIssuer } = opts
+      const saved = await saveAdminUrl({ url, name, kernelIssuer, domainIssuer })
+      log.success(`Admin target: ${saved.name} (${saved.url})`)
       return
     }
 
@@ -90,21 +71,21 @@ Examples:
       )
     }
 
-    const resolved = await resolveInstance(bookmark)
-    if (resolved.domainIssuer === undefined) {
+    // A bookmark carries its own name and issuers: say so instead of ignoring the flag.
+    const urlOnly = [
+      opts.name === undefined ? undefined : '--name',
+      opts.kernelIssuer === undefined ? undefined : '--kernel-issuer',
+      opts.domainIssuer === undefined ? undefined : '--domain-issuer',
+    ].find((flag) => flag !== undefined)
+    if (urlOnly !== undefined) {
       throw new AstraleError(
-        'ADMIN_DOMAIN_ISSUER_MISSING',
-        `Admin bookmark "${resolved.name}" has no Domain issuer.`,
-        'Re-bookmark it with --domain-issuer <url>.',
+        'INVALID_FLAG',
+        `${urlOnly} is only valid with --url: a bookmark has its own name and issuers.`,
+        'To change them, bookmark it again: astrale instance bookmark --help',
       )
     }
-    await writeConfig({
-      ...config,
-      admin: AdminTargetConfigSchema.parse({
-        instance: resolved.name,
-        domainIssuer: opts.domainIssuer ?? config.admin.domainIssuer ?? DEFAULT_ADMIN_DOMAIN_ISSUER,
-      }),
-    })
-    log.success(`Admin target: ${resolved.name} (${resolved.url})`)
+
+    const saved = await saveAdminBookmark(bookmark)
+    log.success(`Admin target: ${saved.name} (${saved.url})`)
   },
 } satisfies CommandDefinition
