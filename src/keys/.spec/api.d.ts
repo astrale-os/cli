@@ -1,5 +1,9 @@
 import type { JWK } from 'jose'
 
+import type { SigningAlgorithm } from '../algorithm.js'
+
+export type { SigningAlgorithm }
+
 export type KeypairPaths = {
   readonly privatePath: string
   readonly publicPath: string
@@ -20,16 +24,7 @@ export function keypairPaths(subject: string, keysDir?: string): KeypairPaths
 
 export function fileExists(path: string): Promise<boolean>
 
-export type SigningAlgorithm =
-  | 'ML-DSA-87'
-  | 'ML-DSA-65'
-  | 'ML-DSA-44'
-  | 'ES512'
-  | 'ES384'
-  | 'ES256'
-  | 'EdDSA'
-
-/** New keys default to ML-DSA-87, or ES384 where the runtime cannot do ML-DSA. */
+/** New keys use the one default algorithm unless another is asked for. */
 export function persistKeypair(
   subject: string,
   opts?: {

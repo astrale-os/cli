@@ -5,7 +5,6 @@ import type { JWK } from 'jose'
 import { register, jwk } from '@astrale-os/sdk/auth'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { importJWK, SignJWT } from 'jose'
-import { readFile } from 'node:fs/promises'
 
 import type { KernelCommandOpts } from '../../connection'
 import type { IdentityRegistrationResult } from '../../identity/index'
@@ -14,7 +13,7 @@ import type { CommandDefinition } from '../../program/index'
 import { registrationKeyForTarget, runKernelCommand } from '../../connection'
 import { AstraleError, IdentityKeypairIncompleteError } from '../../errors'
 import { getIdentity, setRegistration, submitIdentityRegistration } from '../../identity/index'
-import { fileExists, inferAlg, isPostQuantumAlgorithm, keypairPaths } from '../../keys/index'
+import { fileExists, inferAlg, keypairPaths, readKeypair } from '../../keys/index'
 import { derivedIdempotencyKey } from '../../lib/idempotency'
 import { log } from '../../lib/terminal/log'
 import { output } from '../../lib/terminal/output'
@@ -22,10 +21,6 @@ import { output } from '../../lib/terminal/output'
 type RegisterOpts = KernelCommandOpts & {
   node: string
   via?: string
-}
-
-async function readJwk(path: string): Promise<JWK> {
-  return JSON.parse(await readFile(path, 'utf8')) as JWK
 }
 
 export default {
@@ -94,8 +89,8 @@ Example:
       )
     }
 
-    const privateKey = await readJwk(privatePath)
-    const publicKey = acceptRegistrationKey(await readJwk(publicPath))
+    const { privateJwk: privateKey, publicJwk } = await readKeypair(identity.subject)
+    const publicKey = acceptRegistrationKey(publicJwk)
 
     await runKernelCommand<IdentityRegistrationResult>({
       opts,
@@ -184,22 +179,18 @@ export async function prepareIdentityRegistration(input: {
 }
 
 /**
- * Admit the public key through the SDK. An SDK release that predates ML-DSA (`kty: "AKP"`)
- * refuses it; say so plainly instead of reporting a malformed key.
+ * Admit the public key through the SDK. The key already proved sound, so a refusal means that the
+ * SDK does not know its algorithm; say so instead of reporting a malformed key.
  */
 function acceptRegistrationKey(publicJwk: JWK): JsonWebKey {
   try {
     return jwk.acceptPublic(publicJwk)
-  } catch (error) {
-    const alg = typeof publicJwk.alg === 'string' ? publicJwk.alg : ''
-    if (publicJwk.kty === 'AKP' && isPostQuantumAlgorithm(alg)) {
-      throw new AstraleError(
-        'UNSUPPORTED_KEY_ALGORITHM',
-        `This CLI build cannot register ${alg} identities yet: its Astrale SDK does not admit ML-DSA public keys.`,
-        'Update the CLI, or create a classical identity for this Kernel: astrale identity create <name> --algorithm ES384',
-      )
-    }
-    throw error
+  } catch {
+    throw new AstraleError(
+      'UNSUPPORTED_KEY_ALGORITHM',
+      `This CLI build cannot register ${inferAlg(publicJwk as Record<string, unknown>)} identities: its Astrale SDK does not accept such public keys.`,
+      'Update the CLI, or create an identity with the default algorithm: astrale identity create <name>',
+    )
   }
 }
 

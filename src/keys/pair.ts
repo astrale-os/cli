@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { AstraleError } from '../errors'
 import { atomicWrite, KEYS_DIR } from '../state/index'
-import { inferAlg, resolveSigningAlgorithm, type SigningAlgorithm } from './algorithm'
+import { DEFAULT_SIGNING_ALGORITHM, inferAlg, type SigningAlgorithm } from './algorithm'
 
 const PRIVATE_MEMBERS = ['d', 'priv'] as const
 
@@ -123,7 +123,6 @@ export async function persistKeypair(
   opts?: {
     readonly keysDir?: string
     readonly kid?: string
-    /** Defaults to ML-DSA-87, or ES384 where this runtime cannot do ML-DSA. */
     readonly algorithm?: SigningAlgorithm
   },
 ): Promise<{
@@ -133,10 +132,15 @@ export async function persistKeypair(
   readonly algorithm: SigningAlgorithm
 }> {
   const keysDir = opts?.keysDir ?? KEYS_DIR
-  const algorithm = opts?.algorithm ?? (await resolveSigningAlgorithm()).algorithm
+  const algorithm = opts?.algorithm ?? DEFAULT_SIGNING_ALGORITHM
   const { publicKey, privateKey } = await generateKeyPair(algorithm, {
     extractable: true,
-    ...(algorithm === 'EdDSA' ? { crv: 'Ed25519' } : {}),
+  }).catch(() => {
+    throw new AstraleError(
+      'UNSUPPORTED_KEY_ALGORITHM',
+      `This runtime (Node ${process.versions.node}) cannot generate ${algorithm} keys.`,
+      `Use a newer runtime, or choose --algorithm ${DEFAULT_SIGNING_ALGORITHM}.`,
+    )
   })
   const publicJwk = await exportJWK(publicKey)
   const privateJwk = await exportJWK(privateKey)

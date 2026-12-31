@@ -9,13 +9,9 @@ export {
 } from './pair'
 export { signAs } from './credential'
 export {
-  CLASSICAL_SIGNING_ALGORITHM,
   DEFAULT_SIGNING_ALGORITHM,
   SIGNING_ALGORITHMS,
+  acceptSigningAlgorithm,
   inferAlg,
-  isPostQuantumAlgorithm,
-  platformAdmitsPostQuantumKeys,
-  resolveSigningAlgorithm,
-  type ResolvedSigningAlgorithm,
   type SigningAlgorithm,
 } from './algorithm'
