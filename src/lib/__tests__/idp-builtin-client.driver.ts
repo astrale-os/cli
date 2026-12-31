@@ -6,7 +6,13 @@
  * Stdout: one JSON line.
  */
 import { loginViaIdp } from '../idp/login'
-import { readIdpConfigOrBuiltin, readIdpSession, refreshSession } from '../idp/provider'
+import {
+  classifyRefreshFailure,
+  IdpSessionRetiredError,
+  readIdpConfigOrBuiltin,
+  readIdpSession,
+  refreshSession,
+} from '../idp/provider'
 
 const scenario = process.argv[2]
 
@@ -15,8 +21,15 @@ if (scenario === 'config') {
   process.stdout.write(JSON.stringify({ clientId: idp.client.client_id }) + '\n')
 } else if (scenario === 'refresh') {
   const session = await readIdpSession('alice')
-  const { session: next } = await refreshSession('alice', session!)
-  process.stdout.write(JSON.stringify({ clientId: next.clientId }) + '\n')
+  const outcome = await refreshSession('alice', session!).then(
+    ({ session: next }) => ({ clientId: next.clientId }),
+    (error: unknown) => {
+      if (!(error instanceof IdpSessionRetiredError)) throw error
+      const { code, hint } = error
+      return { code, hint, classification: classifyRefreshFailure(error) }
+    },
+  )
+  process.stdout.write(JSON.stringify(outcome) + '\n')
 } else if (scenario === 'login') {
   const { session } = await loginViaIdp({
     idp: 'workos',

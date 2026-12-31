@@ -77,6 +77,22 @@ export class IdpSessionNoRefreshTokenError extends AstraleError {
 }
 
 /**
+ * The session was signed in with the application the CLI no longer uses: its cached access tokens
+ * still serve until they expire, and only a new login replaces it.
+ */
+export class IdpSessionRetiredError extends AstraleError {
+  override readonly name = 'IdpSessionRetiredError'
+
+  constructor(readonly identityName: string) {
+    super(
+      'IDP_SESSION_RETIRED',
+      `The IdP session for "${identityName}" comes from a sign-in this CLI no longer supports`,
+      `Run: astrale auth login --name ${identityName}`,
+    )
+  }
+}
+
+/**
  * A token-endpoint request that the IdP answered with an OAuth error (or that
  * failed at the HTTP layer). Carries the structured OAuth `error` code so
  * callers can tell a definitively dead grant (`invalid_grant`) from a
@@ -111,6 +127,7 @@ type RefreshFailureKind = 'session-ended' | 'org-rejected' | 'transient' | 'unkn
  * transient — the cached session is likely still valid.
  */
 export function classifyRefreshFailure(e: unknown): RefreshFailureKind {
+  if (e instanceof IdpSessionRetiredError) return 'session-ended'
   if (e instanceof OAuthTokenError) {
     if (
       /not a member of the organization|organization not found/i.test(e.description ?? e.message)
@@ -270,7 +287,8 @@ const DEFAULT_WORKOS_CLIENT_ID = 'client_01M9T693EA51X8V0WJA855VWWY'
 export const WORKOS_SIGN_IN_ORGANIZATION_ID = 'org_01MAKWSF4H6NR5ARJE0WC2WCXP'
 /**
  * The default application of the environment (console, instances), which the CLI used before it had
- * its own. A session signed in with it keeps refreshing with it; a new login moves to the CLI's.
+ * its own. The CLI never sends it: the id only recognizes what an earlier CLI saved, to refuse such
+ * a session and to move such a built-in IdP to the CLI's application.
  */
 export const LEGACY_WORKOS_CLIENT_ID = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
 /** Only a name of the CLI's own: `WORKOS_CLIENT_ID` is the console's and the Admin's setting. */
@@ -519,16 +537,18 @@ function withCurrentBuiltinClient(config: IdpConfig): IdpConfig {
 }
 
 /**
- * The client a session refreshes with: the one that signed it in. A session saved before sessions
- * named their client was signed in with the built-in IdP's client of that time, the environment's
- * default application.
+ * The client a session refreshes with: the one that signed it in. A session of the built-in IdP
+ * that names none predates the CLI's own application, so it is retired like one that names it.
  */
-export function sessionClientId(idp: IdpConfig, session: Pick<IdpSession, 'clientId'>): string {
-  if (session.clientId) return session.clientId
+function sessionClientId(
+  idp: IdpConfig,
+  session: Pick<IdpSession, 'clientId' | 'identity'>,
+): string {
   if (idp.name === BUILTIN_WORKOS_IDP_NAME && idp.entry.builtIn === true) {
-    return LEGACY_WORKOS_CLIENT_ID
+    if (!session.clientId || session.clientId === LEGACY_WORKOS_CLIENT_ID)
+      throw new IdpSessionRetiredError(session.identity)
   }
-  return requireClientId(idp)
+  return session.clientId ?? requireClientId(idp)
 }
 
 async function fetchOAuthAuthorizationServerMetadata(
