@@ -157,7 +157,7 @@ describe('sign-in through the browser of this machine', () => {
     expect(token.access_token).toBe('lea@acme.com')
     expect(opened).toHaveLength(1)
     expect(opened[0]!.searchParams.has('prompt')).toBe(false)
-    expect(await shown).toContain('Signed in as lea@acme.com')
+    expect(await shown).toContain('As lea@acme.com')
   })
 
   test('a browser signed in as another account goes on to the sign-in page, in the same tab', async () => {
@@ -175,7 +175,7 @@ describe('sign-in through the browser of this machine', () => {
     expect(second!.get('login_hint')).toBe('lea@acme.com')
     expect(second!.get('state')).not.toBe(first!.get('state'))
     expect(second!.get('code_challenge')).not.toBe(first!.get('code_challenge'))
-    expect(await shown).toContain('Signed in as lea@acme.com')
+    expect(await shown).toContain('As lea@acme.com')
   })
 
   test('asks once: another account chosen there is told so, and left to the caller', async () => {

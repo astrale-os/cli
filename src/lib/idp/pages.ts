@@ -24,7 +24,7 @@ export function resultPage(title: string, text: string): string {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)} - Astrale CLI</title>
+<title>${escape(title)}</title>
 <style>${STYLE}</style>
 <main>${MARK}<h1>${escape(title)}</h1><p>${escape(text)}</p></main>
 </html>`
@@ -33,8 +33,8 @@ export function resultPage(title: string, text: string): string {
 export function signedInPage(token: TokenResponse): string {
   const email = signInProfile(token)?.email
   return resultPage(
-    email === undefined ? 'You are signed in' : `Signed in as ${email}`,
-    'You can close this tab and return to your terminal.',
+    'Astrale CLI is signed in',
+    `${email === undefined ? '' : `As ${email}. `}You can close this tab.`,
   )
 }
 
@@ -42,13 +42,13 @@ export function signedInPage(token: TokenResponse): string {
 export function otherAccountPage(token: TokenResponse, expected: { loginHint?: string }): string {
   const email = signInProfile(token)?.email ?? 'Another account'
   return resultPage(
-    'Not the expected account',
+    'Astrale CLI: not the expected account',
     `${email} signed in${expected.loginHint === undefined ? '' : `, but ${expected.loginHint} was expected`}. Nothing was saved. Run the command again from your terminal.`,
   )
 }
 
 export function failedPage(): string {
-  return resultPage('Sign-in failed', 'Your terminal says why. You can close this tab.')
+  return resultPage('Astrale CLI sign-in failed', 'Your terminal says why. You can close this tab.')
 }
 
 function escape(text: string): string {
