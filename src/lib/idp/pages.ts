@@ -7,6 +7,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:Canvas
 main{width:min(26rem,calc(100vw - 2rem));padding:2rem;box-sizing:border-box;text-align:center}
 svg{width:2.5rem;height:2.5rem}
 h1{font-size:1.25rem;margin:1.25rem 0 .5rem;overflow-wrap:anywhere}
+h1,p{text-wrap:balance}
 p{margin:0;color:color-mix(in srgb,CanvasText 60%,transparent);overflow-wrap:anywhere}`
 
 const MARK =
