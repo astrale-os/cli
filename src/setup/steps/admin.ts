@@ -1,11 +1,8 @@
 import type { SetupContext, SetupStep } from '../types'
 
-import {
-  AdminTargetConfigSchema,
-  DEFAULT_ADMIN_DOMAIN_ISSUER,
-  DEFAULT_ADMIN_TARGET_NAME,
-} from '../../lib/admin/target'
-import { readConfig, writeConfig } from '../../lib/config'
+import { saveAdminBookmark, saveAdminUrl } from '../../lib/admin/save'
+import { DEFAULT_ADMIN_DOMAIN_ISSUER } from '../../lib/admin/target'
+import { readConfig } from '../../lib/config'
 import { readLocalStatus } from '../../lib/local-status'
 import { log } from '../../lib/terminal/log'
 import { promptText } from '../../lib/terminal/prompt'
@@ -14,27 +11,8 @@ import { urlError } from '../util'
 const FIX = 'astrale admin use --url <admin-url>'
 
 async function setAdminUrl(url: string): Promise<void> {
-  const config = await readConfig()
-  await writeConfig({
-    ...config,
-    admin: AdminTargetConfigSchema.parse({
-      name: DEFAULT_ADMIN_TARGET_NAME,
-      url,
-      kernelIssuer: url,
-      domainIssuer: config.admin.domainIssuer ?? DEFAULT_ADMIN_DOMAIN_ISSUER,
-    }),
-  })
-}
-
-async function setAdminBookmark(bookmark: string): Promise<void> {
-  const config = await readConfig()
-  await writeConfig({
-    ...config,
-    admin: AdminTargetConfigSchema.parse({
-      instance: bookmark,
-      domainIssuer: config.admin.domainIssuer ?? DEFAULT_ADMIN_DOMAIN_ISSUER,
-    }),
-  })
+  const { admin } = await readConfig()
+  await saveAdminUrl({ url, domainIssuer: admin.domainIssuer ?? DEFAULT_ADMIN_DOMAIN_ISSUER })
 }
 
 /**
@@ -70,7 +48,7 @@ export const adminStep: SetupStep = {
       return 'fixed'
     }
     if (ctx.opts.admin) {
-      await setAdminBookmark(ctx.opts.admin)
+      await saveAdminBookmark(ctx.opts.admin)
       log.success(`Admin control plane set: bookmark "${ctx.opts.admin}"`)
       return 'fixed'
     }

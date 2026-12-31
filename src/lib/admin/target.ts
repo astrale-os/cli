@@ -5,7 +5,7 @@ import type { InstanceStore } from '../instance/bookmarks'
 
 import { AstraleError } from '../../errors'
 import { readInstances, resolveInstanceKey } from '../instance/bookmarks'
-import { isHttpUrl } from '../validation'
+import { isHttpUrl, validateUrl } from '../validation'
 
 export const DEFAULT_ADMIN_TARGET_NAME = 'admin'
 
@@ -260,6 +260,7 @@ function directTarget(input: {
   source: AdminTargetSource
   configured: boolean
 }): ResolvedAdminTarget {
+  validateUrl(input.url)
   return {
     name: input.name,
     registrationSlug: input.name,
@@ -272,7 +273,10 @@ function directTarget(input: {
 }
 
 function requireDomainIssuer(value: string | undefined, label: string): string {
-  if (value !== undefined) return value
+  if (value !== undefined) {
+    validateUrl(value)
+    return value
+  }
   throw new AstraleError(
     'ADMIN_DOMAIN_ISSUER_MISSING',
     `${label} has no Domain issuer for token exchange.`,
