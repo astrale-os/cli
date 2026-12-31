@@ -1,25 +1,25 @@
 {
-  "version": "1.0.0-beta.254",
-  "binaryVersion": "1.0.0-beta.254",
+  "version": "1.0.0-beta.255",
+  "binaryVersion": "1.0.0-beta.255",
   "channel": "beta",
   "repo": "astrale-os/cli",
   "assets": {
     "darwin-arm64": {
       "name": "astrale-darwin-arm64.tar.gz",
-      "sha256": "927a9af846b8ad31e35bdcfbb6291ffa9938ba1fe9895d4c4d05f74b7f08243b"
+      "sha256": "559331807a0bfbb4b3484d28f68d00f008a15db7700cc4667a843e2174db455b"
     },
     "darwin-x64": {
       "name": "astrale-darwin-x64.tar.gz",
-      "sha256": "3e90aed231bea5bcc8748ec7c295d19ea717b2e02292e84f436e9c948554d1d6"
+      "sha256": "e785504f705a580201ccce02ca590155a717be0de761aa5ac823ebf9fb6dfc00"
     },
     "linux-arm64": {
       "name": "astrale-linux-arm64.tar.gz",
-      "sha256": "a5bc824ba37e78fdb1c7e344afe94d477ec216eff741d52c9f1cdc38a76c386e"
+      "sha256": "25c91b27d93da219fa131983d1b36fdb5ac7e9c9dcfeee1a452f0ad7712664e0"
     },
     "linux-x64": {
       "name": "astrale-linux-x64.tar.gz",
-      "sha256": "a4554a2ad8434d7630b1b797321a6475bb2b1d611f4041332fa9337f9d020a13"
+      "sha256": "ea6d14b0a9687fd8e0792d9f6a21234d97209411fd68d347cddc1f15051a4b5b"
     }
   },
-  "commit": "202ea7bae22e35976ff1cb180baa3e759d95c28f"
+  "commit": "164a12ab233ff6c4bb8e96ac60f08452cc269b0a"
 }
