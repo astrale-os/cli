@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 
-import type { IdpConfig } from '../idp/provider'
+import type { IdpConfig, TokenResponse } from '../idp/provider'
 
 import { browserIsLocal, signInThroughBrowser } from '../idp/loopback'
 
@@ -58,7 +58,7 @@ function answerWith(callback: URL, parameters: Json): Promise<Response> {
 }
 
 describe('sign-in through the browser of this machine', () => {
-  test('names the expected account, asks for it again, and proves the code is its own', async () => {
+  test('names the expected account and organization, and proves the code is its own', async () => {
     const requests: Json[] = []
     const { open, opened } = browser(async (authorize, callback) => {
       await answerWith(callback, { code: 'code-1', state: authorize.searchParams.get('state')! })
@@ -104,6 +104,81 @@ describe('sign-in through the browser of this machine', () => {
     expect(opened[0]!.searchParams.has('prompt')).toBe(false)
     expect(opened[0]!.searchParams.has('login_hint')).toBe(false)
     expect(opened[0]!.searchParams.has('organization_id')).toBe(false)
+  })
+
+  /** Follows the page where the CLI sends it, and signs in there as `next`. */
+  function browserSignedInAs(first: string, next: string) {
+    const page = Promise.withResolvers<string>()
+    const { open, opened } = browser(async (authorize, callback) => {
+      const back = await fetch(withAnswer(callback, first, authorize), { redirect: 'manual' })
+      if (back.status !== 302) return page.resolve(await back.text())
+      const again = new URL(back.headers.get('location')!)
+      opened.push(again)
+      page.resolve(await (await fetch(withAnswer(callback, next, again))).text())
+    })
+    return { open, opened, shown: page.promise }
+  }
+
+  function withAnswer(callback: URL, code: string, authorize: URL): URL {
+    const url = new URL(callback)
+    url.searchParams.set('code', code)
+    url.searchParams.set('state', authorize.searchParams.get('state')!)
+    return url
+  }
+
+  /** The IdP signs in whoever the code names. */
+  const byCode = (requests: Json[]) => () => {
+    const email = requests.at(-1)!.code!
+    return Response.json({ access_token: email, user: { id: `user_${email}`, email } })
+  }
+  const isLea = (token: TokenResponse) => token.user?.['email'] === 'lea@acme.com'
+
+  test('a browser signed in as the expected account returns without the sign-in page', async () => {
+    const requests: Json[] = []
+    const { open, opened, shown } = browserSignedInAs('lea@acme.com', 'nobody')
+    const token = await signInThroughBrowser(idp(requests, byCode(requests)), {
+      clientId: 'c_1',
+      loginHint: 'lea@acme.com',
+      accepts: isLea,
+      open,
+    })
+    expect(token.access_token).toBe('lea@acme.com')
+    expect(opened).toHaveLength(1)
+    expect(opened[0]!.searchParams.has('prompt')).toBe(false)
+    expect(await shown).toContain('Signed in as lea@acme.com')
+  })
+
+  test('a browser signed in as another account goes on to the sign-in page, in the same tab', async () => {
+    const requests: Json[] = []
+    const { open, opened, shown } = browserSignedInAs('marc@acme.com', 'lea@acme.com')
+    const token = await signInThroughBrowser(idp(requests, byCode(requests)), {
+      clientId: 'c_1',
+      loginHint: 'lea@acme.com',
+      accepts: isLea,
+      open,
+    })
+    expect(token.access_token).toBe('lea@acme.com')
+    const [first, second] = opened.map((url) => url.searchParams)
+    expect(second!.get('prompt')).toBe('login')
+    expect(second!.get('login_hint')).toBe('lea@acme.com')
+    expect(second!.get('state')).not.toBe(first!.get('state'))
+    expect(second!.get('code_challenge')).not.toBe(first!.get('code_challenge'))
+    expect(await shown).toContain('Signed in as lea@acme.com')
+  })
+
+  test('asks once: another account chosen there is told so, and left to the caller', async () => {
+    const requests: Json[] = []
+    const { open, opened, shown } = browserSignedInAs('marc@acme.com', '<b>max@acme.com')
+    const token = await signInThroughBrowser(idp(requests, byCode(requests)), {
+      clientId: 'c_1',
+      loginHint: 'lea@acme.com',
+      accepts: isLea,
+      open,
+    })
+    expect(token.access_token).toBe('<b>max@acme.com')
+    expect(opened).toHaveLength(2)
+    const page = await shown
+    expect(page).toContain('&#60;b&#62;max@acme.com signed in, but lea@acme.com was expected')
   })
 
   test('ignores an answer that is not for this sign-in', async () => {

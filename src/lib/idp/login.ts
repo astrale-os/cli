@@ -127,12 +127,7 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   const scope = opts.scope ?? idp.client.scope ?? 'openid profile email offline_access'
 
   const token = normalizeTokenResponse(
-    await obtainToken(
-      idp,
-      { ...opts, clientId, email: expected.email },
-      scope,
-      expected.signInAgain,
-    ),
+    await obtainToken(idp, { ...opts, clientId, email: expected.email }, scope, expected),
   )
   if (!token.access_token) {
     throw new AstraleError('IDP_PROTOCOL_ERROR', 'IdP response did not include access_token.')
@@ -200,7 +195,9 @@ type ExpectedAccount = {
   readonly email?: string
   /** The email the account must have; a renewed identity is checked by its account instead. */
   readonly required?: string
-  /** The browser's current account may be another one: ask for the account. */
+  /** The subject of the account this identity holds, renewed by this sign-in. */
+  readonly account?: string
+  /** Nobody can tell the browser's current account from the wanted one: ask for the account. */
   readonly signInAgain: boolean
   /** Nobody named the account: the person says whether the one that signed in is right. */
   readonly confirm: boolean
@@ -219,20 +216,20 @@ async function expectedAccount(
   const { name, email } = opts
   const named = name === undefined ? undefined : findIdentity(store, name)
   const accounts = Object.entries(store.identities).filter(([, { source }]) => source === 'idp')
-  const signInAgain = email !== undefined || accounts.length > 0
   if (named?.source === 'idp' && opts.replace !== true) {
     return {
       name,
       idp: named.idp,
       email: email ?? named.profile?.email,
       required: email,
-      signInAgain,
+      account: named.subject,
+      signInAgain: false,
       confirm: false,
     }
   }
   const browser = opts.code === undefined && opts.clientCredentials !== true
   if (!browser || email !== undefined || accounts.length === 0) {
-    return { name, email, required: email, signInAgain, confirm: false }
+    return { name, email, required: email, signInAgain: false, confirm: false }
   }
   if (!canPrompt()) {
     throw new AstraleError(
@@ -255,13 +252,37 @@ async function expectedAccount(
         name: each,
         idp: identity.idp,
         email: identity.profile?.email,
-        signInAgain,
+        account: identity.subject,
+        signInAgain: false,
         confirm: false,
       }
     }
   }
   const typed = await promptText('Email of the account (Enter to choose it in the browser):')
-  return { name, email: typed, required: typed, signInAgain, confirm: typed === undefined }
+  return {
+    name,
+    email: typed,
+    required: typed,
+    signInAgain: typed === undefined,
+    confirm: typed === undefined,
+  }
+}
+
+/** Whether a sign-in is by the expected account; undefined when nobody in particular is. */
+function expectedAccountCheck(
+  expected: ExpectedAccount,
+): ((token: TokenResponse) => boolean) | undefined {
+  const { required, account } = expected
+  if (required !== undefined) return (token) => sameEmail(required, signInProfile(token))
+  if (account === undefined) return undefined
+  return (token) => {
+    const claims = decodeTokenClaims(token.id_token ?? token.access_token)
+    return (claims?.sub ?? token.user?.id) === account
+  }
+}
+
+function sameEmail(expected: string, profile: IdentityProfile | undefined): boolean {
+  return profile?.email?.toLowerCase() === expected.trim().toLowerCase()
 }
 
 function accountLabel(name: string, identity: Identity): string {
@@ -305,8 +326,8 @@ async function confirmAccount(
  * IdP does not assert is refused too: it cannot be shown to be the expected one.
  */
 function requireAccount(expected: string, profile: IdentityProfile | undefined): void {
+  if (sameEmail(expected, profile)) return
   const actual = profile?.email
-  if (actual?.toLowerCase() === expected.trim().toLowerCase()) return
   throw new AstraleError(
     'IDP_ACCOUNT_MISMATCH',
     actual === undefined
@@ -345,7 +366,7 @@ async function obtainToken(
   idp: IdpConfig,
   opts: LoginFlowOpts & { readonly clientId: string },
   scope: string,
-  signInAgain: boolean,
+  expected: ExpectedAccount,
 ): Promise<TokenResponse> {
   const { clientId, audience } = opts
   const tokenEndpoint = idp.metadata.token_endpoint
@@ -391,10 +412,12 @@ async function obtainToken(
     isOwnWorkosClient(idp, clientId) &&
     browserIsLocal()
   ) {
+    const accepts = expectedAccountCheck(expected)
     return signInThroughBrowser(idp, {
       clientId,
       loginHint: opts.email,
-      signInAgain,
+      signInAgain: expected.signInAgain,
+      ...(accepts === undefined ? {} : { accepts }),
       organizationId: WORKOS_SIGN_IN_ORGANIZATION_ID,
     })
   }
