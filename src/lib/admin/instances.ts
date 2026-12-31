@@ -6,7 +6,7 @@ import type { AdminConnectionOptions, ConnectionContext } from '../../connection
 import { connectAdminInstances, AdminInstanceNotFoundError } from '../../admin/instance'
 import { resolveOrganizationPlace, type OrganizationPlace } from '../../admin/selection'
 import { withAdminClientSession } from '../../connection'
-import { reasonCode } from '../../connection/reasons'
+import { reasonCode, reasonDetail } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { type InstanceOwnership, type KernelLocation, matchAdminInstance } from './ownership'
 
@@ -135,11 +135,16 @@ export function createOwnedInstance(
 
 const ACCESS_DENIED = 2004
 
-/** A Fleet the caller may not use, or a receipt that is not one of its `createInstance`. */
+/**
+ * A Fleet the caller may not use, or a receipt that is not one of its `createInstance`. A creation
+ * that failed is an `OPERATION_CONFLICT` too, which names its `rejection`: that is the answer.
+ */
 function madeElsewhere(error: unknown): boolean {
+  if (!(error instanceof ResponseError)) return false
+  if (error.code === ACCESS_DENIED) return true
   return (
-    error instanceof ResponseError &&
-    (error.code === ACCESS_DENIED || reasonCode(error.reason) === 'OPERATION_CONFLICT')
+    reasonCode(error.reason) === 'OPERATION_CONFLICT' &&
+    reasonDetail(error.reason, 'rejection') === undefined
   )
 }
 

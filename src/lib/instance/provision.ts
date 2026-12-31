@@ -8,7 +8,13 @@ import type { ImportedInstanceRootIdentity } from './root-identity'
 
 import { EffectFailure, operationUnknown, type FailureNotes } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
-import { INTERNAL_ERROR, OUTCOME_UNKNOWN, reasonCode, requestState } from '../../connection/reasons'
+import {
+  INTERNAL_ERROR,
+  OUTCOME_UNKNOWN,
+  reasonCode,
+  reasonDetail,
+  requestState,
+} from '../../connection/reasons'
 import { targetFlags } from '../../connection/target'
 import { AstraleError, AuthError } from '../../errors'
 import { findIdentity, readIdentities, type IdentityStore } from '../../identity/index'
@@ -469,14 +475,6 @@ function organizationRequired(reason: string | undefined, command: string): Astr
     'Name the Organization this Instance is for: you administer none, or more than one.',
     `To choose one, ${choose}; ${where}. To create your first one, open https://console.astrale.ai.`,
   )
-}
-
-function reasonDetail(reason: unknown, name: string): string | undefined {
-  if (typeof reason !== 'object' || reason === null || !('details' in reason)) return undefined
-  const details = reason.details
-  if (typeof details !== 'object' || details === null) return undefined
-  const value = (details as Readonly<Record<string, unknown>>)[name]
-  return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
 /**

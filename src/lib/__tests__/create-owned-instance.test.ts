@@ -41,12 +41,12 @@ const workspace = {
   ],
   instances: [],
 }
-const refusal = (code: number, reason: string) =>
+const refusal = (code: number, reason: string, details = {}) =>
   new ResponseError(
     code as never,
     'Refused.',
     invocation.acceptInvocationId({ source: 'https://admin.example/api', id: 'request-1' }),
-    { code: reason, details: {} },
+    { code: reason, details },
   )
 const LIST = 'Instance:list'
 const MINE = 'Organization:mine'
@@ -122,13 +122,18 @@ test('an Instance created through its Organization resumes there', async () => {
 })
 
 test('any other refusal of the Fleet is the answer', async () => {
-  const failed = refusal(4001, 'INSTANCE_CAPACITY_UNAVAILABLE')
-  answer = (method) => {
-    if (method === LIST) return [existing]
-    throw failed
+  for (const failed of [
+    refusal(4001, 'INSTANCE_CAPACITY_UNAVAILABLE'),
+    refusal(4001, 'OPERATION_CONFLICT', { reason: 'Failed.', rejection: 'Shell install failed' }),
+  ]) {
+    sent.length = 0
+    answer = (method) => {
+      if (method === LIST) return [existing]
+      throw failed
+    }
+    await expect(create()).rejects.toBe(failed)
+    expect(targets()).toEqual(['@old'])
   }
-  await expect(create()).rejects.toBe(failed)
-  expect(targets()).toEqual(['@old'])
 })
 
 test('a new creation never reaches a Fleet that was not named', async () => {

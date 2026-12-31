@@ -313,6 +313,15 @@ export function reasonCode(reason: unknown): string | undefined {
   return stableCode(reason.code) ? reason.code : undefined
 }
 
+/** One text detail of a declared refusal, when it carries it. */
+export function reasonDetail(reason: unknown, name: string): string | undefined {
+  if (typeof reason !== 'object' || reason === null || !('details' in reason)) return undefined
+  const details = reason.details
+  if (typeof details !== 'object' || details === null) return undefined
+  const value = (details as Readonly<Record<string, unknown>>)[name]
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
 /** Admit only bounded caller-safe Function input issues established by the Kernel. */
 export function functionInputIssues(reason: unknown): readonly FunctionInputIssue[] {
   if (!reasonWithCode(reason, 'FUNCTION_INPUT_INVALID')) return Object.freeze([])
