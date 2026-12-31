@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.253](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.252...cli/v1.0.0-beta.253) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **lib:** stop refreshing sessions of the retired WorkOS application ([#1322](https://github.com/astrale-os/cli/issues/1322))
+
+### Features
+
+* **auth:** sign in the account asked for, and keep each name's account ([#1313](https://github.com/astrale-os/cli/issues/1313)) ([a7661d0](https://github.com/astrale-os/cli/commit/a7661d05687dbfc7bb1295e2f6a3f88213298644))
+* **lib:** stop refreshing sessions of the retired WorkOS application ([#1322](https://github.com/astrale-os/cli/issues/1322)) ([680a021](https://github.com/astrale-os/cli/commit/680a02147b97701502681a1764083ad30c373e98))
+
+
+### Bug Fixes
+
+* **instance:** name the domain when an Instance that records no slug is refused ([#1320](https://github.com/astrale-os/cli/issues/1320)) ([5af3e68](https://github.com/astrale-os/cli/commit/5af3e683a13f2906c0a2d947a2513e3fad556633))
+* **skills:** say who owns a Service and who may use it ([#1319](https://github.com/astrale-os/cli/issues/1319)) ([4ab294a](https://github.com/astrale-os/cli/commit/4ab294a649d584c66a4a4cb96aef2453317ed8a8))
+
 ## [1.0.0-beta.252](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.251...cli/v1.0.0-beta.252) (2026-12-30)
 
 
