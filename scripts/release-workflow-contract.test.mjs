@@ -375,7 +375,7 @@ describe('release workflow contract', () => {
     assert.doesNotMatch(installer, /install -m 0644 .*viewer/)
     assert.match(installer, /"\$archive_files" = "astrale"/u)
     assert.match(installer, /exec "\$install_dir\/astrale" skills configure --source install/)
-    assert.match(installer, /<\/dev\/tty >\/dev\/tty 2>&1/)
+    assert.match(installer, /<"\$terminal" >\/dev\/tty 2>&1/)
     assert.doesNotMatch(installer, /astrale" skills update --json/)
   })
 

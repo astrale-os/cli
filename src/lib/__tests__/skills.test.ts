@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { agentChoices } from '../../commands/skills/configure'
 import { skillAgents } from '../skills/agents'
 import {
   astraleSkillAgents,
@@ -376,4 +377,25 @@ describe('Astrale skill reconciliation', () => {
     })
     expect(await tree(join(home.home, '.agents', 'skills'))).toBe(before)
   })
+})
+
+test('the agents question checks those configured, or else those found on this computer', () => {
+  const agent = (name: string, configured: boolean, detected: boolean) => ({
+    name,
+    displayName: name,
+    globalSkillsDir: `/home/.${name}/skills`,
+    configured,
+    detected,
+  })
+  const checked = (agents: Parameters<typeof agentChoices>[0]) =>
+    agentChoices(agents)
+      .filter((choice) => choice.checked)
+      .map((choice) => choice.value)
+  expect(checked([agent('amp', false, false), agent('claude-code', false, true)])).toEqual([
+    'claude-code',
+  ])
+  // Once the person chose, an agent they left out is not checked again for being there.
+  expect(checked([agent('codex', true, true), agent('claude-code', false, true)])).toEqual([
+    'codex',
+  ])
 })

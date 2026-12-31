@@ -141,8 +141,9 @@ export async function promptSelect<T>(
 
 /**
  * Multi-choice selector (a styled `@inquirer/prompts` checkbox — space toggles,
- * enter confirms). Pre-check options with `checked: true`. Returns the chosen
- * values, or `undefined` when not interactive.
+ * enter confirms). Pre-check options with `checked: true`. Letters do nothing: a
+ * person who types a name to find it in a long list must not check every option.
+ * Returns the chosen values, or `undefined` when not interactive.
  */
 export async function promptMultiSelect<T>(
   message: string,
@@ -150,7 +151,9 @@ export async function promptMultiSelect<T>(
   gate: PromptGate = {},
 ): Promise<T[] | undefined> {
   if (!canPrompt(gate)) return undefined
-  return ask(() => checkbox({ message, choices }, promptContext()))
+  return ask(() =>
+    checkbox({ message, choices, shortcuts: { all: null, invert: null } }, promptContext()),
+  )
 }
 
 /**

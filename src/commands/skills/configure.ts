@@ -37,7 +37,9 @@ export type SkillConfigureOutcome =
   | { status: 'declined'; state: SkillOnboardingState }
   | { status: 'cancelled' | 'not-due' | 'not-interactive' | 'suppressed' }
 
-function agentChoices(agents: readonly AstraleSkillAgentStatus[]) {
+/** The agents to offer; until one is configured, those found on this computer are checked. */
+export function agentChoices(agents: readonly AstraleSkillAgentStatus[]) {
+  const first = !agents.some((agent) => agent.configured)
   return [...agents]
     .sort(
       (left, right) =>
@@ -47,7 +49,7 @@ function agentChoices(agents: readonly AstraleSkillAgentStatus[]) {
     .map((agent) => ({
       name: `${agent.displayName}${agent.configured ? ' (configured)' : agent.detected ? ' (detected)' : ''}`,
       value: agent.name,
-      checked: agent.configured,
+      checked: agent.configured || (first && agent.detected),
       description: agent.globalSkillsDir,
     }))
 }

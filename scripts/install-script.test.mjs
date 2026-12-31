@@ -32,7 +32,7 @@ function fixture() {
 
   writeFileSync(
     join(payload, 'astrale'),
-    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0-beta.test; exit 0; fi\nprintf "%s\\n" "$*" >> "$ASTRALE_TEST_INVOCATIONS"\n',
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0-beta.test; exit 0; fi\nprintf "%s\\n" "$*" >> "$ASTRALE_TEST_INVOCATIONS"\nif [ -n "${ASTRALE_TEST_TERMINAL:-}" ]; then printf "%s\\n" "$(tty)" > "$ASTRALE_TEST_TERMINAL"; fi\n',
   )
   chmodSync(join(payload, 'astrale'), 0o755)
 
@@ -395,4 +395,28 @@ test('installer refuses a version release that describes another version', (t) =
   assert.match(result.stderr, /describes another version/u)
   assert.ok(urls.slice(1).every((url) => url.includes('/cli/v1.0.0-beta.other/')))
   assert.equal(existsSync(join(target.install, 'astrale')), false)
+})
+
+test('the skills question reads the terminal by its own name, never /dev/tty', (t) => {
+  const owner = fixture()
+  t.after(() => rmSync(owner.root, { recursive: true, force: true }))
+  const { env, invocations } = installEnvironment(owner, platforms[3], 'terminal')
+  delete env.CI
+  delete env.CONTINUOUS_INTEGRATION
+  // The installed binary records the terminal it was given: `tty` says /dev/tty for /dev/tty itself.
+  env.ASTRALE_TEST_TERMINAL = join(owner.root, 'terminal')
+  // As `curl | sh` runs it: the script on standard input, in a session whose terminal is a new one.
+  const session = [
+    'import os, pty, sys',
+    'pid, fd = pty.fork()',
+    'if pid == 0: os.execvp("sh", ["sh", "-c", "cat install.sh | sh"])',
+    'try:',
+    '  while os.read(fd, 1024): pass',
+    'except OSError: pass',
+    'sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))',
+  ].join('\n')
+  const result = spawnSync('python3', ['-c', session], { encoding: 'utf8', env })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(readFileSync(invocations, 'utf8'), 'skills configure --source install\n')
+  assert.match(readFileSync(env.ASTRALE_TEST_TERMINAL, 'utf8'), /^\/dev\/(?:pts\/|ttys)\d+\n$/u)
 })
