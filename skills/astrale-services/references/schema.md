@@ -1,23 +1,47 @@
 # Services contract
 
 Origin `services.astrale.ai`. Operations run on the Admin instance: `astrale call ... --admin`
-(`--admin=<bookmark>` for an explicit Admin target).
+(`--admin=<bookmark>` for an explicit Admin target). An instance that installs Services answers the
+same Methods with `-i <its full domain>` instead.
 
 ## Resources and ownership
 
 | Resource | Contract |
 | --- | --- |
-| `Service` / `CloudflareService` | The stable `(project, environment)` resource; opaque name from the SDK's `serviceName`; its URL serves `current_deployment`. States `active`, `deleting`. Not owner-scoped: another caller never gets its own copy of the same project and environment |
-| `service_owned_by` | Exactly one owner Identity, set on first deploy (the caller by default) and changed only by `transfer` |
+| `Service` / `CloudflareService` | The stable `(project, environment)` resource; its name is given by Services at the first deploy and never chosen; its URL serves `current_deployment`. States `active`, `deleting`. Not owner-scoped: another caller never gets its own copy of the same project and environment |
+| `service_owned_by` | At most one owner, which pays for the Service: on Admin an Organization, set by the first deploy |
+| Access: `read`, `deploy` or `admin` | What one Service gives to one Identity (a person, a group, a service account), one at most; a group's is its members' |
 | `Deployment` / `CloudflareDeployment` | One Worker build and frozen configuration; opaque label over the Service name, build digest and configuration digest; its own URL and, when requested, its own signing identity. States `deploying`, `active`, `failed`, `retiring`, `retired`; retirement is permanent |
-| `deployment_of`, `current_deployment` | A deployment belongs to its Service and inherits its ownership; promotion changes which active deployment the Service serves |
+| `deployment_of`, `current_deployment` | A deployment belongs to its Service and follows its ownership and access; promotion changes which active deployment the Service serves |
 
-- A request names an `owner` only when the caller is or acts as that Identity (`ActAs`).
-- `OwnService` includes authority reached through `extends_with`: a member of an owning group
-  manages the Service, deletion included.
-- Methods are authenticated and enforce ownership. A non-owner gets `SERVICE_NOT_FOUND` /
-  `DEPLOYMENT_NOT_FOUND`; deploying an existing Service owned elsewhere gives
-  `service-owned-elsewhere`. Registering an account grants none of this authority.
+### Who may do what
+
+| Access | Opens |
+| --- | --- |
+| `read` | `list`, `logs`, `schedules`, `secrets` |
+| `deploy` | `read`, and `deploy`, `promote`, `setSecret`, `setSchedule` |
+| `admin` | `deploy`, and `share`, `unshare`, `shares`, `transfer`, `delete`, `CloudflareDeployment.retire` |
+
+- The administrators of the owning Organization administer its Services without being given access. A
+  member creates Services for it and gets `admin` on those; on the others it has only what was shared.
+- The first deploy gives the Service to the caller's only Organization, reached directly or through a
+  group. A caller of several names one as `owner`, else `invalid-deployment` lists their names and
+  ids; a caller of none is refused `invalid-deployment`. A service account the Organization created
+  is not in it by that alone: an administrator adds it as a `member` (Admin's
+  `Organization.grantAccess`).
+- `deploy` access is enough to deploy an existing Service without being in its Organization, which keeps
+  paying.
+- A Service still owned by a person or a group moves to an Organization, chosen the same way, at the
+  next deploy by someone who administers it, or by `transfer`; the owner it leaves keeps `admin`.
+  Until then a caller with only `deploy` is refused `service-owned-elsewhere`.
+- `transfer` gives a Service only to another Organization of the caller.
+- On an instance's own Services any Identity may own a Service: the caller by default, or an `owner`
+  it is or acts as (`ActAs`). Whoever acts as the owner administers the Service.
+- Without any access a Method answers `SERVICE_NOT_FOUND` / `DEPLOYMENT_NOT_FOUND`; with too little,
+  `SERVICE_ACCESS_DENIED` with `{ needed, access }`. `deploy` answers `service-owned-elsewhere` to
+  both.
+- A Service whose owner was deleted takes no deploy until someone with `admin` access transfers it.
+- Registering an account grants none of this authority.
 
 ## Deploy input
 
@@ -37,7 +61,7 @@ is not this contract.
 | `record` | Opaque bytes and media type, present exactly when the configuration requests a record |
 | `readiness` | Optional paths that must answer 200 with the uploaded version's `x-astrale-worker-version` |
 | `promote` | Default `true`; `false` leaves the current deployment unchanged |
-| `owner` | Optional first owner, subject to `ActAs`; a bare Identity node id (no `@`) |
+| `owner` | Optional owner of a Service this deploy creates or moves: on Admin, an Organization of the caller; a bare node id (no `@`). It never moves a Service an Organization owns |
 
 - Services recomputes the build and the address. Runtime settings and secret names enter the label;
   secret values do not.
@@ -68,9 +92,9 @@ reason  = invalid-deployment | address-mismatch | build-mismatch | service-owned
   converges.
 - A JSON response or exit 0 alone does not prove deployment success. The adapter throws
   `ServicesRefusal` on a rejection.
-- An ownership or validation refusal needs corrected intent. On `service-unavailable`, rerun the
-  same release within bounds and its `retryAfter`. Never allocate another
-  project to route around ownership.
+- An ownership, access or validation refusal needs corrected intent. On `service-unavailable`,
+  rerun the same release within bounds and its `retryAfter`. Never allocate another project to route
+  around ownership.
 
 ## Management
 
@@ -80,9 +104,12 @@ reason  = invalid-deployment | address-mismatch | build-mismatch | service-owned
 
 | Receiver | Methods |
 | --- | --- |
-| `CloudflareService` | `promote({label})`, `transfer({owner})`, `setSecret({name,value})`, `secrets({})`, `setSchedule({crons})`, `schedules({})`, `logs({label?,tail?,since?})`, `delete({})` |
+| `CloudflareService` | `promote({label})`, `transfer({owner})`, `share({identity,access})`, `unshare({identity})`, `shares({})`, `setSecret({name,value})`, `secrets({})`, `setSchedule({crons})`, `schedules({})`, `logs({label?,tail?,since?})`, `delete({})` |
 | `CloudflareDeployment` | `retire({})` |
 
+- `share` gives `read`, `deploy` or `admin` in place of the access the Identity had; `identity` is a
+  bare node id. `unshare` takes back that access alone: a group the Identity is in may still let it in.
+  `shares` lists the accesses given, not the owner nor its Organization's administrators.
 - `setSecret` updates the current deployment only. No `deleteSecret`: adding or removing a secret
   name changes the configuration and needs a new deployment; removing a name from a new deployment
   leaves it in older ones.

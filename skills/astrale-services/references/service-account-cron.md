@@ -34,10 +34,9 @@ Worker only for a job that must act as a separate business account with its own 
 
 - Deploying a Worker creates, registers and grants no business account; deleting compute deletes
   none. The deployer's Admin identity and the job's account are independent.
-- The first deploy of `(project, environment)` makes the deployer the owner unless an admitted
-  owner is named; later deploys need `OwnService` (the address is not unique per owner). A group
-  owner works through `extends_with`: its members manage the Service, deletion included
-  ([schema.md](schema.md)).
+- On Admin an Organization owns the Service. The deployer, a person or the service account of a CI,
+  must be a member of the Organization to create it; to deploy an existing one, `deploy` access to it
+  is enough ([schema.md](schema.md#who-may-do-what)). The job's own account needs neither.
 
 ## Prepare the account and job
 
@@ -79,9 +78,8 @@ Session semantics (the scaffold's `openAccount`, built on `register.selfIssuer`,
 
 ## Deploy and verify before scheduling
 
-`npm run deploy -- <environment> [--admin <bookmark>] [--as <identity>] [--no-promote]` from the
-generated project (`@astrale-os/adapter-astrale/services`; the `--instance` flag and owner-scoped
-`serviceKey` do not apply).
+`npm run deploy -- <environment> [--admin <bookmark> | --instance <domain>] [--as <identity>]
+[--no-promote]` from the generated project ([workflows.md](workflows.md#new-generic-worker)).
 
 - `/health` proves the Worker version is ready, not authorization or a business effect. Verify the
   job's real callable under its account, then enable `service.json.crons` and redeploy: a

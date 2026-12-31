@@ -25,8 +25,10 @@ astrale domain install <url> -i acme-dev.eu.astrale.ai   # pin that release on t
   first label of the origin, then f(origin, Environment, content). The same release reuses its
   deployment; other code, another variable or another set of secret names gives another URL.
   Earlier deployments keep serving.
-- A deployment without a version is a preview, installable by URL only. Hosts keep every deployment
-  until its owner retires it: no expiry, no retention.
+- A deployment without a version is a preview, installable by URL only. Admin's Services keep every
+  deployment until an administrator of its Service retires it. An instance's own Services keep two
+  per Service, plus those an install replaced in the last 7 days (8 at most): a new deploy retires
+  the oldest unused one, or is refused `deployment-conflict` when both are in use.
 - The URL is a pin: the CLI reads the release it serves and pins its release digest; the Kernel
   refuses any other (`SCHEMA_REVISION_CONFLICT`) and installs only a DomainRelease v4. New code
   reaches an Instance only through an install of its new URL or version.
@@ -101,10 +103,15 @@ Every Environment deploys as the authenticated `astrale` CLI identity (`--as`). 
 deploy creates its Service. On Admin's Services an Organization owns every Service and pays for
 it: the one the Environment names (`astrale({ organization: '<id>' })`, which the deploying identity
 must belong to), or that identity's only Organization; an identity of several Organizations without
-`organization` is refused, with their ids. A Service still owned by a person or a Group moves to
-that Organization at its next deploy. An identity that neither owns nor acts as the owner
-(`extends_with`) is refused `service-owned-elsewhere`; the Service's `transfer` Method
-(`{ "owner" }`) gives it to another owner.
+`organization` is refused, with their ids, and an identity of none is refused. A Service still owned
+by a person or a Group moves to that Organization at its next deploy by an identity that administers
+it.
+
+The Organization's administrators, and the member who created the Service, administer it. Any other
+identity, in the Organization or not (a CI), deploys it once the Service's `share` Method gave it
+`deploy`, and is refused `service-owned-elsewhere` otherwise. `transfer` (`{ "owner" }`) gives the
+Service to another Organization of the caller. Every access and refusal: `astrale-services`,
+[Who may do what](../../astrale-services/references/schema.md#who-may-do-what).
 
 ## Branch by branch
 
@@ -271,8 +278,9 @@ call targets. `callTarget.service` names the owning
 `@<serviceId>::services.astrale.ai:class.CloudflareService`, whose `setSecret` changes **only the
 Service's current deployment**, even when selected from a historical row. `callTarget.path` names a
 `CloudflareDeployment` (retirement; no `setSecret`). Call on the Admin instance (`--admin`, or
-`--admin=<bookmark>` when `callTarget.admin` names one) as the Service owner or an identity
-authorized to act as it; `SERVICE_NODE_ID` is the part of `callTarget.service` between `@` and `::`:
+`--admin=<bookmark>` when `callTarget.admin` names one) as an identity with `deploy` or `admin`
+access to the Service (retirement needs `admin`); `SERVICE_NODE_ID` is the part of
+`callTarget.service` between `@` and `::`:
 
 ```sh
 astrale-domain list --environment production --json

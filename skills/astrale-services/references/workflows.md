@@ -20,11 +20,16 @@ npm --prefix nightly-report install
   environment; the two never merge.
 
 ```sh
-npm run deploy -- production [--admin <bookmark>] [--as <identity>] [--no-promote]
+npm run deploy -- production [--admin <bookmark> | --instance <domain>] [--as <identity>] [--no-promote]
 ```
 
 - Builds and deploys through Admin's Services, then, when promoting, replaces the Service's crons
   with `service.json`'s set. `--no-promote` leaves routing and crons unchanged.
+- `--instance` takes an instance's full domain (`acme.eu.astrale.ai`) and deploys to the Services
+  installed there instead of Admin's; operate that Service with `-i <domain>` in place of `--admin`.
+- On Admin the first deploy gives the Service to your only Organization. In several, the scaffold is
+  refused with their ids: add `owner: '<organization-id>'` to what `serviceDeployment` returns in
+  `scripts/service.mjs` ([who may do what](schema.md#who-may-do-what)).
 - Prints the Service and deployment ids, label, URL, current status and secret-write status. Read
   both the deployment and the schedule outcome: a created Worker does not prove the schedule
   succeeded.
@@ -67,8 +72,9 @@ console.log({ state, serviceId: deployment.serviceId, deploymentId: deployment.i
 
 ## Inspect and operate
 
-Calls target Admin. A canonical path is `@` + the returned bare node id; never a slug or a computed
-id.
+Calls target Admin, as an identity with the access each Method needs
+([schema.md](schema.md#who-may-do-what)). A canonical path is `@` + the returned bare node id; never
+a slug or a computed id.
 
 ```sh
 SERVICE_PATH='@<returned-service-id>'
@@ -116,11 +122,13 @@ astrale call "${SERVICE_PATH}::services.astrale.ai:class.CloudflareService.metho
   ([service-account-cron.md](service-account-cron.md)).
 - Keep bounded evidence; never log secret or business payloads.
 
-### Ownership, View, retirement, deletion
+### Access, ownership, View, retirement, deletion
 
 ```sh
+astrale call "${SERVICE_PATH}::services.astrale.ai:class.CloudflareService.method.share" \
+  --admin --data '{"identity":"<identity-id>","access":"deploy"}' --json
 astrale call "${SERVICE_PATH}::services.astrale.ai:class.CloudflareService.method.transfer" \
-  --admin --data '{"owner":"<new-owner-id>"}' --json
+  --admin --data '{"owner":"<organization-id>"}' --json
 astrale view /:services.astrale.ai:view.application -i <admin-bookmark>
 astrale call "${DEPLOYMENT_PATH}::services.astrale.ai:class.CloudflareDeployment.method.retire" \
   --admin --data '{}' --json
@@ -128,8 +136,10 @@ astrale call "${SERVICE_PATH}::services.astrale.ai:class.CloudflareService.metho
   --admin --data '{}' --json
 ```
 
-- `transfer` needs authority over the Service and the new owner; `owner` is a bare node id (no
-  `@`), and the result formats it as a Path.
+- `share` lets someone outside the Organization, or a member who did not create the Service, use it:
+  `read`, `deploy` (a CI, for example) or `admin`. `unshare` and `shares` undo and list it.
+- `transfer` needs `admin` on the Service and goes only to another Organization of yours; `owner` is
+  a bare node id (no `@`), and the result formats it as a Path.
 - The View belongs to the Domain and takes no Service target. `view -i` needs an actual Admin
   bookmark; it is distinct from `call --admin`.
 - Run only the requested lifecycle operation. Retirement permanently withdraws one deployment; the

@@ -8,7 +8,9 @@ infrastructure job: [workflows.md](workflows.md). A job the Domain runs at fixed
 1. Inspect the source, identify the Function contracts and run the project's tests. Author the
    Domain with its pinned SDK and configuration (`astrale-domain` skill).
 2. Configure a Project Environment with `astrale()` from `@astrale-os/adapter-astrale`. An
-   Environment holds deployment configuration and secrets; it names no consumer Kernel.
+   Environment holds deployment configuration and secrets; it names no consumer Kernel. The
+   Organization that owns the Service, and who may deploy it:
+   [deployment](../../astrale-domain/references/deployment.md#who-owns-a-development-instance).
 3. `astrale-domain deploy <environment>` (or the project's deploy script). The adapter sends a
    canonical Worker deployment request to Admin's Services and verifies the served Domain release.
    Keep the immutable URL and the release and build digests from `DeployResultV1`, which carries no
