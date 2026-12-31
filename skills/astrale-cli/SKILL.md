@@ -248,5 +248,6 @@ astrale issue "Factual title" --body "$BODY" --project ./orders -i acme.eu.astra
   operator before you run it on a large instance.
 - `IDP_SESSION_COPIED`: a copied `ASTRALE_HOME` cannot refresh another home's sign-in. Give each
   home its own `astrale auth login`.
+- `IDP_SESSION_RETIRED`: the sign-in dates from an older CLI. Run the `astrale auth login` it names.
 - State lives under `ASTRALE_HOME` (default `~/.astrale`). Its `exchange/` and `session/` files are
   caches: deleting them costs a re-read, not access.

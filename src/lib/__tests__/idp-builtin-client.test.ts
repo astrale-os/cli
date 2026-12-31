@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { tokenEndpoint } from './idp.fixture'
 
 /** The environment's default application, which the CLI used before it had its own. */
-const LEGACY = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
+const RETIRED = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
 /** The CLI's own WorkOS application. */
 const CLI = 'client_01M9T693EA51X8V0WJA855VWWY'
 
@@ -29,11 +29,11 @@ describe('the built-in WorkOS IdP client', () => {
     expect(await runDriver('config', { ASTRALE_WORKOS_CLIENT_ID: 'client_other' })).toEqual({
       clientId: 'client_other',
     })
-    expect(await runDriver('config', { WORKOS_CLIENT_ID: LEGACY })).toEqual({ clientId: CLI })
+    expect(await runDriver('config', { WORKOS_CLIENT_ID: RETIRED })).toEqual({ clientId: CLI })
   })
 
   test('the built-in IdP an earlier CLI saved with the default application moves to the CLI', async () => {
-    await writeBuiltin('https://api.workos.com', LEGACY)
+    await writeBuiltin('https://api.workos.com', RETIRED)
     expect(await runDriver('config')).toEqual({ clientId: CLI })
   })
 
@@ -53,19 +53,26 @@ describe('the built-in WorkOS IdP client', () => {
     afterEach(() => server.stop())
 
     test('the client the session names', async () => {
-      await writeSession({ clientId: LEGACY })
-      expect(await runDriver('refresh')).toEqual({ clientId: LEGACY })
-      expect(server.forms.at(-1)?.get('client_id')).toBe(LEGACY)
+      await writeSession({ clientId: 'client_chosen' })
+      expect(await runDriver('refresh')).toEqual({ clientId: 'client_chosen' })
+      expect(server.forms.at(-1)?.get('client_id')).toBe('client_chosen')
     })
 
-    test('the default application for a session saved before sessions named theirs', async () => {
-      await writeSession({})
-      expect(await runDriver('refresh')).toEqual({ clientId: LEGACY })
-      expect(server.forms.at(-1)?.get('client_id')).toBe(LEGACY)
+    test.each([
+      ['names the retired application', { clientId: RETIRED }],
+      ['was saved before sessions named theirs', {}],
+    ])('a session that %s asks for a new login and sends nothing', async (_, session) => {
+      await writeSession(session)
+      expect(await runDriver('refresh')).toEqual({
+        code: 'IDP_SESSION_RETIRED',
+        hint: 'Run: astrale auth login --name alice',
+        classification: 'session-ended',
+      })
+      expect(server.forms).toHaveLength(0)
     })
 
     test('a new login under its name moves to the CLI, another client is kept', async () => {
-      await writeSession({ clientId: LEGACY })
+      await writeSession({ clientId: RETIRED })
       expect(await runDriver('login')).toEqual({ clientId: CLI })
       expect(server.forms.at(-1)?.get('client_id')).toBe(CLI)
 
