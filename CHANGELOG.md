@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.255](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.254...cli/v1.0.0-beta.255) (2026-12-31)
+
+
+### Bug Fixes
+
+* **commands:** list and open the Views of Admin as the person, not as its Domain ([#1327](https://github.com/astrale-os/cli/issues/1327)) ([86387a2](https://github.com/astrale-os/cli/commit/86387a292674bcc9afa49041b71e593846b06991))
+
 ## [1.0.0-beta.254](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.253...cli/v1.0.0-beta.254) (2026-12-31)
 
 
