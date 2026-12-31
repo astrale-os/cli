@@ -1,5 +1,13 @@
 import { ResponseError } from '@astrale-os/sdk/client'
 import { describe, expect, mock, test } from 'bun:test'
+import {
+  calculateJwkThumbprint,
+  createLocalJWKSet,
+  exportJWK,
+  generateKeyPair,
+  jwtVerify,
+  type JWK,
+} from 'jose'
 
 import type { IdentityExport, RootIdentityRecipientContext } from '../../identity'
 
@@ -36,16 +44,23 @@ const transfer = {
   jwe: 'a.b.c.d.e',
 } as const
 
-const envelope = {
+const pair = async (kid: string) => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true })
+  return {
+    privateJwk: { ...(await exportJWK(privateKey)), alg: 'ES256', kid },
+    publicJwk: { ...(await exportJWK(publicKey)), alg: 'ES256', kid },
+  }
+}
+
+const envelope: IdentityExport = {
   version: 2,
   subject: transfer.subject,
   mode: 'local',
   kid: 'kernel-key',
   issuer: instance.issuer,
   registrations: {},
-  privateJwk: { kty: 'EC', d: 'private' },
-  publicJwk: { kty: 'EC', x: 'public' },
-} satisfies IdentityExport
+  ...(await pair('kernel-key')),
+}
 
 describe('Instance root identity import', () => {
   /** An import whose every boundary answers for a ready, live Instance unless overridden. */
@@ -63,7 +78,7 @@ describe('Instance root identity import', () => {
         createdAt: '2026-09-02T00:00:00.000Z',
       }),
       checkIssuer: async () => ({ issuer: instance.issuer, keys: [envelope.publicJwk] }),
-      thumbprint: async () => envelope.subject,
+      kernelKnows: async () => true,
       clearCaches: async () => {},
       ...overrides,
     })
@@ -113,6 +128,46 @@ describe('Instance root identity import', () => {
       defaultIdentity: 'workos-owner',
       activateWhenEmpty: false,
     })
+  })
+
+  /** A live Instance: the keys it publishes, and the one name it accepts their signatures under. */
+  const live = (name: string, keys: readonly JWK[]) => ({
+    checkIssuer: async () => ({ issuer: instance.issuer, keys: [...keys] }),
+    kernelKnows: async (kernel: string, credential: string) =>
+      jwtVerify(credential, createLocalJWKSet({ keys: [...keys] }), {
+        issuer: kernel,
+        audience: kernel,
+        subject: name,
+      }).then(
+        () => true,
+        () => false,
+      ),
+  })
+
+  test('imports the key and the name the live Instance has, whether or not the name is its fingerprint', async () => {
+    const other = await pair('other-key')
+    const fingerprint = await calculateJwkThumbprint(envelope.publicJwk, 'sha256')
+    for (const subject of [fingerprint, await calculateJwkThumbprint(other.publicJwk), 'root']) {
+      const result = await importing({
+        decode: async () => ({ ...envelope, subject }),
+        ...live(subject, [other.publicJwk, envelope.publicJwk]),
+      })
+      expect(result.verification).toBe('live-jwks')
+    }
+  })
+
+  test('installs nothing under the name of another Instance, or with a key this one does not publish', async () => {
+    const importIdentity = mock(async () => ({ subject: '', createdAt: '' }))
+    for (const [answers, message] of [
+      [live('another-name', [envelope.publicJwk]), 'does not accept the name'],
+      [live(envelope.subject, [(await pair('kernel-key')).publicJwk]), 'does not publish'],
+    ] as const) {
+      await expect(importing({ importIdentity, ...answers })).rejects.toMatchObject({
+        code: 'INVALID_ROOT_IDENTITY_TRANSFER',
+        message: expect.stringContaining(message),
+      })
+    }
+    expect(importIdentity).not.toHaveBeenCalled()
   })
 
   test('falls back to the authenticated Host transfer while a ready issuer is offline', async () => {

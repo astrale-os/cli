@@ -13,14 +13,17 @@ import {
 } from '../root-transfer'
 
 describe('Instance root identity transfer', () => {
-  test('decrypts a version 1 Host-sealed exact identity export bound to its Admin request', async () => {
+  test.each([
+    { name: 'the fingerprint of its key', named: undefined },
+    { name: 'another one', named: 'instance-name' },
+  ])('decrypts a version 1 Host-sealed export whose name is $name', async ({ named }) => {
     const recipient = await createRootIdentityRecipient('classic')
     if (isHybridRecipient(recipient)) throw new Error('expected a classic recipient')
     const signing = await generateKeyPair('ES256', { extractable: true })
     const privateJwk = await exportJWK(signing.privateKey)
     const publicJwk = await exportJWK(signing.publicKey)
     publicJwk.kid = privateJwk.kid = 'kernel-signing-key'
-    const subject = await calculateJwkThumbprint(publicJwk, 'sha256')
+    const subject = named ?? (await calculateJwkThumbprint(publicJwk, 'sha256'))
     const scope = {
       instance: '@admin-instance',
       issuer: 'https://demo.example.test/api',
@@ -77,6 +80,14 @@ describe('Instance root identity transfer', () => {
         recipient,
         scope,
       ),
+    ).rejects.toMatchObject({ code: 'INVALID_ROOT_IDENTITY_TRANSFER' })
+    // The name announced beside the sealed export must be the one sealed in it.
+    const other = 'name-of-another-instance'
+    await expect(
+      decodeRootIdentityTransfer({ ...transfer, subject: other }, recipient, {
+        ...scope,
+        subject: other,
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_ROOT_IDENTITY_TRANSFER' })
   })
 

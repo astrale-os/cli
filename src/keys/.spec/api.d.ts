@@ -59,6 +59,15 @@ export function importKeypair(
 
 export function removeKeypair(subject: string, keysDir?: string): Promise<void>
 
+/** Sign as an identity whose key need not be stored here. */
+export function signIdentityCredential(options: {
+  readonly privateJwk: JWK
+  readonly kid: string
+  readonly issuer: string
+  readonly subject: string
+  readonly audience: string
+}): Promise<string>
+
 export function signAs(
   subject: string,
   keysDir: string | undefined,

@@ -1,8 +1,8 @@
 import type { ConnectionOptions, ConnectionTarget } from './target'
 
-import { AuthError } from '../errors'
+import { AstraleError, AuthError } from '../errors'
 import { getDefault, getIdentity, type Identity } from '../identity/registry'
-import { signAs } from '../keys/index'
+import { readKeypair, signAs } from '../keys/index'
 import { UNREGISTERED_ISSUER, type AstraleConfig } from '../lib/config'
 import {
   accessTokenForAudience,
@@ -14,6 +14,8 @@ import {
   readIdpSession,
 } from '../lib/idp/provider'
 import { ensureFreshSession, IdpSessionCopiedError } from '../lib/idp/session'
+import { domainOf } from '../lib/instance/address'
+import { checkIssuerReachability, publishesKey, type FetchLike } from '../lib/meta'
 import { KEYS_DIR } from '../state/index'
 
 /** The stable (issuer, subject) of the selected source identity, as the exchange cache keys it. */
@@ -180,6 +182,37 @@ function resolveCredentialHint(
     return `Check bookmark default identity "${opts.defaultIdentity}". Available identities: astrale identity list`
   }
   return 'Run `astrale identity create <name>` to set up keys'
+}
+
+/**
+ * The reason a Kernel refused an identity that signs as that Kernel itself: it changed its key since
+ * the identity was exported. Undefined when the Kernel still publishes the key, or cannot tell.
+ */
+export async function outdatedIdentity(
+  opts: Pick<ConnectionOptions, 'as'>,
+  target: ConnectionTarget,
+  fetch: FetchLike,
+  cause: unknown,
+): Promise<AstraleError | undefined> {
+  const issuer = target.kernelIssuer
+  try {
+    const identity = await selectIdentity(opts.as ?? target.defaultIdentity)
+    const { name, source, registrations } = identity
+    if (source === 'idp' || (registrations?.[issuer]?.iss ?? identity.issuer) !== issuer) {
+      return undefined
+    }
+    const { publicJwk } = await readKeypair(identity.subject)
+    const { keys } = await checkIssuerReachability(issuer, issuer, fetch)
+    if (await publishesKey(keys, publicJwk)) return undefined
+    return new AstraleError(
+      'IDENTITY_OUTDATED',
+      `Identity "${name}" is out of date: ${issuer} no longer uses the key it was exported with.`,
+      `Import it again with \`astrale instance root import ${domainOf(target.url)}\`, or from a new export.`,
+      { cause },
+    )
+  } catch {
+    return undefined
+  }
 }
 
 function systemIdentityIssuer(identity: Identity, audience: string, config: AstraleConfig): string {

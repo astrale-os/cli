@@ -9,6 +9,9 @@ terminates.
 A key identity signs the `(iss, sub)` its registration holds for the exact source Kernel issuer,
 else its own issuer. One left with only the unconfigured CLI issuer, whose reserved `.invalid` name
 no Kernel can resolve, is refused before any request, naming the Kernel whose registration it lacks.
+An identity that signs as the target Kernel itself is out of date once that Kernel no longer
+publishes its key. The CLI looks only after the Kernel refused it, so a command that succeeds pays
+nothing.
 
 When a target also names an exact Domain issuer, or the origin of an installed Domain, the connection
 owner obtains a Domain token through the Kernel Client's `session.exchange(issuer)`, which runs the
