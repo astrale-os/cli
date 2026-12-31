@@ -15,7 +15,8 @@ export function visibleWidth(s: string): number {
 
 /** An account the way a mail client shows one: `Name <email>`, or whichever of the two is known. */
 export function mailbox(profile: IdentityProfile): string {
-  if (profile.name === undefined) return profile.email ?? ''
+  // WorkOS gives an account without a name its email as one.
+  if (profile.name === undefined || profile.name === profile.email) return profile.email ?? ''
   return profile.email === undefined ? profile.name : `${profile.name} <${profile.email}>`
 }
 

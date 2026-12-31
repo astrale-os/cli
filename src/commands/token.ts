@@ -125,7 +125,11 @@ Examples:
       description: 'Token audience (default: target Kernel issuer)',
     },
     { flags: '--ttl <sec>', description: 'TTL in seconds (default: 240)' },
-    { flags: '--for <identity>', description: 'Mint the token for this identity (alias of --as)' },
+    {
+      flags: '--for <identity>',
+      description: 'Mint the token for this identity (alias of --as)',
+      identity: true,
+    },
   ],
   action: async (opts) => {
     await tokenCommand(opts as Parameters<typeof tokenCommand>[0])

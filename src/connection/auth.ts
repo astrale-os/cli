@@ -202,7 +202,7 @@ async function resolveIdpAccessToken(
   } catch (e) {
     if (e instanceof IdpSessionMissingError) {
       throw new AuthError(
-        `No cached IdP session for "${identityName}". Run: astrale auth login --idp ${identity.idp ?? '<idp>'}`,
+        `No cached IdP session for "${identityName}". Run: astrale auth login --name ${identityName} --idp ${identity.idp ?? '<idp>'}`,
       )
     }
     // Without a refresh token the session cannot mint another audience than its own.

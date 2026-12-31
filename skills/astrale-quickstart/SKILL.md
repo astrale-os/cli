@@ -83,7 +83,7 @@ The start prompt may name the account to use ("Sign the CLI in as lea@acme.com")
 Look at who is signed in first: `astrale whoami --json` gives the current account as `profile.email` (`NO_IDENTITY`: nobody).
 
 - It is that account (compare without case): go on to the instance, no sign-in needed.
-- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list` (leave `--email` out when the prompt names no account):
+- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list` (when the prompt names no account, leave `--email` out if nobody is signed in, else ask the person for it: the CLI then requires it, `IDP_ACCOUNT_REQUIRED`):
 
 ```sh
 astrale auth login --email <email>
@@ -101,6 +101,7 @@ astrale auth login --email <email> --name <name> --no-use
 Run it in the background (or with a timeout of 10 minutes or more), read the link and the code from its output as soon as they appear, give both to the person, with the email to sign in with when the prompt names it, ask them to sign in, and wait for the command to end.
 Without a terminal, the link and the code go to stderr.
 
+A name keeps the account it holds: signing in under it with another one is refused (`IDENTITY_ACCOUNT_CONFLICT`); use another `--name`, never `--replace` unless the person asks for it.
 With `--email`, the CLI refuses any other account (`IDP_ACCOUNT_MISMATCH`) and saves nothing: say which account signed in and which one is expected, and run the same command again, with the link opened in a private window. Do not go on with another account and do not try other instances.
 An older CLI has no `--email`: update it (`astrale update`), or check `profile.email` in `astrale identity list --json` after the sign-in.
 Once the added identity is the right one, pass `--as <slug>` to every command that reaches the instance, the deploy included (`pnpm run deploy <environment> --as <slug>`): the person's active account stays as it was. Without `--as`, a command uses the active one.
