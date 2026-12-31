@@ -26,7 +26,7 @@ import {
 import { fetchWithCaFile } from '../lib/ca-fetch'
 import { readConfig } from '../lib/config'
 import { type ManagedInstance } from '../lib/instance/target'
-import { fetchKernelBehind } from '../lib/meta'
+import { fetchKernelBehind, type FetchLike } from '../lib/meta'
 import { log } from '../lib/terminal/log'
 import { isMachine } from '../lib/terminal/output'
 import {
@@ -35,7 +35,7 @@ import {
   type InstallationCache,
 } from '../state/installations'
 import { SESSION_ROUTE_STORE } from '../state/session-routes'
-import { bindCredentialIdentity } from './auth'
+import { bindCredentialIdentity, outdatedIdentity } from './auth'
 import { callableOrigin, resolveCallableTarget, withCallableIssuer } from './callable-target'
 import { announceCaller, callerChoice } from './caller'
 import {
@@ -44,6 +44,7 @@ import {
   type CredentialPrincipal,
   validateCredentialSelection,
 } from './credential'
+import { failureOf } from './effect'
 import { createInstalledIssuer, type InstalledIssuer } from './installed-issuer'
 import { credentialRefused } from './reasons'
 import { resendingClients } from './resend'
@@ -295,8 +296,15 @@ async function runResolvedClientSession<Value>(
       await installations?.delete(target.kernelIssuer, remembered).catch(() => undefined)
     }
     await installed?.failed()
-    if (error instanceof Error) (error as Error & { url?: string }).url = target.url
-    throw error
+    const outdated =
+      options.creds === undefined &&
+      options.anonymous !== true &&
+      credentialRefused(failureOf(error))
+        ? await outdatedIdentity(options, target, targetFetch(target), error)
+        : undefined
+    const failure = outdated ?? error
+    if (failure instanceof Error) (failure as Error & { url?: string }).url = target.url
+    throw failure
   } finally {
     connection.close()
   }
@@ -411,6 +419,10 @@ export function commandWait(
   return { wait: { waitMs: left }, options: { timeoutMs: left } }
 }
 
+function targetFetch(target: ConnectionTarget): FetchLike {
+  return target.caFile === undefined ? globalThis.fetch : fetchWithCaFile(target.caFile)
+}
+
 function openConnection(
   target: ConnectionTarget,
   timeoutMs: number,
@@ -420,7 +432,7 @@ function openConnection(
   installed?: InstalledIssuer,
   selectedPrincipal?: (principal: CredentialPrincipal) => void,
 ): OwnedConnection {
-  const fetch = target.caFile === undefined ? globalThis.fetch : fetchWithCaFile(target.caFile)
+  const fetch = targetFetch(target)
   let principal: CredentialPrincipal | undefined
   const auth = createCliCredential(
     target,

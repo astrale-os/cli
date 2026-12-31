@@ -10,11 +10,11 @@
  * outside this issuer-connectivity helper.
  */
 
-import type { JWK } from 'jose'
+import { calculateJwkThumbprint, type JWK } from 'jose'
 
 import { IssuerUnreachableError } from '../errors'
 
-type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 type DiscoveryDocument = {
   /** OIDC issuer URL. */
@@ -124,4 +124,13 @@ export async function checkIssuerReachability(
   if (jwks.keys.length === 0)
     throw new IssuerUnreachableError(discovery.jwksUri, 'no keys published')
   return { issuer: discovery.issuer, keys: jwks.keys }
+}
+
+/** Whether `key` is one of the `published` ones. A published key of a kind unknown here is another. */
+export async function publishesKey(published: readonly JWK[], key: JWK): Promise<boolean> {
+  const thumbprint = await calculateJwkThumbprint(key, 'sha256')
+  const others = await Promise.all(
+    published.map((each) => calculateJwkThumbprint(each, 'sha256').catch(() => undefined)),
+  )
+  return others.includes(thumbprint)
 }

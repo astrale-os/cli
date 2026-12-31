@@ -123,10 +123,6 @@ export async function decodeRootIdentityTransfer(
   ) {
     throw invalidTransfer('The Instance root identity export does not match its transfer scope.')
   }
-  const subject = await calculateJwkThumbprint(envelope.publicJwk, 'sha256').catch(() => '')
-  if (subject !== scope.subject) {
-    throw invalidTransfer('The Instance root identity subject does not match its public key.')
-  }
   return envelope
 }
 

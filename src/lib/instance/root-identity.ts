@@ -1,7 +1,6 @@
 import type { JWK } from 'jose'
 
 import { ResponseError } from '@astrale-os/sdk/client'
-import { calculateJwkThumbprint } from 'jose'
 
 import type { InstanceInfo, RootIdentityRecipient } from '../../admin/instance'
 import type { AdminConnectionOptions } from '../../connection'
@@ -22,9 +21,11 @@ import {
   isHybridRecipient,
   readIdentities,
 } from '../../identity'
+import { signIdentityCredential } from '../../keys/index'
 import { ExchangeCredentialCache, SESSION_ROUTE_STORE } from '../../state'
+import { kernelKnows } from '../admin/activation'
 import { retrieveOwnedInstanceRootIdentity } from '../admin/instances'
-import { checkIssuerReachability } from '../meta'
+import { checkIssuerReachability, publishesKey } from '../meta'
 import { log } from '../terminal/log'
 import { upsertManagedBookmark } from './bookmarks'
 
@@ -63,7 +64,7 @@ interface Dependencies {
   readonly readIdentities: typeof readIdentities
   readonly importIdentity: typeof importIdentity
   readonly checkIssuer: typeof checkIssuerReachability
-  readonly thumbprint: (key: JWK) => Promise<string>
+  readonly kernelKnows: typeof kernelKnows
   readonly bookmark: typeof upsertManagedBookmark
   readonly clearCaches: () => Promise<void>
   readonly warn: (message: string) => void
@@ -76,7 +77,7 @@ const defaults: Dependencies = {
   readIdentities,
   importIdentity,
   checkIssuer: checkIssuerReachability,
-  thumbprint: (key) => calculateJwkThumbprint(key, 'sha256'),
+  kernelKnows,
   bookmark: upsertManagedBookmark,
   clearCaches: async () => {
     await new ExchangeCredentialCache().clear()
@@ -123,7 +124,7 @@ export async function importInstanceRootIdentity(
     subject: retrieved.transfer.subject,
   })
   const envelope = await deps.decode(retrieved.transfer, recipient, scope)
-  const verification = await verifyPublishedIdentity(retrieved.instance, envelope, deps)
+  const verification = await verifyLiveIdentity(retrieved.instance, envelope, deps)
 
   const name = `${retrieved.instance.slug}-root`
   const store = await deps.readIdentities()
@@ -162,26 +163,41 @@ export async function importInstanceRootIdentity(
   })
 }
 
-async function verifyPublishedIdentity(
+/**
+ * Ask the live Instance whether the identity is its own. Its name says nothing about its key, so
+ * each is checked: the Instance publishes the key, and accepts what that key signs under that name.
+ */
+async function verifyLiveIdentity(
   instance: InstanceInfo,
   envelope: IdentityExport,
-  dependencies: Pick<Dependencies, 'checkIssuer' | 'thumbprint'>,
+  dependencies: Pick<Dependencies, 'checkIssuer' | 'kernelKnows'>,
 ): Promise<RootIdentityVerification> {
-  if (instance.state !== 'ready' || instance.issuer === undefined) return 'host-sealed'
+  const { issuer } = instance
+  if (instance.state !== 'ready' || issuer === undefined) return 'host-sealed'
   let keys: JWK[]
   try {
-    keys = (await dependencies.checkIssuer(instance.url, instance.issuer)).keys
+    keys = (await dependencies.checkIssuer(instance.url, issuer)).keys
   } catch (error) {
     if (error instanceof IssuerUnreachableError) return 'host-sealed'
     throw error
   }
-  const subjects = await Promise.all(
-    keys.map((key) => dependencies.thumbprint(key).catch(() => undefined)),
-  )
-  if (!subjects.includes(envelope.subject)) {
+  if (!(await publishesKey(keys, envelope.publicJwk))) {
     throw new AstraleError(
       'INVALID_ROOT_IDENTITY_TRANSFER',
       'The live Instance JWKS does not publish the retrieved root identity.',
+    )
+  }
+  const credential = await signIdentityCredential({
+    privateJwk: envelope.privateJwk,
+    kid: envelope.kid ?? `${envelope.subject}-key`,
+    issuer,
+    subject: envelope.subject,
+    audience: issuer,
+  })
+  if (!(await dependencies.kernelKnows(issuer, credential, AbortSignal.timeout(15_000)))) {
+    throw new AstraleError(
+      'INVALID_ROOT_IDENTITY_TRANSFER',
+      'The live Instance does not accept the name of the retrieved root identity.',
     )
   }
   return 'live-jwks'

@@ -56,6 +56,18 @@ export const CLI_CONNECTION_DOMAIN_EXCHANGE = defineLaw({
   ],
 })
 
+export const CLI_CONNECTION_OUTDATED_IDENTITY = defineLaw({
+  id: 'CLI-CONNECTION-OUTDATED-IDENTITY',
+  statement:
+    'WHEN a Kernel refuses with 2002 a stored key identity that signs as that Kernel itself, and the Kernel no longer publishes its key, the CLI MUST fail with IDENTITY_OUTDATED naming the identity; when the key is still published or the Kernel does not answer, the refusal stands unchanged.',
+  tests: [
+    {
+      file: '__tests__/outdated-identity.test.ts',
+      id: 'TEST-CLI-CONNECTION-NAMES-OUTDATED-IDENTITY',
+    },
+  ],
+})
+
 export const CLI_CONNECTION_SOURCE_CREDENTIAL = defineLaw({
   id: 'CLI-CONNECTION-SOURCE-CREDENTIAL',
   statement:

@@ -565,7 +565,7 @@ function rootIdentityTransfer(input: unknown): RootIdentityTransfer {
   ) {
     throw new TypeError('Admin root identity transfer is invalid.')
   }
-  const subject = p256Member(value.subject, 'Admin root identity subject')
+  const subject = requiredString(value.subject, 'Admin root identity subject')
   const recipientThumbprint = p256Member(value.recipientThumbprint, 'Admin root identity recipient')
   const jwe = requiredString(value.jwe, 'Admin root identity JWE')
   // A version 2 header carries an ML-KEM-1024 ciphertext, and an ML-DSA root key is larger.

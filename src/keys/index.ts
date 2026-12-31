@@ -7,7 +7,7 @@ export {
   readKeypair,
   removeKeypair,
 } from './pair'
-export { signAs } from './credential'
+export { signAs, signIdentityCredential } from './credential'
 export {
   DEFAULT_SIGNING_ALGORITHM,
   SIGNING_ALGORITHMS,

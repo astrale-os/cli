@@ -30,6 +30,11 @@ directly to the `platform-manager` Kernel, and reaches a child only through a ma
 child-audience Management carrier. The carrier's outer subject is not the child's effective
 principal; authenticated child `Identity.whoami` owns that projection.
 
+An Instance's root identity has a name and a key, and neither is derived from the other: an Instance
+may keep its name when its key changes. A retrieved root identity must carry the name announced with
+it and a matching keypair. A live Instance must also publish that key and accept what it signs under
+that name before anything is installed.
+
 Identity registration prepares a primary self credential and a Register request for an explicit
 existing Node. It never allocates a Node or changes business properties. Direct registration
 submits it to Kernel Auth under the selected caller's authority. An
