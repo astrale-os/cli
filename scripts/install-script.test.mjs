@@ -32,7 +32,7 @@ function fixture() {
 
   writeFileSync(
     join(payload, 'astrale'),
-    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0-beta.test; exit 0; fi\nprintf "%s\\n" "$*" >> "$ASTRALE_TEST_INVOCATIONS"\nif [ -n "${ASTRALE_TEST_TERMINAL:-}" ]; then tty > "$ASTRALE_TEST_TERMINAL"; fi\n',
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0-beta.test; exit 0; fi\nprintf "%s\\n" "$*" >> "$ASTRALE_TEST_INVOCATIONS"\nif [ -n "${ASTRALE_TEST_TERMINAL:-}" ]; then printf "%s\\n" "$(tty)" > "$ASTRALE_TEST_TERMINAL"; fi\n',
   )
   chmodSync(join(payload, 'astrale'), 0o755)
 
