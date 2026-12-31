@@ -45,6 +45,42 @@ test('selects callable authority only for registration via a callable', async ()
 })
 
 test.each([
+  { sdk: 'accepts', asked: { connected: 1, refusal: null } },
+  { sdk: 'refuses', asked: { connected: 0, refusal: 'UNSUPPORTED_KEY_ALGORITHM' } },
+])(
+  'a new identity is ES384 unless ML-DSA is asked for, with an SDK that $sdk ML-DSA keys',
+  async ({ sdk, asked }) => {
+    const root = await mkdtemp(join(tmpdir(), 'astrale-key-admission-'))
+    temporaryRoots.push(root)
+    const child = Bun.spawn(['bun', join(import.meta.dir, 'fixtures/sdk-key-admission.ts'), sdk], {
+      env: { ...process.env, ASTRALE_HOME: root, NO_UPDATE_NOTIFIER: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [exit, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    expect(exit, stderr).toBe(0)
+    const keyOf = async (name: string) =>
+      JSON.parse(await readFile(keypairPaths(name, join(root, 'keys')).publicPath, 'utf8'))
+    expect(await keyOf('plain')).toMatchObject({ kty: 'EC', crv: 'P-384', alg: 'ES384' })
+    expect(await keyOf('asked')).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87' })
+    expect(
+      stdout
+        .trim()
+        .split('\n')
+        .slice(-2)
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      { name: 'plain', connected: 1, refusal: null },
+      { name: 'asked', ...asked },
+    ])
+  },
+)
+
+test.each([
   {
     name: 'a missing local identity',
     identity: 'missing',

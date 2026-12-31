@@ -1,19 +1,18 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair } from 'jose'
 import { access, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { IdentityKeyMissingError } from '../../errors'
-import { inferAlg } from '../algorithm'
 import {
+  acceptSigningAlgorithm,
   importKeypair,
+  inferAlg,
   keypairPaths,
   persistKeypair,
-  platformAdmitsPostQuantumKeys,
   readKeypair,
   removeKeypair,
-  resolveSigningAlgorithm,
   signAs,
 } from '../index'
 
@@ -117,30 +116,43 @@ describe('per-identity keys', () => {
   })
 
   /** @evidence TEST-CLI-KEYS-DEFAULT-ALGORITHM */
-  test('new keys default to ML-DSA-87 where the platform admits it, else ES384, and sign with their algorithm', async () => {
-    expect(await resolveSigningAlgorithm(undefined, () => true)).toEqual({ algorithm: 'ML-DSA-87' })
-    expect(await resolveSigningAlgorithm(undefined, () => false)).toEqual({
-      algorithm: 'ES384',
-      fallbackFrom: 'ML-DSA-87',
-      fallbackReason: 'platform',
+  test('new keys are ES384 unless another algorithm is asked for, and sign with their own', async () => {
+    // This runtime can generate ML-DSA keys, as the loop below shows; the default ignores it.
+    expect((await persistKeypair('alice', { keysDir: tmp })).publicJwk).toMatchObject({
+      kty: 'EC',
+      crv: 'P-384',
+      alg: 'ES384',
     })
-    expect((await resolveSigningAlgorithm()).algorithm).toBe(
-      platformAdmitsPostQuantumKeys() ? 'ML-DSA-87' : 'ES384',
-    )
-    const pq = await persistKeypair('alice', { keysDir: tmp, algorithm: 'ML-DSA-87' })
-    expect(pq.algorithm).toBe('ML-DSA-87')
-    expect(pq.publicJwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87' })
-    expect(pq.publicJwk).not.toHaveProperty('priv')
-    expect(pq.privateJwk).toHaveProperty('priv')
-    expect((await readKeypair('alice', tmp)).kid).toBe(pq.kid)
-    expect(decodeProtectedHeader(await signAs('alice', tmp, ISSUER)).alg).toBe('ML-DSA-87')
+    expect(acceptSigningAlgorithm()).toBe('ES384')
 
-    for (const algorithm of ['ES384', 'ES256', 'EdDSA'] as const) {
-      const pair = await persistKeypair(algorithm, { keysDir: tmp, algorithm })
+    for (const algorithm of ['ML-DSA-87', 'ES384', 'ES256', 'EdDSA'] as const) {
+      const pair = await persistKeypair(algorithm, {
+        keysDir: tmp,
+        algorithm: acceptSigningAlgorithm(algorithm),
+      })
       expect(pair.privateJwk.alg).toBe(algorithm)
+      expect((await readKeypair(algorithm, tmp)).kid).toBe(pair.kid)
       expect(decodeProtectedHeader(await signAs(algorithm, tmp, ISSUER)).alg).toBe(algorithm)
     }
-    await expect(resolveSigningAlgorithm('RS256')).rejects.toThrow(/Unsupported key algorithm/)
+    const { publicJwk, privateJwk } = await readKeypair('ML-DSA-87', tmp)
+    expect(publicJwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87' })
+    expect(publicJwk).not.toHaveProperty('priv')
+    expect(privateJwk).toHaveProperty('priv')
+    expect(() => acceptSigningAlgorithm('RS256')).toThrow(/Unsupported key algorithm/)
+  })
+
+  test('refuses an algorithm this runtime cannot generate, writing no key', async () => {
+    const generate = spyOn(crypto.subtle, 'generateKey').mockRejectedValue(
+      new DOMException('Unrecognized algorithm name', 'NotSupportedError'),
+    )
+    try {
+      await expect(
+        persistKeypair('alice', { keysDir: tmp, algorithm: 'ML-DSA-87' }),
+      ).rejects.toMatchObject({ code: 'UNSUPPORTED_KEY_ALGORITHM' })
+    } finally {
+      generate.mockRestore()
+    }
+    await expect(access(keypairPaths('alice', tmp).privatePath)).rejects.toThrow()
   })
 
   /** @evidence TEST-CLI-KEYS-PAIR-ADMISSION */

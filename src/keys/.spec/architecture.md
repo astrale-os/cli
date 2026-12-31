@@ -12,10 +12,11 @@ file, and proves private/public correspondence before returning or replacing fil
 Only import/export and scaffold code use the raw-key operations. Ordinary connection code receives
 signed credentials or public material.
 
-New keys default to ML-DSA-87 (`kty: "AKP"`). Where the runtime cannot generate ML-DSA (Node
-before 24.7) or the Astrale SDK release does not admit ML-DSA public keys yet, new keys use ES384.
-Existing ES256, ES384, ES512 and EdDSA keys keep signing with their own algorithm, which always
-comes from the key, never from a caller.
+`algorithm.ts` is the one place that lists the signing algorithms a key may use and names the one new
+keys get. That default never follows what the runtime or the Astrale SDK can do, because a
+Kernel refuses an identity whose algorithm it does not know; a newer algorithm is used only when it
+is asked for. Existing keys keep signing with their own algorithm, which always comes from the key,
+never from a caller.
 
 `hybrid-kem.ts` owns hybrid X25519 + ML-KEM-1024 public-key encryption (HKDF-SHA-384,
 AES-256-GCM), used by the version 2 Instance root identity transfer.

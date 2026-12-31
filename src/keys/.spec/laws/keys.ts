@@ -13,7 +13,7 @@ export const CLI_KEYS_IDENTITY_ISOLATED = defineLaw({
 export const CLI_KEYS_JWK_ALGORITHM = defineLaw({
   id: 'CLI-KEYS-JWK-ALGORITHM',
   statement:
-    'Every subject uses the same filename convention; supported JWK key types and curves determine the algorithm when optional alg is absent. New keys default to ML-DSA-87, or ES384 where the runtime lacks ML-DSA.',
+    'Every subject uses the same filename convention; supported JWK key types and curves determine the algorithm when optional alg is absent. New keys use the one default algorithm unless another algorithm is asked for, whatever the runtime and the Astrale SDK can do.',
   tests: [
     { file: '__tests__/keys.test.ts', id: 'TEST-CLI-KEYS-SUBJECT-FILENAMES' },
     { file: '__tests__/keys.test.ts', id: 'TEST-CLI-KEYS-INFERS-JWK-ALGORITHM' },
