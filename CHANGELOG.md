@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.254](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.253...cli/v1.0.0-beta.254) (2026-12-31)
+
+
+### Features
+
+* **instance:** accept a root identity whose name is not its key's fingerprint ([#1326](https://github.com/astrale-os/cli/issues/1326)) ([53c3ba4](https://github.com/astrale-os/cli/commit/53c3ba48c7ee02f67a317802dc17dc0d84795b16))
+
+
+### Bug Fixes
+
+* **identity:** make new keys ES384 unless another algorithm is asked for ([#1324](https://github.com/astrale-os/cli/issues/1324)) ([32d9d01](https://github.com/astrale-os/cli/commit/32d9d013ece52643ec41abed4ffd91ccf6d35db8))
+
 ## [1.0.0-beta.253](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.252...cli/v1.0.0-beta.253) (2026-12-31)
 
 
