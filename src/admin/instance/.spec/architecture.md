@@ -9,7 +9,11 @@ that Fleet's whole inventory, read directly in the graph under the Fleet's Polic
 caller's own entries. Every returned Method summary is decoded locally before it reaches a command;
 connection itself performs no schema discovery or introspection.
 
-Automatic creation invokes `Fleet.createInstance`. Status and deletion first resolve a
+Creation invokes `Organization.createInstance` on the Organization and the place `Organization.mine`
+answers: who may create, where and how many is Admin's decision, and this adapter refuses only what
+is ambiguous (several Organizations, several places). A Fleet named by the caller invokes
+`Fleet.createInstance` there instead; so does resuming an Instance whose creation went through its
+Fleet, since a receipt replays only through the Method that made it. Status and deletion first resolve a
 caller-visible Instance through the ordinary inventory and then invoke that exact Instance receiver.
 An explicit Node Path may still be resolved through one exact caller-authorized graph lookup. The
 adapter creates internal operation IDs but preserves the existing CLI projection and

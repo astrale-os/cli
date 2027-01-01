@@ -58,8 +58,8 @@ astrale get @self --json
 
 Creation finalizes and verifies the selected WorkOS owner's access before bookmarking or selecting
 the instance. If interrupted, rerun your original `instance create` command with the same domain,
-Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--fleet`, `--organization`, `--operation` and
-creator identity. Admin checks
+Admin target options (`--admin`, `--admin-url`, `--domain-issuer`), `--organization`, `--on`, `--fleet`,
+`--operation` and creator identity. Admin checks
 the original creation receipt and resumes the same Instance and reserved User. Existing bookmarks
 and selection remain untouched until human access succeeds. Creation preserves the active target,
 including a selection made by another CLI process while creation runs. With no active target, it
@@ -412,7 +412,7 @@ list` lists the selected instance's readable installed releases, using the activ
 `astrale domain install <reference> --dry-run` asks whether that install or update would be accepted
 now, without installing it (exit 0 yes, 2 no, 75 ask again).
 
-## Fleet selection
+## Instances, Organizations and Fleets
 
 `instance list` shows the instances of every organization you belong to, read from the sign-in
 directory with no Admin account, plus your local bookmarks. Each
@@ -432,26 +432,20 @@ it adds the instances you own before joining their organization, their state and
 `--fleet` narrows that inventory to one Fleet; its administrators then see the Fleet's whole
 inventory.
 
-`instance create` needs one Fleet. An explicit `--fleet <path>` keeps that exact target;
-authorization failure never falls back. Without it, the CLI reads the visible Fleet graph and
-checks the native `UseFleet` policy: it selects the sole usable Fleet. With multiple usable Fleets,
-it requires `--fleet` and lists the available choices; with none, it asks you to request access.
-No Fleet name or slug has priority, and no access is granted implicitly.
+`instance create` creates in one Organization, where its subscription opens and within the quota of
+its plan. Without options, it takes the only Organization in which you may create and the only place
+(a Fleet or a dedicated Host) its subscription opens. With several Organizations it refuses with
+`INSTANCE_ORGANIZATION_REQUIRED` and lists them for `--organization '@<id>'`; with several places,
+with `INSTANCE_PLACE_REQUIRED` and lists them for `--on '@<id>'`. Admin decides who may create.
 
-`instance create --organization '@<id>'` names the Organization the Instance is for, which you must
-administer. Without it, Admin takes the only one you administer, and refuses with
-`INSTANCE_ORGANIZATION_REQUIRED` when there is none or several.
+`instance create --fleet '@<fleet-id>'` creates in a Fleet you were given access to instead, whether
+your subscription opens it or not. The Instance still belongs to an Organization: the one
+`--organization` names, or the only one you administer. Authorization failure never falls back.
 
-The `--fleet` option accepts a Kernel path, not a slug, and remains limited to `instance create`,
-`instance list`. Creation pins the resolved Fleet before
-its first call and across retries. Keep both the printed `--operation` and `--fleet` when
-resuming from another process. Policies on each callable remain authoritative if access changes.
-No Fleet discovery callable or wrapper command is introduced. A Fleet without a name or slug
-fails explicitly.
-
-An explicit target avoids Fleet discovery entirely. Implicit resolution reads each directory page
-once and checks `UseFleet` with at most eight requests in flight; instance creation reuses the
-resolved target for its inventory, mutation, and retries.
+`--fleet` accepts a Kernel path, not a slug, and remains limited to `instance create` and
+`instance list`. Creation pins the resolved Organization and place before its first call and across
+retries. Keep the printed `--operation`, `--organization` and `--on` (or `--fleet`) when resuming
+from another process.
 
 Read Fleets directly from the graph and use the generic callable command to create one:
 

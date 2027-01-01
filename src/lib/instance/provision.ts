@@ -8,7 +8,13 @@ import type { ImportedInstanceRootIdentity } from './root-identity'
 
 import { EffectFailure, operationUnknown, type FailureNotes } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
-import { INTERNAL_ERROR, OUTCOME_UNKNOWN, reasonCode, requestState } from '../../connection/reasons'
+import {
+  INTERNAL_ERROR,
+  OUTCOME_UNKNOWN,
+  reasonCode,
+  reasonDetail,
+  requestState,
+} from '../../connection/reasons'
 import { targetFlags } from '../../connection/target'
 import { AstraleError, AuthError } from '../../errors'
 import { findIdentity, readIdentities, type IdentityStore } from '../../identity/index'
@@ -26,8 +32,10 @@ export type ProvisionOpts = KernelCommandOpts &
   AdminTargetCommandOpts & {
     /** Exact durable create operation to replay after an uncertain outcome. */
     operation?: string
-    /** Node path of the Organization the Instance is for; Admin's default when absent. */
+    /** Node path of the Organization the Instance is for; the caller's only one when absent. */
     organization?: string
+    /** Node path of the Fleet or Host to create on, which the subscription opens. */
+    on?: string
   }
 
 /** The created instance plus the local-bookmark side effects of provisioning. */
@@ -59,7 +67,7 @@ const PROVISION_WINDOW_MS = 10 * 60_000
 const RETRY_DELAY_MS = 1_000
 /** The longest pause between two sends of a creation that keeps failing. */
 const MAXIMUM_RETRY_DELAY_MS = 15_000
-/** What is known of Admin's `Fleet.createInstance`. */
+/** What is known of Admin's creation of an Instance. */
 const CREATE_INSTANCE = { plain: true } as const
 const INSTANCE_CREATE_OPERATION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u
 
@@ -99,6 +107,13 @@ export async function provisionInstance(
   const slug = newInstanceAlias(domain)
   const authentication = await instanceCreateAuthentication(opts)
   opts = authentication.opts
+  if (opts.fleet !== undefined && opts.on !== undefined) {
+    throw new AstraleError(
+      'INVALID_FLAG',
+      '--fleet and --on both choose where the instance is created.',
+      "Use --on for a place your Organization's subscription opens, --fleet for a Fleet you were given access to.",
+    )
+  }
 
   const machine = isMachine(opts)
   let bookmark: ProvisionResult['bookmark']
@@ -137,8 +152,8 @@ export async function provisionInstance(
               createOpts,
               slug,
               operationId,
-              (fleet) => {
-                createOpts = { ...createOpts, fleet }
+              (place) => {
+                createOpts = { ...createOpts, ...place }
               },
               () => {
                 sending = true
@@ -152,6 +167,7 @@ export async function provisionInstance(
               slug,
               operationId,
               fleet: createOpts.fleet,
+              on: createOpts.on,
               organization: createOpts.organization,
             })
             if (refused !== undefined) throw refused
@@ -179,7 +195,7 @@ export async function provisionInstance(
             throw new AstraleError(
               'INSTANCE_PROVISION_FAILED',
               created.error ?? `Instance ${JSON.stringify(slug)} is ${created.state}.`,
-              `Retry with --operation ${created.operationId ?? operationId} and the same Fleet and identity to resume this creation.`,
+              `Retry with --operation ${created.operationId ?? operationId} and the same options and identity to resume this creation.`,
             )
           }
           pending = created
@@ -202,7 +218,7 @@ export async function provisionInstance(
   if (created.state !== 'ready') {
     console.error(
       chalk.yellow(
-        `Instance "${slug}" is retained. Rerun your original instance create command with --operation ${operationId}${createOpts.fleet === undefined ? '' : ` --fleet '${createOpts.fleet}'`}${createOpts.organization === undefined ? '' : ` --organization '${createOpts.organization}'`} and the same Admin target options and creator identity.`,
+        `Instance "${slug}" is retained. Rerun your original instance create command with --operation ${operationId}${createOpts.fleet === undefined ? '' : ` --fleet '${createOpts.fleet}'`}${createOpts.organization === undefined ? '' : ` --organization '${createOpts.organization}'`}${createOpts.on === undefined ? '' : ` --on '${createOpts.on}'`} and the same Admin target options and creator identity.`,
       ),
     )
     return { created, slug }
@@ -356,7 +372,7 @@ function interruptedCreate(
   }
 }
 
-/** The command that sends the same creation again: its operation, target, Fleet and identity. */
+/** The command that sends the same creation again: its operation, target, place and identity. */
 function createCommand(slug: string, operationId: string, opts: ProvisionOpts): string {
   const flag = (name: string, value: string | undefined) =>
     value === undefined ? [] : [name, value]
@@ -372,6 +388,7 @@ function createCommand(slug: string, operationId: string, opts: ProvisionOpts): 
     ...flag('--domain-issuer', opts.domainIssuer),
     ...flag('--fleet', opts.fleet),
     ...flag('--organization', opts.organization),
+    ...flag('--on', opts.on),
     ...targetFlags({ as: opts.as, creds: opts.creds }),
   ])
 }
@@ -387,6 +404,7 @@ function refusedCreate(
     slug: string
     operationId: string
     fleet: string | undefined
+    on: string | undefined
     organization: string | undefined
   }>,
 ): AstraleError | undefined {
@@ -396,7 +414,8 @@ function refusedCreate(
   const command = `astrale instance create ${attempt.slug}.${ALIAS_DOMAIN}${fleetFlag}`
   const organizationFlag =
     attempt.organization === undefined ? '' : ` --organization '${attempt.organization}'`
-  const rerun = `rerun \`${command}${organizationFlag}\` without --operation`
+  const placeFlag = attempt.on === undefined ? '' : ` --on '${attempt.on}'`
+  const rerun = `rerun \`${command}${organizationFlag}${placeFlag}\` without --operation`
   if (code === 'INSTANCE_ORGANIZATION_REQUIRED') {
     return organizationRequired(reasonDetail(error.reason, 'reason'), command)
   }
@@ -410,6 +429,15 @@ function refusedCreate(
       code,
       `No ready consumer Host in this Fleet can take Instance "${attempt.slug}". Creation operation ${attempt.operationId} failed; replaying it returns this refusal.`,
       `A Fleet administrator provisions a Host first: ${provisionHost}. Then ${rerun}.`,
+    )
+  }
+  if (code === 'ORGANIZATION_PLACE_NOT_GRANTED') {
+    return new AstraleError(
+      code,
+      reasonDetail(error.reason, 'reason') === 'no-subscription'
+        ? 'This Organization has no subscription in force, so it cannot create an Instance.'
+        : 'The subscription of this Organization does not open this place.',
+      "Check its subscription on https://console.astrale.ai. For a Fleet you were given access to, rerun with --fleet '@<fleet-id>' instead of --on.",
     )
   }
   if (code === 'OPERATION_CONFLICT') {
@@ -447,14 +475,6 @@ function organizationRequired(reason: string | undefined, command: string): Astr
     'Name the Organization this Instance is for: you administer none, or more than one.',
     `To choose one, ${choose}; ${where}. To create your first one, open https://console.astrale.ai.`,
   )
-}
-
-function reasonDetail(reason: unknown, name: string): string | undefined {
-  if (typeof reason !== 'object' || reason === null || !('details' in reason)) return undefined
-  const details = reason.details
-  if (typeof details !== 'object' || details === null) return undefined
-  const value = (details as Readonly<Record<string, unknown>>)[name]
-  return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
 /**

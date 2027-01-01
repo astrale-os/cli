@@ -1,58 +1,93 @@
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 
-import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
-import { PropertyKey, K } from '@astrale-os/sdk/schema'
+import { z } from 'zod'
 
 import { AstraleError } from '../errors'
-import { AdminContract } from './contract'
-import { readAllNodes, type AdminGraphQueryApi } from './graph'
+import { AdminContract, callAdminStaticMethod } from './contract'
+
+/** Where `Organization.createInstance` creates: its receiver, and the Fleet or Host it goes to. */
+export interface OrganizationPlace {
+  readonly organization: string
+  /** Absent: Admin takes the place the Organization's subscription opens. */
+  readonly on?: string
+}
+
+/** What this selection reads of `Organization.mine`; Admin may answer more. */
+const workspaceSchema = z.object({
+  organizations: z.array(
+    z.object({
+      id: z.string().min(2),
+      name: z.string(),
+      creation: z.object({
+        refusal: z.string().optional(),
+        places: z.array(
+          z.object({
+            id: z.string().min(2),
+            kind: z.enum(['fleet', 'host']),
+            name: z.string().optional(),
+          }),
+        ),
+      }),
+    }),
+  ),
+  instances: z.array(z.object({ id: z.string(), organization: z.string().optional() })),
+})
 
 /**
- * The Fleet an Instance is created in: the explicit one, else the caller's sole usable Fleet.
- * Selection is advisory; each Admin callable still admits the live caller through its policy.
+ * The Organization an Instance is created in, and where: what the caller names, else the
+ * Organization of the Instance whose creation resumes, else the only one it may create in, at the
+ * only place its subscription opens. Admin says who may create where (`Organization.mine`), and
+ * `Organization.createInstance` still decides: a named Organization is never refused here.
  */
-export async function resolveAdminFleet(context: {
-  fleet?: string
-  session: ClientSession
-  graph: AdminGraphQueryApi
-}): Promise<Path> {
-  if (context.fleet !== undefined) return Path.parse(context.fleet)
-  const nodes = await readAllNodes(
-    context.graph,
-    {
-      query: 'astrale.query/7',
-      list: { nodes: [ClassKey.of(AdminContract.classes.Fleet)], select: 'value' },
-    },
-    { label: 'Fleet directory', maximum: 10_000, maximumPages: 40 },
+export async function resolveOrganizationPlace(
+  session: Pick<ClientSession, 'call'>,
+  asked: Partial<OrganizationPlace>,
+  resumed?: string,
+): Promise<OrganizationPlace> {
+  const on = asked.on === undefined ? undefined : Path.parse(asked.on).raw
+  const named = asked.organization === undefined ? undefined : Path.parse(asked.organization).raw
+  if (named !== undefined && on !== undefined) return { organization: named, on }
+
+  const workspace = workspaceSchema.parse(
+    await callAdminStaticMethod(session, AdminContract.classes.Organization, 'mine', {}),
   )
-  const slugKey = PropertyKey.of(AdminContract.classes.Fleet, 'slug')
-  const fleets = nodes.map((node) => {
-    const slug = node.props[slugKey]
-    const name = node.props[K.classes.Named.properties.name.key]
-    if (typeof slug !== 'string' || typeof name !== 'string') {
-      throw new AstraleError(
-        'FLEET_UNAVAILABLE',
-        `Fleet @${node.id} has no slug or name: its Admin data needs a migration.`,
-        'Choose a Fleet explicitly with --fleet @<id>.',
-      )
-    }
-    return { id: node.id, name }
-  })
-  // The Client splits the checks by the most one call takes, and answers them in order.
-  const usable = await context.session.auth.can(
-    fleets.map(({ id }) => ({ policy: AdminContract.policies.useFleet, object: id })),
+  const organization =
+    named ??
+    workspace.instances.find(({ id }) => id === resumed)?.organization ??
+    onlyOrganization(workspace.organizations)
+  if (on !== undefined) return { organization, on }
+
+  const places =
+    workspace.organizations.find(({ id }) => id === organization)?.creation.places ?? []
+  if (places.length > 1) {
+    const choices = places.map(({ id, kind, name }) => `${name ?? kind} (${id})`)
+    throw new AstraleError(
+      'INSTANCE_PLACE_REQUIRED',
+      'The subscription of this Organization opens several places. Choose one for this Instance.',
+      `Run \`astrale instance create\` with --organization '${organization}' and --on, one of: ${choices.join(', ')}.`,
+    )
+  }
+  const [place] = places
+  return { organization, ...(place === undefined ? {} : { on: place.id }) }
+}
+
+function onlyOrganization(organizations: z.infer<typeof workspaceSchema>['organizations']): string {
+  const candidates = organizations.filter(
+    ({ creation }) => creation.refusal !== 'not-administrator',
   )
-  const candidates = fleets.filter((_, index) => usable[index])
-  const selected = candidates.length === 1 ? candidates[0] : undefined
-  if (selected !== undefined) return Path.id(selected.id)
+  const [only, ...others] = candidates
+  if (only !== undefined && others.length === 0) return only.id
+  if (only === undefined) {
+    throw new AstraleError(
+      'INSTANCE_ORGANIZATION_REQUIRED',
+      'You may create an Instance in no Organization.',
+      'Create your Organization on https://console.astrale.ai, or ask an administrator of yours.',
+    )
+  }
   throw new AstraleError(
-    candidates.length === 0 ? 'FLEET_UNAVAILABLE' : 'FLEET_SELECTION_REQUIRED',
-    candidates.length === 0
-      ? 'No Fleet is available for this operation.'
-      : 'Multiple Fleets are available. Choose one for this operation.',
-    candidates.length === 0
-      ? 'Ask a Fleet administrator for access.'
-      : `Pass --fleet with one of: ${candidates.map((fleet) => `${fleet.name} (@${fleet.id})`).join(', ')}.`,
+    'INSTANCE_ORGANIZATION_REQUIRED',
+    'Name the Organization this Instance is for: you may create in more than one.',
+    `Run \`astrale instance create\` with --organization, one of: ${candidates.map(({ id, name }) => `${name} (${id})`).join(', ')}.`,
   )
 }
