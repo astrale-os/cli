@@ -3,6 +3,8 @@ import type { CommandDefinition, CommandOption } from './command'
 import { DEFAULT_TIMEOUT_MS, DEFAULT_WAIT_MS } from '../connection/timeouts'
 import { RAW_OUTPUT_OPTIONS } from '../lib/terminal/output'
 
+const ROOT_FLAG = '--root'
+
 const KERNEL_PASSTHROUGH_OPTIONS: readonly CommandOption[] = Object.freeze([
   {
     flags: '--url <url>',
@@ -21,11 +23,16 @@ const KERNEL_PASSTHROUGH_OPTIONS: readonly CommandOption[] = Object.freeze([
     description: 'Call as a specific identity, by name or account email',
     identity: true,
   },
+  {
+    flags: ROOT_FLAG,
+    description:
+      "Act as the instance's root, with a token Admin issues for a few minutes to its owner; --as then names the account that asks",
+  },
   { flags: '--creds <token>', description: 'Use a pre-signed credential (e.g. delegation token)' },
   {
     flags: '--anonymous',
     description:
-      'Send no credential (cannot be combined with --as or --creds; --as and --creds are mutually exclusive)',
+      'Send no credential (cannot be combined with --as, --root or --creds; --creds excludes --as and --root)',
   },
   { flags: '--debug', description: 'Print full error diagnostics on failure' },
 ])
@@ -64,4 +71,10 @@ export function withKernelOptions(definition: CommandDefinition): CommandDefinit
       ...KERNEL_OPTIONS.map((option) => declared(option) ?? option),
     ],
   }
+}
+
+/** The same options for a command that only calls Admin, where acting as an instance's root has no meaning. */
+export function withAdminOptions(definition: CommandDefinition): CommandDefinition {
+  const command = withKernelOptions(definition)
+  return { ...command, options: command.options?.filter(({ flags }) => flags !== ROOT_FLAG) }
 }

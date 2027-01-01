@@ -114,8 +114,8 @@ What it does:
   folder changes: no checkout, no file written.
 
   Instance mode shows what an instance runs: one of the CLI's instances
-  (astrale instance list) whose root key this machine holds (astrale
-  instance root import), read as that root.
+  (astrale instance list) whose root key this machine still holds from an
+  earlier CLI, read as that root. Keys are no longer imported.
 
   The command stays attached; Ctrl-C stops the Studio. --background starts it
   detached and prints its URL once ready; \`astrale studio legacy status\` and

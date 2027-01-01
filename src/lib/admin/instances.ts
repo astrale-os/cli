@@ -1,7 +1,7 @@
-import type { AdminInstanceApi, InstanceInfo, RootIdentityRecipient } from '../../admin/instance'
-import type { AdminConnectionOptions, ConnectionContext } from '../../connection'
+import type { AdminInstanceApi, InstanceInfo } from '../../admin/instance'
+import type { AdminConnectionOptions } from '../../connection'
 
-import { connectAdminInstances, AdminInstanceNotFoundError } from '../../admin/instance'
+import { connectAdminInstances } from '../../admin/instance'
 import { resolveAdminFleet } from '../../admin/selection'
 import { withAdminClientSession } from '../../connection'
 import { AstraleError } from '../../errors'
@@ -158,10 +158,10 @@ export function planInstanceCreate(
 /** Run `work` on the caller-visible Instances of the selected Admin target. */
 function withAdminInstances<Value>(
   options: AdminConnectionOptions,
-  work: (instances: AdminInstanceApi, context: ConnectionContext) => Promise<Value>,
+  work: (instances: AdminInstanceApi) => Promise<Value>,
 ): Promise<Value> {
   return withAdminClientSession(options, async (context) =>
-    work(await connectAdminInstances(context), context),
+    work(await connectAdminInstances(context)),
   )
 }
 
@@ -172,20 +172,6 @@ export const statusOwnedInstance = (options: AdminConnectionOptions, identifier:
 /** Delete one exact caller-visible Instance through its V2 receiver Method. */
 export const deleteOwnedInstance = (options: AdminConnectionOptions, identifier: string) =>
   withAdminInstances(options, (instances) => instances.delete(identifier))
-
-/** Retrieve one owner's root identity, sealed to a caller-generated ephemeral recipient. */
-export function retrieveOwnedInstanceRootIdentity(
-  options: AdminConnectionOptions,
-  identifier: string,
-  recipient: RootIdentityRecipient,
-) {
-  return withAdminInstances(options, async (instances, context) =>
-    Object.freeze({
-      ...(await instances.retrieveRootIdentity(identifier, recipient)),
-      ...(context.identity === undefined ? {} : { ownerIdentity: context.identity }),
-    }),
-  )
-}
 
 /** Invite one external member to an exact caller-managed Instance. */
 export function inviteOwnedInstance(
@@ -206,15 +192,3 @@ export const statusManagedInvitation = (options: AdminConnectionOptions, invitat
 /** Reconcile one Invitation sent by the active caller. */
 export const reconcileOwnedInvitation = (options: AdminConnectionOptions, invitation: string) =>
   withAdminInstances(options, (instances) => instances.reconcileInvitation(invitation))
-
-/** Resolve a known Instance in its own Admin session, whichever Fleet holds it. */
-export function resolveOwnedInstance(options: AdminConnectionOptions, identifier: string) {
-  return withAdminInstances(options, async (instances) => {
-    try {
-      return await instances.require(identifier)
-    } catch (cause) {
-      if (cause instanceof AdminInstanceNotFoundError) return undefined
-      throw cause
-    }
-  })
-}

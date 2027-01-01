@@ -553,7 +553,8 @@ export async function inviteToInstance(
   }
   const identifier = await (dependencies.adminIdentifier ?? bookmarkedInstanceDomain)(instance)
   const invitation = await (dependencies.adminInvite ?? inviteOwnedInstance)(
-    withoutTarget(options),
+    // Admin invites as the person: the instance's root has no account there.
+    { ...withoutTarget(options), root: undefined },
     identifier,
     request.email,
     request.expiresInDays,

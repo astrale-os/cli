@@ -15,6 +15,8 @@ export interface ConnectionOptions {
   readonly instance?: string
   readonly timeout?: string
   readonly as?: string
+  /** Act as the Instance's root; `as` then names the person who asks Admin for it. */
+  readonly root?: boolean
   readonly creds?: string
   readonly anonymous?: boolean
   readonly ci?: boolean
@@ -55,12 +57,13 @@ interface TargetDependencies {
  * explicit credential is never printed: its flag names a placeholder the caller supplies again.
  */
 export function targetFlags(
-  opts: Pick<ConnectionOptions, 'url' | 'instance' | 'as' | 'creds' | 'anonymous'>,
+  opts: Pick<ConnectionOptions, 'url' | 'instance' | 'as' | 'root' | 'creds' | 'anonymous'>,
 ): readonly string[] {
   return [
     ...(opts.url === undefined ? [] : ['--url', opts.url]),
     ...(opts.instance === undefined ? [] : ['-i', opts.instance]),
     ...(opts.as === undefined ? [] : ['--as', opts.as]),
+    ...(opts.root === true ? ['--root'] : []),
     ...(opts.creds === undefined ? [] : ['--creds', '<credential>']),
     ...(opts.anonymous === true ? ['--anonymous'] : []),
   ]
@@ -130,8 +133,8 @@ function adminLookupOptions(options: AdminConnectionOptions): AdminTargetCommand
  * Admin registry for the instance that -i/--url select. The session keeps the Admin selection
  * (--admin, --admin-url, --domain-issuer), the caller's identity (--as, else the default) and the
  * session settings (--timeout, --ci). It drops the command's own target (-i/--url) and how that
- * target is authenticated (--creds, --anonymous), so the target's raw credential never reaches
- * Admin and the caller is never read as Public there.
+ * target is authenticated (--root, --creds, --anonymous), so the target's raw credential never
+ * reaches Admin and the caller is never read as Public, or as root, there.
  */
 export function adminSessionOptions(options: AdminConnectionOptions): AdminConnectionOptions {
   return Object.freeze({

@@ -65,16 +65,24 @@ and selection remain untouched until human access succeeds. Creation preserves t
 including a selection made by another CLI process while creation runs. With no active target, it
 selects the first created instance. To switch explicitly, run `astrale instance use <domain>`.
 A bookmark already naming another endpoint is preserved; the ready receipt includes a pending
-`bookmark` outcome with a command to register the new endpoint under an unused name. Automatic root
-import starts only after verified owner access and completed bookmarking, and is skipped on a
-bookmark conflict to preserve any existing root identity. It replaces an existing root alias only
-for the same exact Kernel issuer claim; an identity for another issuer is preserved and reported.
-Explicit `instance root import` retains its recovery behavior.
+`bookmark` outcome with a command to register the new endpoint under an unused name.
 JSON separates provisioning `state`, `access.status`, and `bookmark.status`; an unfinished journey
 returns a nonzero exit status without changing a successful provisioning receipt. An explicit Admin
 `--creds` bearer cannot produce a child-audience proof: replace it with `--as <identity>` for the
 creator's WorkOS identity while retaining the same Admin target options.
-Root recovery is independent and never substitutes for the human owner's access.
+
+To act as the instance's root, its owner passes `--root` to the command itself:
+
+```bash
+astrale domain install <url> -i acme.on.astrale.cloud --root
+```
+
+The CLI asks Admin for a root token of a few minutes, as the account `--as` names or the one a
+command without `--as` uses on Admin. It checks that the token is for that instance, keeps it in
+memory only, and asks again when it runs out, so withdrawn ownership stops root access within
+minutes. A command that needs more than that at once, such as a `--timeout` of five minutes, is
+refused. `--root` excludes `--creds` and `--anonymous`. The CLI no longer retrieves root keys: a
+`<slug>-root` identity an earlier CLI saved works with `--as` only while the instance accepts its key.
 
 If you already have a kernel URL, create a local bookmark:
 
@@ -266,7 +274,8 @@ as root and runs it as **Root**; the viewer's **Open as** picker lists Root, the
 its other Identities, and impersonates the one you pick. Root and impersonation tokens never reach
 the browser, which only receives the usual per-View grant. Every renewal asks Admin again, so a
 revoked ownership stops the session within minutes. It cannot be combined with `--as`, `--creds` or
-`--allow-identity`. Domain Studio opens every View this way, and only on instances you own.
+`--allow-identity`. `view --root` opens the same mode, and `--as` then names the owner's account.
+Domain Studio opens every View this way, and only on instances you own.
 
 A durable callable answers `astrale call` with a nonsecret receipt for the Execution it started;
 follow it with `execution status` or `execution result`, and operate it with `execution cancel`,

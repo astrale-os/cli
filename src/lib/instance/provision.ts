@@ -4,7 +4,6 @@ import chalk from 'chalk'
 import type { InstanceInfo } from '../../admin/instance'
 import type { KernelCommandOpts } from '../../connection'
 import type { AdminTargetCommandOpts } from '../admin/target'
-import type { ImportedInstanceRootIdentity } from './root-identity'
 
 import { EffectFailure, operationUnknown, type FailureNotes } from '../../connection/effect'
 import { formatKernelError } from '../../connection/errors'
@@ -18,9 +17,8 @@ import { randomOperationId } from '../idempotency'
 import { shellCommand } from '../shell-command'
 import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
-import { ALIAS_DOMAIN, domainOf, newInstanceAlias } from './address'
+import { ALIAS_DOMAIN, newInstanceAlias } from './address'
 import { bookmarkCreatedInstance } from './bookmarks'
-import { importInstanceRootIdentity } from './root-identity'
 
 export type ProvisionOpts = KernelCommandOpts &
   AdminTargetCommandOpts & {
@@ -44,11 +42,7 @@ export type ProvisionResult = {
         readonly message: string
         readonly hint?: string
       }
-  /** Imported root identity; absent when best-effort recovery failed. */
-  rootIdentity?: ImportedInstanceRootIdentity
-  /** Root recovery is deliberately non-fatal to successful provisioning. */
-  rootIdentityError?: unknown
-  /** Human access is independent of provisioning and optional root recovery. */
+  /** Human access is independent of provisioning. */
   access?: InstanceActivation | { readonly status: 'pending'; readonly code: string }
 }
 
@@ -66,7 +60,6 @@ const INSTANCE_CREATE_OPERATION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u
 interface ProvisionDependencies {
   readonly createOwnedInstance: typeof createOwnedInstance
   readonly bookmarkCreatedInstance: typeof bookmarkCreatedInstance
-  readonly importInstanceRootIdentity: typeof importInstanceRootIdentity
   readonly activateInstance: typeof activateInstance
   readonly operationId: () => string
   readonly now: () => number
@@ -76,7 +69,6 @@ interface ProvisionDependencies {
 const provisionDefaults: ProvisionDependencies = {
   createOwnedInstance,
   bookmarkCreatedInstance,
-  importInstanceRootIdentity,
   activateInstance,
   operationId: () => randomOperationId('cli', 'instance', 'create'),
   now: Date.now,
@@ -254,39 +246,6 @@ export async function provisionInstance(
       await formatKernelError(failure, machine, undefined, opts.debug)
     }
   }
-  let rootIdentity: ImportedInstanceRootIdentity | undefined
-  let rootIdentityError: unknown
-  // Before access and bookmarking complete, the slug may still name another
-  // local Instance's root. A ready receipt replay resumes automatic recovery.
-  if (bookmark?.status === 'completed') {
-    try {
-      rootIdentity = await withSpinner(
-        `Importing root identity for ${slug}`,
-        !machine,
-        () =>
-          deps.importInstanceRootIdentity(createOpts, created.id, {
-            bookmark: false,
-            replace: 'same-issuer',
-          }),
-        { onInterrupt, success: (result) => `Root identity imported: ${result.name}` },
-      )
-    } catch (error) {
-      rootIdentityError = error
-    }
-  }
-
-  // Warnings go to stderr so machine-readable stdout stays clean.
-  const warn = (msg: string) => console.error(chalk.yellow('⚠'), msg)
-  if (rootIdentityError !== undefined) {
-    if (rootIdentityError instanceof AstraleError) {
-      await formatKernelError(rootIdentityError, machine, undefined, opts.debug)
-    } else {
-      const message =
-        rootIdentityError instanceof Error ? rootIdentityError.message : String(rootIdentityError)
-      warn(`Could not import the Instance root identity: ${message}`)
-      warn(`Recover it later with: astrale instance root import ${domainOf(created.url)}`)
-    }
-  }
   if (!machine && access.status === 'completed' && bookmark?.status === 'completed') {
     console.log(`Instance ready: ${slug}.${ALIAS_DOMAIN} ${chalk.dim(`(${created.url})`)}`)
   }
@@ -296,8 +255,6 @@ export async function provisionInstance(
     slug,
     access,
     ...(bookmark === undefined ? {} : { bookmark }),
-    ...(rootIdentity === undefined ? {} : { rootIdentity }),
-    ...(rootIdentityError === undefined ? {} : { rootIdentityError }),
   }
 }
 

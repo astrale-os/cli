@@ -62,6 +62,9 @@ export async function connectionFor(
 /** Git configuration naming the identity a repository uses: `git config astrale.identity <name>`. */
 export const GIT_IDENTITY_KEY = 'astrale.identity'
 
+/** Git configuration of a repository cloned with `--root`: its git commands act as the instance's root. */
+export const GIT_ROOT_KEY = 'astrale.root'
+
 /**
  * The account a git command runs as, worded for a person: the identity git's configuration names,
  * else the instance's own, else the active one, as every CLI command picks it.
@@ -70,6 +73,7 @@ export async function accountFor(
   options: ConnectionOptions,
   read: typeof readInstances = readInstances,
 ): Promise<string | undefined> {
+  if (options.root === true) return 'root'
   try {
     const bookmark =
       options.as === undefined && options.instance !== undefined
@@ -200,6 +204,8 @@ export interface HelperDependencies {
   readonly connection: (instanceUrl: string) => Promise<ConnectionOptions>
   /** The identity git's configuration names for this repository, when it names one. */
   readonly configuredIdentity: () => Promise<string | undefined>
+  /** Whether git's configuration makes this repository act as the instance's root. */
+  readonly configuredRoot?: () => Promise<boolean>
   readonly account: (options: ConnectionOptions) => Promise<string | undefined>
   /** Run `action` with a relay bound to the repository for the whole git command. */
   readonly withRelay: <Value>(
@@ -287,6 +293,7 @@ export function gitConfig(key: string): Promise<string | undefined> {
 const dependencies: HelperDependencies = {
   connection: (instanceUrl) => connectionFor(instanceUrl),
   configuredIdentity: () => gitConfig(GIT_IDENTITY_KEY),
+  configuredRoot: async () => (await gitConfig(GIT_ROOT_KEY)) === 'true',
   account: (options) => accountFor(options),
   withRelay: withSessionRelay,
   runGitHttp,
@@ -332,6 +339,7 @@ export async function runGitRemoteHelper(
     const options: ConnectionOptions = {
       ...(await deps.connection(target.instanceUrl)),
       ...(as === undefined ? {} : { as }),
+      ...((await deps.configuredRoot?.()) === true ? { root: true } : {}),
     }
     account = await deps.account(options)
     let announced = false

@@ -26,7 +26,7 @@ test('a refused root identity whose key the Instance no longer publishes is said
       changed: {
         code: 'IDENTITY_OUTDATED',
         message: `Identity "copy-root" is out of date: ${kernel} no longer uses the key it was exported with.`,
-        hint: `Import it again with \`astrale instance root import ${new URL(kernel).host}\`, or from a new export.`,
+        hint: `To act as root, use \`-i ${new URL(kernel).host} --root\`; else import a new export of it.`,
       },
       otherRefusal: refusal(2004),
       offline: refusal(2002),

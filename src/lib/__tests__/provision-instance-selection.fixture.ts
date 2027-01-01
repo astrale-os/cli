@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { resolveConnectionTarget } from '../../connection/target'
@@ -29,8 +29,6 @@ if (scenario === 'name-collision') {
   await upsertInstance('prod', { url: 'https://dev.example.test/api' })
   await setActive('prod')
 }
-const rootMaterialPath = join(home, 'fixture-root-material.txt')
-await writeFile(rootMaterialPath, 'existing-root-material')
 
 // Prime the process-local snapshot before another process changes the catalogue.
 const before = structuredClone(await readInstances())
@@ -44,7 +42,7 @@ const receipt = {
   operationId: 'fixture.instance.create.retained',
   organizationId: 'org_fixture',
 }
-// Replace only remote provisioning/access/root boundaries. Bookmark persistence,
+// Replace only remote provisioning/access boundaries. Bookmark persistence,
 // target resolution and setup's first-instance journey use their production owners.
 const provision = () =>
   provisionInstance(
@@ -77,11 +75,6 @@ const provision = () =>
         }
         events.push('access')
         return { status: 'completed', user: 'fixture-owner' }
-      },
-      importInstanceRootIdentity: async () => {
-        events.push('root')
-        await writeFile(rootMaterialPath, 'new-root-material')
-        return { name: 'prod-root' } as never
       },
     },
   )
@@ -128,7 +121,6 @@ const [readerCode, targetJson, readerError] = await Promise.all([
 ])
 if (readerCode !== 0) throw new Error(`Reading the next command's target failed: ${readerError}`)
 const target = JSON.parse(targetJson)
-const rootMaterial = await readFile(rootMaterialPath, 'utf8')
 process.stdout.write(
   JSON.stringify({
     before,
@@ -139,6 +131,5 @@ process.stdout.write(
     events,
     registryBefore,
     registryAfter,
-    rootMaterial,
   }),
 )

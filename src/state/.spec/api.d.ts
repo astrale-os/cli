@@ -99,6 +99,9 @@ export class ExchangeCredentialCache {
   clear(): Promise<void>
 }
 
+/** The same cache, held by this process alone: nothing it holds is ever written. */
+export class MemoryExchangeCredentialCache extends ExchangeCredentialCache {}
+
 export type IdentityMode = 'local' | 'remote'
 
 /** Decoded from the strict V1 zod schema of `identities.json`. */

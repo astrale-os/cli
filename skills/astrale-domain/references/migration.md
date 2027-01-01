@@ -139,14 +139,15 @@ refused `INSTANCE_MAINTENANCE` (`BACKEND_UNAVAILABLE` 5001 with a retry delay; C
 retries run out), and Root's writes are refused while `apply` validates. Prepare the repair before
 entering; warn the Instance's users.
 
-- Root: on an Instance you own, `astrale instance root import <domain>` saves it as `<slug>-root`
-  (`--as <slug>-root`). A Shell administrator or business role is not Root. Record identity,
+- Root: on an Instance you own, pass `--root` (`--as` then names your account in Admin). Keep
+  `--timeout` under four minutes: root access is renewed between requests, never during one. A
+  Shell administrator or business role is not Root. Record identity,
   Instance, reason and effects of every Root use.
 - During the session Root writes raw graph Mutations in the union of the source and target
   vocabularies, with the state rules (required Properties, cardinality, accepted endpoints) of
   neither; `apply` validates against the target and activates in one step. No intermediate
   revision. Application Actions stay closed, even to Root. Read with
-  `astrale query --uncertified --as "$ROOT"`: no validation covers the data then, so the
+  `astrale query --uncertified --root`: no validation covers the data then, so the
   Kernel refuses a Query without it and marks the answer `"certification": "uncertified"`. A Host
   before 1.0.0-beta.78 serves no v7 there: only then, read with a Query V6 document.
 
@@ -170,22 +171,21 @@ entering; warn the Instance's users.
    non-Root reads and writes. An Execution id, a status read or an accepted signal proves nothing.
 
 ```sh
-# INSTANCE: the full domain; ROOT: the identity the import saves, <slug>-root
-astrale instance root import "$INSTANCE" --yes
-astrale domain install "$TARGET_URL" -i "$INSTANCE" --as "$ROOT" \
+# INSTANCE: the full domain of an Instance you own
+astrale domain install "$TARGET_URL" -i "$INSTANCE" --root \
   --operation "$OPERATION" --mode maintenance --no-wait --json
-astrale execution status "$EXECUTION" -i "$INSTANCE" --as "$ROOT" --json
+astrale execution status "$EXECUTION" -i "$INSTANCE" --root --json
 # repair, then apply at the command the session awaits
-astrale domain installation apply "$EXECUTION" -i "$INSTANCE" --as "$ROOT" \
+astrale domain installation apply "$EXECUTION" -i "$INSTANCE" --root \
   --validation-scope full --json
-astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --as "$ROOT" --json
+astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --root --json
 ```
 
 The online refusal's report, or `detail.report.summary` after a refused `apply`, lists each failing
 rule: Class, Property, count, ≤ 20 offenders (`truncated` past them). Beyond them, read the Class as
 Root (`astrale query --ast`, a list of the Class; `--uncertified` in a session) and select offenders
 yourself. A repair is an ordinary Mutation
-(`astrale mutate --as "$ROOT"`; `--dry` checks its form, not the data) keyed by full
+(`astrale mutate --root`; `--dry` checks its form, not the data) keyed by full
 Property keys; `node.delete` and `edge.delete` (`edge: { source, target, class }`) remove facts:
 
 ```json

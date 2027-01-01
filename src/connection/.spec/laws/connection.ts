@@ -96,10 +96,27 @@ export const CLI_CONNECTION_SOURCE_CREDENTIAL = defineLaw({
   ],
 })
 
+export const CLI_CONNECTION_ROOT = defineLaw({
+  id: 'CLI-CONNECTION-ROOT',
+  statement:
+    'A --root session presents only a root token that Admin issued to the selected person and whose issuer, audience and expiry match the exact target Kernel. The token is renewed once it no longer covers the next request and, like every route and exchanged credential derived from it, is never written to disk; a refusal by Admin fails the command as its own failure, before the request is sent. --root is rejected with --creds, with --anonymous and on the Admin kernel, and reads the receipts of Executions started with it.',
+  tests: [
+    { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-TOKEN-RENEWED' },
+    { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-TOKEN-VERIFIED' },
+    { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-REFUSAL-NAMES-ADMIN' },
+    { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-EXCLUSIVE' },
+    { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-LEAVES-NOTHING-ON-DISK' },
+    {
+      file: '__tests__/execution.test.ts',
+      id: 'TEST-CLI-CONNECTION-ROOT-READS-EXECUTION-RECEIPT',
+    },
+  ],
+})
+
 export const CLI_CONNECTION_EXPLICIT_ANONYMOUS = defineLaw({
   id: 'CLI-CONNECTION-EXPLICIT-ANONYMOUS',
   statement:
-    'An explicit anonymous selection suppresses ambient, bookmark-default, and local credentials by omitting the Host credential capability; it is rejected before connection construction when combined with --as or --creds.',
+    'An explicit anonymous selection suppresses ambient, bookmark-default, and local credentials by omitting the Host credential capability; it is rejected before connection construction when combined with --as, --root or --creds.',
   tests: [
     {
       file: '__tests__/credential.test.ts',

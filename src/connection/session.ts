@@ -48,6 +48,7 @@ import { failureOf } from './effect'
 import { createInstalledIssuer, type InstalledIssuer } from './installed-issuer'
 import { credentialRefused } from './reasons'
 import { resendingClients } from './resend'
+import { ROOT_LABEL } from './root'
 import { resolveAdminConnectionTarget, resolveConnectionTarget } from './target'
 import { DEFAULT_TIMEOUT_MS, DEFAULT_WAIT_MS } from './timeouts'
 import { decodingKernelAnswers } from './unreadable'
@@ -128,6 +129,13 @@ export async function withAdminClientSession<Value>(
   credential: CredentialIntent = {},
 ): Promise<Value> {
   validateCredentialSelection(options)
+  if (options.root === true) {
+    throw new AstraleError(
+      'INVALID_FLAG',
+      '--root opens one instance as its root; it does not apply to Admin.',
+      'Name the instance with -i <domain>, or call Admin with your own account (--as <identity>).',
+    )
+  }
   const timeoutMs = resolveTimeoutMs(options.timeout)
   const config = await readConfig()
   const target = await resolveAdminConnectionTarget(options, config)
@@ -191,7 +199,7 @@ async function runResolvedClientSession<Value>(
     if (options.creds !== undefined || options.anonymous === true) {
       throw new AstraleError(
         'EXECUTION_IDENTITY_REQUIRED',
-        'Execution receipts require a named or default identity, without --creds or --anonymous.',
+        'Execution receipts require a named or default identity or --root, without --creds or --anonymous.',
       )
     }
     if (target.kernelIssuer !== receipt.kernel) {
@@ -299,6 +307,7 @@ async function runResolvedClientSession<Value>(
     const outdated =
       options.creds === undefined &&
       options.anonymous !== true &&
+      options.root !== true &&
       credentialRefused(failureOf(error))
         ? await outdatedIdentity(options, target, targetFetch(target), error)
         : undefined
@@ -448,8 +457,10 @@ function openConnection(
       principal = selected
     },
   )
+  const { routeStore, ...settings } = createClientSessionOptions(target, fetch, auth, timeoutMs)
   const session = decodingKernelAnswers(
-    new ClientSession(createClientSessionOptions(target, fetch, auth, timeoutMs)),
+    // A route learned as root stays in this process: it can carry a credential derived from root.
+    new ClientSession(options.root === true ? settings : { ...settings, routeStore }),
   )
   const graph = createGraph((call, request) => session.call(call, request))
   return {
@@ -472,7 +483,11 @@ function openConnection(
           throw new InternalError('The Session has not selected an authenticated credential.')
         return principal
       },
-      ...(options.as === undefined ? {} : { identity: options.as }),
+      ...(options.root === true
+        ? { identity: ROOT_LABEL }
+        : options.as === undefined
+          ? {}
+          : { identity: options.as }),
     }),
     close() {
       session.close()

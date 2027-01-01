@@ -161,8 +161,23 @@ minutes: without `--timeout`, `outcome` gives the attempts of one read a time to
 included, and room to ask a lost answer again. The
 `replayed` marker of an answer says that the Execution was recorded before, not that it ran.
 
+`--root` opens the Session as the Instance's root. `root` alone obtains that authority: it resolves the
+Admin Instance that serves the target Kernel, as the person `--as` names or the account a command
+without `--as` uses on Admin, then asks `Instance.retrieveRootToken`, which checks that person's rights
+at every token and issues it for at most 300 seconds. The token is presented only after its answer,
+issuer and audience name the exact target Kernel and its expiry is the announced one. It is shared by
+the Sessions of one process and asked again once it no longer covers the next request, so a request
+that needs more than a fresh token lives is refused. No private key, root token, credential exchanged
+from it or route learned with it is written anywhere: the Session gets no route store and its
+exchange cache is held in memory. From there root is a source identity like any other: a callable
+exchanges at its Domain's issuer and an Execution receipt is read in the context it records. A
+failure met in Admin is a CLI failure of its own, `ROOT_ACCESS_REFUSED`, never read as the Instance
+refusing the call nor as an unknown outcome of it. `--root` excludes `--creds` and `--anonymous`,
+and has no meaning on Admin, where it is refused. An identity an earlier CLI saved as `<slug>-root`
+still signs with its own key, while the Kernel accepts it.
+
 `--anonymous` deliberately suppresses ambient and bookmark-default identities by omitting the
-`SessionAuth` capability. It cannot be combined with `--as` or `--creds`; contradictory selections fail
+`SessionAuth` capability. It cannot be combined with `--as`, `--root` or `--creds`; contradictory selections fail
 before local identity state or a connection is opened. Public and optional callables can then
 observe a genuinely anonymous caller, while required callables reject the request at the Kernel.
 

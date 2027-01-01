@@ -2,7 +2,7 @@ import { Command, Option } from 'commander'
 
 import pkg from '../../package.json' with { type: 'json' }
 import { canPrompt } from '../lib/terminal/interactive'
-import { withKernelOptions } from './options'
+import { withAdminOptions, withKernelOptions } from './options'
 import { registerCommand, registerGroup } from './registry'
 
 /** One command of the program root: the names it answers to, and how it joins a root. */
@@ -207,13 +207,13 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
         name: 'instance',
         description: 'Manage admin-provisioned instances and local bookmarks',
         commands: [
-          withKernelOptions((await import('../commands/instance/list')).default),
+          withAdminOptions((await import('../commands/instance/list')).default),
           (await import('../commands/instance/bookmark')).default,
           (await import('../commands/instance/forget')).default,
-          withKernelOptions((await import('../commands/instance/create')).default),
-          withKernelOptions((await import('../commands/instance/delete')).default),
+          withAdminOptions((await import('../commands/instance/create')).default),
+          withAdminOptions((await import('../commands/instance/delete')).default),
           withKernelOptions((await import('../commands/instance/invite')).default),
-          withKernelOptions((await import('../commands/instance/status')).default),
+          withAdminOptions((await import('../commands/instance/status')).default),
           (await import('../commands/instance/active')).default,
           (await import('../commands/instance/use')).default,
         ],
@@ -222,17 +222,15 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
             name: 'invitation',
             description: 'Inspect or repair managed Instance invitations',
             commands: [
-              withKernelOptions((await import('../commands/instance/invitation/status')).default),
-              withKernelOptions(
-                (await import('../commands/instance/invitation/reconcile')).default,
-              ),
+              withAdminOptions((await import('../commands/instance/invitation/status')).default),
+              withAdminOptions((await import('../commands/instance/invitation/reconcile')).default),
             ],
           },
           {
             name: 'root',
-            description: 'Recover an owned Instance root identity',
+            description: 'Removed: act as an instance root with --root',
             commands: [
-              withKernelOptions((await import('../commands/instance/root/import')).default),
+              withAdminOptions((await import('../commands/instance/root/import')).default),
             ],
           },
         ],
@@ -257,7 +255,7 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
         description: 'List, inspect versions, install, and uninstall domains',
         commands: [
           withKernelOptions((await import('../commands/domain/list')).default),
-          withKernelOptions((await import('../commands/domain/versions')).default),
+          withAdminOptions((await import('../commands/domain/versions')).default),
           withKernelOptions((await import('../commands/domain/install')).default),
           withKernelOptions((await import('../commands/domain/uninstall')).default),
         ],
@@ -283,10 +281,10 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
         description: 'Read and write the Domain version registry (machine plumbing, JSON only)',
         hidden: true,
         commands: [
-          withKernelOptions((await import('../commands/domain-registry/bundle')).default),
-          withKernelOptions((await import('../commands/domain-registry/claim')).default),
-          withKernelOptions((await import('../commands/domain-registry/publish')).default),
-          withKernelOptions((await import('../commands/domain-registry/yank')).default),
+          withAdminOptions((await import('../commands/domain-registry/bundle')).default),
+          withAdminOptions((await import('../commands/domain-registry/claim')).default),
+          withAdminOptions((await import('../commands/domain-registry/publish')).default),
+          withAdminOptions((await import('../commands/domain-registry/yank')).default),
         ],
       })
     },
@@ -300,7 +298,7 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
         commands: [
           (await import('../commands/admin/status')).default,
           (await import('../commands/admin/use')).default,
-          withKernelOptions((await import('../commands/admin/hosts')).default),
+          withAdminOptions((await import('../commands/admin/hosts')).default),
         ],
       })
     },

@@ -55,7 +55,7 @@ describe('instance creation catalogue ownership', () => {
       organizationId: 'org_fixture',
     })
     expect(result.access.status).toBe('completed')
-    expect(events).toEqual(['receipt', 'access', 'root'])
+    expect(events).toEqual(['receipt', 'access'])
   })
 
   test('selects the first instance through the real initial setup journey after owner access', async () => {
@@ -74,32 +74,21 @@ describe('instance creation catalogue ownership', () => {
     expect(after.instances.prod.url).toBe('https://prod.example.test/api')
   })
 
-  test('leaves the catalogue and root identity unchanged until owner access completes', async () => {
-    const { before, after, target, result, events, rootMaterial } = await journey('pending-access')
+  test('leaves the catalogue unchanged until owner access completes', async () => {
+    const { before, after, target, result, events } = await journey('pending-access')
     expect(after.active).toBe(before.active)
     expect(after.instances).toEqual(before.instances)
     expect(target.url).toBe('https://dev.example.test/api')
     expect(result.access.status).toBe('pending')
     expect(events).toEqual(['receipt'])
-    expect(rootMaterial).toBe('existing-root-material')
   })
 
-  test('preserves the exact endpoint, aliases and root identity when the created slug is owned', async () => {
-    const {
-      before,
-      after,
-      target,
-      result,
-      events,
-      registryBefore,
-      registryAfter,
-      rootMaterial,
-      stderr,
-    } = await journey('name-collision')
+  test('preserves the exact endpoint and aliases when the created slug is owned', async () => {
+    const { before, after, target, result, events, registryBefore, registryAfter, stderr } =
+      await journey('name-collision')
     expect(registryAfter).toBe(registryBefore)
     expect(after.active).toBe(before.active)
     expect(target.url).toBe('https://dev.example.test/api')
-    expect(rootMaterial).toBe('existing-root-material')
     expect(events).toEqual(['receipt', 'access'])
     expect(result.bookmark).toMatchObject({
       status: 'pending',

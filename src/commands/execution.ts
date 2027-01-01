@@ -30,7 +30,7 @@ function requireIdentity(opts: ExecutionOptions): void {
   if (opts.creds !== undefined || opts.anonymous === true) {
     throw new AstraleError(
       'EXECUTION_IDENTITY_REQUIRED',
-      'Execution receipts require a named or default identity, without --creds or --anonymous.',
+      'Execution receipts require a named or default identity or --root, without --creds or --anonymous.',
     )
   }
 }
@@ -147,8 +147,8 @@ const ADDRESS_HELP = `
 printed. An ID is sent as the selected identity itself: Root, or whoever
 started an install, an uninstall or a call as themselves. A receipt is sent
 in the context it records: select its exact Kernel with -i or --url and the
-initiating identity with --as (or its configured default); --creds and
---anonymous are refused. Domain receipts resolve the current installed issuer
+initiating identity with --as (or its configured default), or with --root when
+the call was made with --root; --creds and --anonymous are refused. Domain receipts resolve the current installed issuer
 for their origin; files supply no exchange URL or credential. The Kernel
 decides every access: status, result and a cooperative cancel are open to
 whoever started the Execution; resume and signal only to Root, or to the

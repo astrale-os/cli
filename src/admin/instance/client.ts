@@ -24,9 +24,6 @@ import {
   type InstanceInfo,
   type InstanceRootToken,
   type InstanceState,
-  type RetrievedRootIdentity,
-  type RootIdentityRecipient,
-  type RootIdentityTransfer,
 } from './model'
 
 export interface AdminInstanceContext {
@@ -47,10 +44,6 @@ export interface AdminInstanceApi {
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
   invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
-  retrieveRootIdentity(
-    identifier: string,
-    recipient: RootIdentityRecipient,
-  ): Promise<RetrievedRootIdentity>
   /**
    * Whether the caller owns each Instance in the Admin sense, in order: the Kernel decides
    * `OwnInstanceOrAdministerAdminInstance` for all of them in one batch.
@@ -238,30 +231,6 @@ export async function connectAdminInstances(
         throw new TypeError('Admin Instance invitation does not match its requested scope.')
       }
       return invitation
-    },
-    async retrieveRootIdentity(identifier: string, recipient: RootIdentityRecipient) {
-      const instance = await requireInstance(identifier)
-      const requestId = operationId('retrieve-root')
-      const transfer = rootIdentityTransfer(
-        await callAdminMethod(
-          context.session,
-          Path.parse(instance.id),
-          MethodKey.of(AdminContract.classes.Instance, 'retrieveRootIdentity'),
-          {
-            requestId,
-            recipient: { ...recipient },
-          },
-        ),
-      )
-      if (
-        transfer.requestId !== requestId ||
-        transfer.instance !== instance.id ||
-        transfer.issuer !== instance.issuer ||
-        transfer.recipientThumbprint !== recipient.kid
-      ) {
-        throw new TypeError('Admin root identity transfer does not match its requested scope.')
-      }
-      return Object.freeze({ instance, transfer })
     },
     async owns(instances: readonly InstanceInfo[]) {
       if (instances.length === 0) return []
@@ -544,50 +513,6 @@ function instanceLabel(value: Readonly<Record<string, unknown>>): string {
   return new URL(url).hostname.split('.')[0]!
 }
 
-function rootIdentityTransfer(input: unknown): RootIdentityTransfer {
-  const value = record(input, 'Admin root identity transfer')
-  const fields = [
-    'format',
-    'instance',
-    'issuer',
-    'jwe',
-    'recipientThumbprint',
-    'requestId',
-    'subject',
-    'version',
-  ]
-  const keys = Object.keys(value).sort()
-  if (
-    keys.length !== fields.length ||
-    !keys.every((key, index) => key === fields[index]) ||
-    value.format !== 'astrale.instance-root-transfer' ||
-    (value.version !== 1 && value.version !== 2)
-  ) {
-    throw new TypeError('Admin root identity transfer is invalid.')
-  }
-  const subject = requiredString(value.subject, 'Admin root identity subject')
-  const recipientThumbprint = p256Member(value.recipientThumbprint, 'Admin root identity recipient')
-  const jwe = requiredString(value.jwe, 'Admin root identity JWE')
-  // A version 2 header carries an ML-KEM-1024 ciphertext, and an ML-DSA root key is larger.
-  if (jwe.length > (value.version === 1 ? 16_384 : 65_536) || jwe.split('.').length !== 5) {
-    throw new TypeError('Admin root identity JWE is invalid.')
-  }
-  const requestId = requiredString(value.requestId, 'Admin root identity request')
-  if (requestId.length > 256) throw new TypeError('Admin root identity request is invalid.')
-  const issuer = optionalHttpUrl(value.issuer, 'Admin root identity issuer')
-  if (issuer === undefined) throw new TypeError('Admin root identity issuer is required.')
-  return Object.freeze({
-    format: 'astrale.instance-root-transfer',
-    version: value.version,
-    requestId,
-    instance: requiredNodePath(value.instance, 'Admin root identity Instance'),
-    issuer,
-    subject,
-    recipientThumbprint,
-    jwe,
-  })
-}
-
 interface InvitationSummary {
   readonly id: string
   readonly email: string
@@ -700,12 +625,6 @@ function requiredString(input: unknown, label: string): string {
   return input
 }
 
-function p256Member(input: unknown, label: string): string {
-  const value = requiredString(input, label)
-  if (!/^[A-Za-z0-9_-]{43}$/u.test(value)) throw new TypeError(`${label} is invalid.`)
-  return value
-}
-
 function requiredNodePath(input: unknown, label: string): string {
   const value = requiredString(input, label)
   try {
@@ -744,7 +663,7 @@ function record(input: unknown, label: string): Readonly<Record<string, unknown>
 
 /** A fresh operation id per request; Admin retains it to replay a lost reply. */
 function operationId(
-  kind: 'create' | 'status' | 'delete' | 'invite' | 'retrieve-root' | 'reconcile-invitation',
+  kind: 'create' | 'status' | 'delete' | 'invite' | 'reconcile-invitation',
 ): string {
   return randomOperationId('cli', 'instance', kind)
 }

@@ -1,0 +1,165 @@
+import { credential, type IssuerId } from '@astrale-os/sdk/auth'
+
+import type { InstanceRootToken } from '../admin/instance'
+import type { InstanceOwnership, KernelLocation } from '../lib/admin/ownership'
+import type { resolveCredential } from './auth'
+
+import { AstraleError } from '../errors'
+import { kernelKey, notOwnerError } from '../lib/admin/ownership'
+import { credentialLifetimeCovers } from '../lib/credential-lifetime'
+import { adminSessionOptions, type AdminConnectionOptions, type ConnectionTarget } from './target'
+
+/**
+ * How a `--root` session is named where a command records who sent a request. No local identity can
+ * hold this name: it has a space.
+ */
+export const ROOT_LABEL = 'root (--root)'
+
+/** The Admin calls behind `--root`, both made as the person who runs the command. */
+export interface RootAccessDependencies {
+  readonly ownership: (
+    admin: AdminConnectionOptions,
+    kernel: KernelLocation,
+  ) => Promise<InstanceOwnership>
+  readonly rootToken: (
+    admin: AdminConnectionOptions,
+    instance: string,
+  ) => Promise<InstanceRootToken>
+}
+
+// Loaded on use: these Admin calls open sessions of their own, through the module that opens this one.
+const ADMIN: RootAccessDependencies = Object.freeze<RootAccessDependencies>({
+  ownership: async (admin, kernel) =>
+    (await import('../lib/admin/instances')).resolveInstanceOwnership(admin, kernel),
+  rootToken: async (admin, instance) =>
+    (await import('../lib/admin/instances')).retrieveInstanceRootToken(admin, instance),
+})
+
+interface RootAccess {
+  /** The Admin Instance, resolved once; Admin checks the person's rights again at each token. */
+  instance?: string
+  held?: InstanceRootToken
+  pending?: Promise<InstanceRootToken>
+}
+
+/** One root access per Kernel and person, for the life of this process and nowhere else. */
+const ACCESSES = new Map<string, RootAccess>()
+
+/**
+ * The source credential of `--root`: the Instance's root token, which Admin issues for at most 300
+ * seconds to the person `--as` names, else to the account a command without `--as` uses on Admin.
+ * It stays in this process's memory and is asked again once it no longer covers the next request.
+ */
+export function rootCredential(
+  target: ConnectionTarget,
+  options: AdminConnectionOptions,
+  dependencies: RootAccessDependencies = ADMIN,
+  accesses: Map<string, RootAccess> = ACCESSES,
+): typeof resolveCredential {
+  const admin = adminSessionOptions(options)
+  const key = JSON.stringify([target.kernelIssuer, admin])
+  const access = accesses.get(key) ?? {}
+  accesses.set(key, access)
+
+  const ask = async (): Promise<InstanceRootToken> => {
+    try {
+      access.instance ??= await ownedInstance(target, admin, dependencies)
+      const token = await dependencies.rootToken(admin, access.instance)
+      requireRootOf(token, target.kernelIssuer)
+      access.held = token
+      return token
+    } catch (cause) {
+      access.held = undefined
+      throw rootAccessFailure(cause, target)
+    }
+  }
+
+  return async ({ minimumRemainingSeconds = 1 }) => {
+    const covers = ({ expiresAt }: InstanceRootToken) =>
+      credentialLifetimeCovers(expiresAt, minimumRemainingSeconds)
+    if (access.held !== undefined && covers(access.held)) return access.held.token
+    access.pending ??= ask().finally(() => {
+      access.pending = undefined
+    })
+    const token = await access.pending
+    if (covers(token)) return token.token
+    throw new AstraleError(
+      'CREDENTIAL_LIFETIME_INSUFFICIENT',
+      `Root access is issued for a few minutes and cannot cover the ${minimumRemainingSeconds} seconds this command asks for.`,
+      'Use a shorter --timeout (or token lifetime); follow long work with `astrale execution result --wait`.',
+    )
+  }
+}
+
+async function ownedInstance(
+  target: ConnectionTarget,
+  admin: AdminConnectionOptions,
+  dependencies: RootAccessDependencies,
+): Promise<string> {
+  const ownership = await dependencies.ownership(admin, {
+    url: target.url,
+    issuer: target.kernelIssuer,
+  })
+  if (ownership.status === 'owned') return ownership.instance
+  const local =
+    ownership.status === 'not-managed'
+      ? ' On a local Kernel, --as selects its own root identity instead.'
+      : ''
+  throw notOwnerError(
+    ownership,
+    `--root needs the account that owns the instance. ${CHOOSE_ACCOUNT}${local}`,
+  )
+}
+
+const CHOOSE_ACCOUNT =
+  '--as <identity> names the account to ask Admin with (`astrale identity list`).'
+
+/**
+ * Refuse a token that is not the root of exactly the Kernel this session reaches, before it is
+ * presented anywhere. Only the Kernel proves its signature; this proves where it may be sent.
+ */
+function requireRootOf(token: InstanceRootToken, kernelIssuer: IssuerId): void {
+  const expected = kernelKey(kernelIssuer)
+  const sameKernel = (value: unknown) =>
+    typeof value === 'string' && expected !== undefined && kernelKey(value) === expected
+  let inspected: ReturnType<typeof credential.inspect> | undefined
+  try {
+    inspected = credential.inspect(token.token)
+  } catch {
+    // An unreadable token names no Kernel.
+  }
+  if (
+    inspected === undefined ||
+    !sameKernel(token.issuer) ||
+    !sameKernel(inspected.iss) ||
+    !sameKernel(inspected.aud)
+  ) {
+    throw new AstraleError(
+      'ROOT_TOKEN_INVALID',
+      `Admin answered with a root token that is not for ${kernelIssuer}; it was not used.`,
+      'This request was not sent to the instance. Check the instance and the Admin target, then retry.',
+    )
+  }
+  if (inspected.claims.exp !== token.expiresAt || !credentialLifetimeCovers(token.expiresAt, 1)) {
+    throw new AstraleError(
+      'ROOT_TOKEN_INVALID',
+      'Admin answered with a root token that is expired or misstates its expiry; it was not used.',
+      "This request was not sent to the instance. Check this machine's clock, then retry.",
+    )
+  }
+}
+
+/**
+ * A failure met in Admin, told apart from one of the instance: left as it is, a refusal by Admin
+ * reads as the instance refusing its own root.
+ */
+function rootAccessFailure(cause: unknown, target: ConnectionTarget): AstraleError {
+  if (cause instanceof AstraleError) return cause
+  const message = cause instanceof Error ? cause.message : String(cause)
+  return new AstraleError(
+    'ROOT_ACCESS_REFUSED',
+    `Admin did not give root access to ${target.url}: ${message}`,
+    `This request was not sent to the instance. Root access needs the account that owns it. ${CHOOSE_ACCOUNT}`,
+    { cause },
+  )
+}

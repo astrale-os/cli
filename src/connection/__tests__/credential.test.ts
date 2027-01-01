@@ -46,6 +46,16 @@ describe('connection credential', () => {
         message: 'Identity "ci" has no registration for Kernel https://other.example/api.',
         hint: expect.stringContaining('astrale identity register ci --node @<identity-node-id>'),
       },
+      namedRoot: {
+        code: 'AUTH_ERROR',
+        message: expect.stringContaining('demo-root'),
+        hint: expect.stringContaining('pass --root to act as'),
+      },
+      bookmarkedRoot: {
+        code: 'AUTH_ERROR',
+        message: expect.stringContaining('demo-root'),
+        hint: expect.stringContaining('pass --root to act as'),
+      },
       registered: { iss: 'https://registered.example/api/iss/thumbprint', sub: 'self' },
       configured: { iss: 'https://cli.example', sub: 'ci' },
     })

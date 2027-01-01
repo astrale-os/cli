@@ -386,6 +386,16 @@ describe('view session runtime', () => {
         code: 'INVALID_OPTION',
       })
     }
+    // --root is owner mode too: --as then names who asks Admin, and never reaches the View.
+    const rooted = createViewServeConfig(record, { owner, root: true, as: 'alice' }, target)
+    expect(rooted.owner).toEqual(owner)
+    expect(rooted.kernel.as).toBeUndefined()
+    await expect(establishViewOwner({ root: true, allowIdentity: ['bob'] })).rejects.toMatchObject({
+      code: 'INVALID_OPTION',
+    })
+    await expect(establishViewOwner({ root: true, creds: 'opaque' })).rejects.toMatchObject({
+      code: 'INVALID_FLAG',
+    })
   })
 
   test('spawns the detached server from a compiled executable without its virtual Bun entry', async () => {

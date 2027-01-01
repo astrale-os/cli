@@ -64,7 +64,12 @@ export async function bindCredentialIdentity<Options extends ConnectionOptions>(
   options: Options,
   target: ConnectionTarget,
 ): Promise<Options> {
-  if (options.anonymous === true || options.creds !== undefined || options.as !== undefined) {
+  if (
+    options.anonymous === true ||
+    options.root === true ||
+    options.creds !== undefined ||
+    options.as !== undefined
+  ) {
     return options
   }
   const identity = target.defaultIdentity ?? (await getDefault()).name
@@ -175,6 +180,10 @@ function resolveCredentialHint(
     const idpFlag = identity.idp ? ` --idp ${identity.idp}` : ''
     return `IdP session for "${identity.name}" has expired. Run: astrale auth login --name ${identity.name}${idpFlag}`
   }
+  const missing = opts.as ?? opts.defaultIdentity
+  if (identity === undefined && missing?.endsWith('-root')) {
+    return `The CLI no longer keeps root keys: pass --root to act as the instance's root${opts.as === undefined ? '' : `, instead of --as ${missing}`}.`
+  }
   if (opts.as) {
     return 'Check identity name. Available identities: astrale identity list'
   }
@@ -207,7 +216,7 @@ export async function outdatedIdentity(
     return new AstraleError(
       'IDENTITY_OUTDATED',
       `Identity "${name}" is out of date: ${issuer} no longer uses the key it was exported with.`,
-      `Import it again with \`astrale instance root import ${domainOf(target.url)}\`, or from a new export.`,
+      `To act as root, use \`-i ${domainOf(target.url)} --root\`; else import a new export of it.`,
       { cause },
     )
   } catch {
