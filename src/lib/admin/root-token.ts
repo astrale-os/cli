@@ -127,6 +127,10 @@ const OTHER_ACCOUNT =
 /** What Admin refused, by its code, in words; any other code reads by its HTTP status. */
 const REFUSALS: Readonly<Record<string, readonly [why: string, hint: string]>> = {
   NOT_INSTANCE_OWNER: ['this account does not own the instance', OTHER_ACCOUNT],
+  NOT_A_CLIENT: [
+    'this account is suspended, or is no client of Astrale any more',
+    'Ask an administrator of Astrale.',
+  ],
   NOT_INSTANCE_ADMIN: ['this account does not administer the instance', OTHER_ACCOUNT],
   LIMIT_REACHED: ['too many root tokens were asked for', 'Wait, an hour at most, then retry.'],
   PROOF_USED: [
