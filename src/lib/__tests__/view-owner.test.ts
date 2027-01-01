@@ -45,7 +45,7 @@ describe('owner-mode View authority', () => {
     expect(grants[0]!.token).toBe('exchanged:root@https://issues.example')
     expect(credential.inspect(grants[1]!.token).sub).toBe('grant:root')
     expect(kernel.rootToken).toHaveBeenCalledTimes(1)
-    expect(kernel.rootToken).toHaveBeenCalledWith(OWNER)
+    expect(kernel.rootToken).toHaveBeenCalledWith(OWNER, { url: KERNEL, issuer: KERNEL })
     expect(kernel.impersonate).not.toHaveBeenCalled()
     access.close()
   })

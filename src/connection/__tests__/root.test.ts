@@ -68,16 +68,31 @@ describe('root access', () => {
     expect(asked).toEqual({
       ownership: [[{ as: 'owner' }, { url: KERNEL, issuer: KERNEL }]],
       tokens: [
-        [{ as: 'owner' }, '@demo'],
-        [{ as: 'owner' }, '@demo'],
+        [{ as: 'owner' }, '@demo', KERNEL],
+        [{ as: 'owner' }, '@demo', KERNEL],
       ],
     })
   })
 
-  test('refuses a request longer than a fresh token lives', async () => {
+  test('refuses a request longer than a fresh token lives, and says which --timeout fits', async () => {
+    const options = { as: 'owner', url: KERNEL, root: true, timeout: '600000' }
+    const long = access([rootToken(now() + 300)], undefined, options)
+    await expect(long.resolve(620)).rejects.toMatchObject({
+      code: 'CREDENTIAL_LIFETIME_INSUFFICIENT',
+      hint: expect.stringMatching(
+        /^Keep --timeout at 250000 or less .*`astrale execution result --wait` can be repeated/u,
+      ),
+    })
     await expect(access([rootToken(now() + 300)]).resolve(605)).rejects.toMatchObject({
       code: 'CREDENTIAL_LIFETIME_INSUFFICIENT',
-      hint: expect.stringContaining('--timeout'),
+      hint: expect.stringContaining('token lifetime'),
+    })
+  })
+
+  test("names this machine's clock when a fresh token has less left than Admin gives it", async () => {
+    await expect(access([rootToken(now() + 120)]).resolve(240)).rejects.toMatchObject({
+      code: 'CREDENTIAL_LIFETIME_INSUFFICIENT',
+      hint: expect.stringMatching(/^(?!.*--timeout).*clock/u),
     })
   })
 

@@ -86,6 +86,9 @@ export class AdminInstanceNotFoundError extends AstraleError {
   readonly identifier: string
 }
 
+/** Admit Admin's root token answer; one past its expiry by this machine's clock is refused. */
+export function acceptInstanceRootToken(input: unknown): InstanceRootToken
+
 /** Each request carries a fresh operation id; Admin retains it to replay a lost reply. */
 export function connectAdminInstances(context: AdminInstanceContext): Promise<AdminInstanceApi>
 export function findOwnedInstance(

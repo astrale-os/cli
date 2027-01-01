@@ -37,6 +37,13 @@ export async function tokenCommand(
   const commandOpts: TokenOpts = opts.for && !opts.as ? { ...opts, as: opts.for } : opts
   let ttl: number
   try {
+    if (opts.for !== undefined && opts.root === true) {
+      throw new AstraleError(
+        'INVALID_FLAG',
+        '--for cannot be combined with --root: the token would be for the root, not for that identity.',
+        'Drop --root to mint it for the identity, or use --as to name the account that asks for root.',
+      )
+    }
     ttl = parseTtl(commandOpts.ttl)
   } catch (error) {
     failInput(error, opts)
@@ -108,7 +115,7 @@ Behavior:
   Mints a token for the selected authenticated identity for 240 seconds by default.
   The default Kernel audience produces a top-level Kernel bearer credential for the
   selected identity, reusable with --creds. A different --audience produces a
-  delegated service envelope. --for is an alias of --as.
+  delegated service envelope. --for is an alias of --as, refused with --root.
 
   Every receiver must admit the exact token audience. A service-audience token can
   be sent as a Bearer token only to that service's authenticated endpoint. The

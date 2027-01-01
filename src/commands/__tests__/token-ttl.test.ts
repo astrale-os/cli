@@ -22,6 +22,26 @@ describe('token lifetime', () => {
     expect(runs).toMatchObject([{ credential: { principal: 'caller', nestedTtlSeconds: 90 } }])
   })
 
+  test('--for is refused with --root, before any session opens', async () => {
+    const run = mock(async () => undefined)
+    const stderr = spyOn(process.stderr, 'write').mockImplementation(() => true)
+    const exit = spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exited')
+    }) as never)
+    try {
+      await expect(
+        tokenCommand({ for: 'alice', root: true, json: true }, { runKernelCommand: run as never }),
+      ).rejects.toThrow('exited')
+      const printed = stderr.mock.calls.map(([chunk]) => String(chunk)).join('')
+      expect(printed).toContain('INVALID_FLAG')
+      expect(printed).toContain('--for cannot be combined with --root')
+    } finally {
+      exit.mockRestore()
+      stderr.mockRestore()
+    }
+    expect(run).not.toHaveBeenCalled()
+  })
+
   test('--json prints the token beside the expiry its own exp claim carries', async () => {
     const runs: Array<{ format: (token: string, opts: { json: boolean }) => void }> = []
     await tokenCommand(

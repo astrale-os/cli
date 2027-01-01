@@ -81,8 +81,9 @@ The CLI asks Admin for a root token of a few minutes, as the account `--as` name
 command without `--as` uses on Admin. It checks that the token is for that instance, keeps it in
 memory only, and asks again when it runs out, so withdrawn ownership stops root access within
 minutes. A command that needs more than that at once, such as a `--timeout` of five minutes, is
-refused. `--root` excludes `--creds` and `--anonymous`. The CLI no longer retrieves root keys: a
-`<slug>-root` identity an earlier CLI saved works with `--as` only while the instance accepts its key.
+refused: keep it shorter and repeat `execution result --wait`. Git commands act as root only in a
+repository cloned with `--root`, and say so each time. `--root` excludes `--creds` and
+`--anonymous`. The CLI no longer retrieves root keys: a `<slug>-root` identity an earlier CLI saved works with `--as` only while the instance accepts its key.
 
 If you already have a kernel URL, create a local bookmark:
 

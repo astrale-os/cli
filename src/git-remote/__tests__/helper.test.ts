@@ -91,6 +91,25 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
     expect(git(['fetch', 'origin'], work).out).not.toContain('git-remote-astrale')
   }, 60_000)
 
+  test('only the configuration of the repository itself makes it act as root, said at each command', () => {
+    const cloned = git(['clone', '--config', 'astrale.root=true', GIT_URL, 'as-root'])
+    expect(cloned.status).toBe(0)
+    expect(cloned.out).toContain('git-remote-astrale: fetching as root\n')
+    const work = join(root, 'as-root')
+    expect(git(['fetch', 'origin'], work).out.match(/fetching as root\n/gu)).toHaveLength(1)
+    git(['checkout', '-qb', 'rooted'], work)
+    expect(git(['push', 'origin', 'rooted'], work).out).toContain('pushing as root\n')
+
+    const global = join(root, 'root-gitconfig')
+    writeFileSync(global, '[astrale]\n\troot = true\n')
+    const elsewhere = git(['clone', GIT_URL, 'not-root'], root, { GIT_CONFIG_GLOBAL: global })
+    expect(elsewhere.status).toBe(0)
+    expect(elsewhere.out).not.toContain('as root')
+    const given = git(['-c', 'astrale.root=true', 'fetch', 'origin'], join(root, 'not-root'))
+    expect(given.status).toBe(0)
+    expect(given.out).not.toContain('as root')
+  }, 60_000)
+
   test('clones an empty repository and pushes to it, every answer streamed as the Kernel does', () => {
     const stream = { LOCAL_GIT_STREAM: '1', LOCAL_GIT_REPOSITORY: join(root, 'empty.git') }
     git(['init', '-q', '--bare', 'empty.git'])

@@ -6,7 +6,10 @@ import type { resolveCredential } from './auth'
 
 import { AstraleError } from '../errors'
 import { kernelKey, notOwnerError } from '../lib/admin/ownership'
-import { credentialLifetimeCovers } from '../lib/credential-lifetime'
+import {
+  credentialLifetimeCovers,
+  remainingCredentialLifetimeSeconds,
+} from '../lib/credential-lifetime'
 import { adminSessionOptions, type AdminConnectionOptions, type ConnectionTarget } from './target'
 
 /**
@@ -14,6 +17,10 @@ import { adminSessionOptions, type AdminConnectionOptions, type ConnectionTarget
  * hold this name: it has a space.
  */
 export const ROOT_LABEL = 'root (--root)'
+
+/** How long Admin issues a root token for, and how much less a fresh one may have left here. */
+const ROOT_TOKEN_SECONDS = 300
+const CLOCK_TOLERANCE_SECONDS = 30
 
 /** The Admin calls behind `--root`, both made as the person who runs the command. */
 export interface RootAccessDependencies {
@@ -24,6 +31,7 @@ export interface RootAccessDependencies {
   readonly rootToken: (
     admin: AdminConnectionOptions,
     instance: string,
+    kernel: IssuerId,
   ) => Promise<InstanceRootToken>
 }
 
@@ -31,8 +39,8 @@ export interface RootAccessDependencies {
 const ADMIN: RootAccessDependencies = Object.freeze<RootAccessDependencies>({
   ownership: async (admin, kernel) =>
     (await import('../lib/admin/instances')).resolveInstanceOwnership(admin, kernel),
-  rootToken: async (admin, instance) =>
-    (await import('../lib/admin/instances')).retrieveInstanceRootToken(admin, instance),
+  rootToken: async (admin, instance, kernel) =>
+    (await import('../lib/admin/instances')).retrieveInstanceRootToken(admin, instance, kernel),
 })
 
 interface RootAccess {
@@ -64,7 +72,7 @@ export function rootCredential(
   const ask = async (): Promise<InstanceRootToken> => {
     try {
       access.instance ??= await ownedInstance(target, admin, dependencies)
-      const token = await dependencies.rootToken(admin, access.instance)
+      const token = await dependencies.rootToken(admin, access.instance, target.kernelIssuer)
       requireRootOf(token, target.kernelIssuer)
       access.held = token
       return token
@@ -83,12 +91,35 @@ export function rootCredential(
     })
     const token = await access.pending
     if (covers(token)) return token.token
-    throw new AstraleError(
-      'CREDENTIAL_LIFETIME_INSUFFICIENT',
-      `Root access is issued for a few minutes and cannot cover the ${minimumRemainingSeconds} seconds this command asks for.`,
-      'Use a shorter --timeout (or token lifetime); follow long work with `astrale execution result --wait`.',
+    throw lifetimeInsufficient(token, minimumRemainingSeconds, options.timeout)
+  }
+}
+
+/** A fresh token that does not cover the request: this machine's clock, or too long a request. */
+function lifetimeInsufficient(
+  { expiresAt }: InstanceRootToken,
+  asked: number,
+  timeout: string | undefined,
+): AstraleError {
+  const code = 'CREDENTIAL_LIFETIME_INSUFFICIENT'
+  const left = remainingCredentialLifetimeSeconds(expiresAt)
+  const issued = ROOT_TOKEN_SECONDS - CLOCK_TOLERANCE_SECONDS
+  if (left < issued && asked <= issued) {
+    return new AstraleError(
+      code,
+      `Admin just issued root access for ${ROOT_TOKEN_SECONDS} seconds, but by this machine's clock it has ${left} left.`,
+      "This machine's clock is probably ahead: check it, then retry.",
     )
   }
+  // What the request needs beyond its --timeout stays the same with a shorter one.
+  const fits = Math.min(left, issued) - asked + Math.ceil(Number(timeout ?? 0) / 1_000)
+  return new AstraleError(
+    code,
+    `Root access is issued for a few minutes and cannot cover the ${asked} seconds this command asks for.`,
+    timeout !== undefined && fits > 0
+      ? `Keep --timeout at ${fits * 1_000} or less and repeat the command: \`astrale execution result --wait\` can be repeated until the work ends.`
+      : 'Use a shorter --timeout (or token lifetime); `astrale execution result --wait` can be repeated until the work ends.',
+  )
 }
 
 async function ownedInstance(

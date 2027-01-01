@@ -350,8 +350,12 @@ describe('Admin Instance adapter', () => {
     await expect(api.retrieveRootToken('demo.eu.astrale.ai')).rejects.toThrow(
       'Admin Instance id is invalid.',
     )
+    answer = { ...(answer as object), expiresAt: expiresAt - 600 }
+    await expect(api.retrieveRootToken('@instance-node')).rejects.toMatchObject({
+      code: 'ROOT_TOKEN_INVALID',
+      hint: expect.stringContaining('clock'),
+    })
     for (const invalid of [
-      { token: 'root-token', issuer: 'https://demo.eu.astrale.ai/api', expiresAt: expiresAt - 600 },
       { token: '', issuer: 'https://demo.eu.astrale.ai/api', expiresAt },
       { token: 'root-token', issuer: 'not a url', expiresAt },
       { token: 'root-token', expiresAt },

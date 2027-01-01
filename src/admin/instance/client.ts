@@ -246,7 +246,7 @@ export async function connectAdminInstances(
     async retrieveRootToken(instance: string) {
       const receiver = directNodePath(instance)
       if (receiver === undefined) throw new TypeError('Admin Instance id is invalid.')
-      return rootToken(
+      return acceptInstanceRootToken(
         await callAdminMethod(
           context.session,
           receiver,
@@ -423,15 +423,18 @@ function instanceNodeId(id: string): NodeId {
 }
 
 /** Admit Admin's root token answer; a token past its expiry is refused here, not at the Kernel. */
-function rootToken(input: unknown): InstanceRootToken {
+export function acceptInstanceRootToken(input: unknown): InstanceRootToken {
   const value = record(input, 'Admin root token')
   const expiresAt = value.expiresAt
-  if (
-    typeof expiresAt !== 'number' ||
-    !Number.isSafeInteger(expiresAt) ||
-    expiresAt <= Date.now() / 1_000
-  ) {
+  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt)) {
     throw new TypeError('Admin root token expiration is invalid.')
+  }
+  if (expiresAt <= Date.now() / 1_000) {
+    throw new AstraleError(
+      'ROOT_TOKEN_INVALID',
+      "Admin answered with a root token that is already expired by this machine's clock.",
+      "This request was not sent to the instance. Check this machine's clock, then retry.",
+    )
   }
   const issuer = optionalHttpUrl(value.issuer, 'Admin root token issuer')
   if (issuer === undefined) throw new TypeError('Admin root token issuer is invalid.')

@@ -1,4 +1,4 @@
-export { connectAdminInstances, type AdminInstanceApi } from './client'
+export { acceptInstanceRootToken, connectAdminInstances, type AdminInstanceApi } from './client'
 export {
   AdminInstanceNotFoundError,
   findOwnedInstance,

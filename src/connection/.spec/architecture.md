@@ -163,11 +163,15 @@ included, and room to ask a lost answer again. The
 
 `--root` opens the Session as the Instance's root. `root` alone obtains that authority: it resolves the
 Admin Instance that serves the target Kernel, as the person `--as` names or the account a command
-without `--as` uses on Admin, then asks `Instance.retrieveRootToken`, which checks that person's rights
-at every token and issues it for at most 300 seconds. The token is presented only after its answer,
+without `--as` uses on Admin, then asks Admin for the token, which checks that person's rights at
+every token and issues it for at most 300 seconds. A person's WorkOS sign-in asks `POST
+/v1/root-token` at the Admin Domain issuer's origin, which alone receives it: no redirect is followed.
+Another account, and an Admin that does not serve that route (404), use `Instance.retrieveRootToken`;
+any other refusal stands. The token is presented only after its answer,
 issuer and audience name the exact target Kernel and its expiry is the announced one. It is shared by
 the Sessions of one process and asked again once it no longer covers the next request, so a request
-that needs more than a fresh token lives is refused. No private key, root token, credential exchanged
+that needs more than a fresh token lives is refused, as is one a fresh token fails to cover because
+this machine's clock is ahead, which the refusal says. No private key, root token, credential exchanged
 from it or route learned with it is written anywhere: the Session gets no route store and its
 exchange cache is held in memory. From there root is a source identity like any other: a callable
 exchanges at its Domain's issuer and an Execution receipt is read in the context it records. A

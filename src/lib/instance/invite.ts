@@ -502,7 +502,8 @@ type ShellDecision =
  *
  * An Instance whose Shell predates this path is invited through Admin's deprecated
  * `Instance.inviteUser`, which grants member access whatever the Shell. It needs the caller to manage
- * the Instance in Admin, and cannot give the admin profile.
+ * the Instance in Admin, and cannot give the admin profile. Admin knows no root: `--root` is refused
+ * there rather than sent as the person.
  */
 export async function inviteToInstance(
   options: ConnectionOptions,
@@ -551,10 +552,16 @@ export async function inviteToInstance(
       'Invite without --profile admin, or upgrade the Shell installed on the Instance first.',
     )
   }
+  if (options.root === true) {
+    throw new AstraleError(
+      'SHELL_UPGRADE_REQUIRED',
+      `This Instance's Shell cannot invite (${decision.reason}), and Admin invites as a person, never as root.`,
+      'Nothing was sent. Run the command again without --root to invite with your own account.',
+    )
+  }
   const identifier = await (dependencies.adminIdentifier ?? bookmarkedInstanceDomain)(instance)
   const invitation = await (dependencies.adminInvite ?? inviteOwnedInstance)(
-    // Admin invites as the person: the instance's root has no account there.
-    { ...withoutTarget(options), root: undefined },
+    withoutTarget(options),
     identifier,
     request.email,
     request.expiresInDays,
