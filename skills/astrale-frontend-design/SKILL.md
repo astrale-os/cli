@@ -1,6 +1,6 @@
 ---
 name: astrale-frontend-design
-description: "Design, implement, review, and refine focused product interfaces for Astrale Domain Views embedded in the Astrale GUI. Use when working on information architecture, layout, React or UI components, forms, lists, menus, dialogs, loading/empty/error/mutation states, perceived latency, prefetching, navigation, interaction polish, responsive behavior, accessibility, or interface copy in a Domain frontend."
+description: "Design, implement, review, and refine focused product interfaces for Astrale Domain Views embedded in the Astrale GUI. Use when working on information architecture, layout, React or UI components, forms, lists, menus, dialogs, loading/empty/error/mutation states, perceived latency, prefetching, navigation, interaction polish, responsive behavior, mobile (phone) applications, accessibility, or interface copy in a Domain frontend."
 ---
 
 # Astrale Frontend Design
@@ -8,6 +8,9 @@ description: "Design, implement, review, and refine focused product interfaces f
 A Domain View renders inside the Astrale GUI shell: a focused product interface, never a landing
 page. Apply with the `astrale-domain` View guidance; reuse the host's visual language and the
 project's primitives unless the task sets another direction.
+
+For an application people will use on a phone, read `references/mobile.md` before the wireframe:
+its screens are its own, not the desktop layout made narrower.
 
 ## Information architecture
 
