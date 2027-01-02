@@ -161,14 +161,18 @@ minutes: without `--timeout`, `outcome` gives the attempts of one read a time to
 included, and room to ask a lost answer again. The
 `replayed` marker of an answer says that the Execution was recorded before, not that it ran.
 
-`--root` opens the Session as the Instance's root. `root` alone obtains that authority: it resolves the
-Admin Instance that serves the target Kernel, as the person `--as` names, else the signed-in account
-the Instance's bookmark names, else the account a command without `--as` uses on Admin, then asks Admin for the token, which checks that person's rights at
+`--root` opens the Session as the Instance's root. `root` alone obtains that authority: it asks Admin
+for the token, as the person `--as` names, else the signed-in account
+the Instance's bookmark names, else the account a command without `--as` uses on Admin. Admin checks that person's rights at
 every token and issues it for at most 300 seconds. A person's WorkOS sign-in asks `POST
 /v1/root-token` at the Admin Domain issuer's origin, which alone receives it: no redirect is followed.
 Another account, an Admin that does not serve that route (404), and Admin's own Instance, which
 operators administer and nobody owns, use `Instance.retrieveRootToken`; any other refusal stands and
-names the account that asked. The token is presented only after its answer,
+names the account that asked. That route finds the Instance by its address. The Method needs its id,
+which the state owner remembers per Admin and Kernel: the id is a hint, never authority, so only the
+first command looks the Instance up in Admin. A refusal is explained by that same lookup, and when it
+finds another Instance than the one remembered, the token is asked once more, for that one. The
+connection to the target opens while Admin answers; nothing is sent on it before the token is checked. The token is presented only after its answer,
 issuer and audience name the exact target Kernel and its expiry is the announced one. It is shared by
 the Sessions of one process and asked again once it no longer covers the next request, so a request
 that needs more than a fresh token lives is refused, as is one a fresh token fails to cover because

@@ -10,6 +10,7 @@ import type { AdminGraphQueryApi } from '../../graph'
 import { adminSession, nodeListAnswer } from '../../__tests__/fixture'
 import { AdminContract } from '../../contract'
 import { connectAdminInstances } from '../client'
+import { retrieveRootToken } from '../root-token'
 
 const INSTANCE = '@instance-node::admin.astrale.ai:class.Instance.method'
 const FLEET = '@customer-fleet::admin.astrale.ai:class.Fleet.method'
@@ -54,6 +55,7 @@ function admin(
     calls,
     query,
     can,
+    session: remote.session,
     connect: () =>
       connectAdminInstances({
         session: remote.session,
@@ -341,17 +343,15 @@ describe('Admin Instance adapter', () => {
       expiresAt,
     }
     const fixture = admin({ fleet: null, invoke: () => answer })
-    const api = await fixture.connect()
-    expect(await api.retrieveRootToken('@instance-node')).toEqual(answer as never)
+    const retrieve = (id: string) => retrieveRootToken(fixture.session, id)
+    expect(await retrieve('@instance-node')).toEqual(answer as never)
     // No lookup: the receiver is the exact Node, and the input is empty.
     expect(fixture.calls).toEqual([{ target: `${INSTANCE}.retrieveRootToken`, value: {} }])
     expect(fixture.query).not.toHaveBeenCalled()
 
-    await expect(api.retrieveRootToken('demo.eu.astrale.ai')).rejects.toThrow(
-      'Admin Instance id is invalid.',
-    )
+    await expect(retrieve('demo.eu.astrale.ai')).rejects.toThrow('Admin Instance id is invalid.')
     answer = { ...(answer as object), expiresAt: expiresAt - 600 }
-    await expect(api.retrieveRootToken('@instance-node')).rejects.toMatchObject({
+    await expect(retrieve('@instance-node')).rejects.toMatchObject({
       code: 'ROOT_TOKEN_INVALID',
       hint: expect.stringContaining('clock'),
     })
@@ -361,7 +361,7 @@ describe('Admin Instance adapter', () => {
       { token: 'root-token', expiresAt },
     ]) {
       answer = invalid
-      await expect(api.retrieveRootToken('@instance-node')).rejects.toThrow(TypeError)
+      await expect(retrieve('@instance-node')).rejects.toThrow(TypeError)
     }
   })
 

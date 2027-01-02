@@ -48,8 +48,16 @@ mock.module('../../../lib/admin/instances', () => ({
     admin.push({ ownership: kernel, options })
     return { status: 'owned', instance: '@instance' }
   },
-  retrieveInstanceRootToken: async (options: object, instance: string) => {
-    admin.push({ rootToken: instance, options })
+}))
+const rootTokens = { ...(await import('../../../lib/admin/root-token')) }
+mock.module('../../../lib/admin/root-token', () => ({
+  ...rootTokens,
+  retrieveInstanceRootToken: async (
+    options: object,
+    _kernel: string,
+    instance: () => Promise<string>,
+  ) => {
+    admin.push({ rootToken: await instance(), options })
     return { token: root, issuer: KERNEL, expiresAt }
   },
 }))

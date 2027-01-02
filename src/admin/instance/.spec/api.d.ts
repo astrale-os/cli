@@ -75,8 +75,6 @@ export interface AdminInstanceApi {
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
   invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
-  /** A short-lived root token of one exact Instance (`@<id>`), issued only to its owner. */
-  retrieveRootToken(instance: string): Promise<InstanceRootToken>
   statusInvitation(invitation: string): Promise<InvitationInfo>
   reconcileInvitation(invitation: string): Promise<InvitationInfo>
 }
@@ -85,6 +83,12 @@ export class AdminInstanceNotFoundError extends AstraleError {
   constructor(identifier: string)
   readonly identifier: string
 }
+
+/** A short-lived root token of one exact Instance (`@<id>`), issued only to its owner. */
+export function retrieveRootToken(
+  session: Pick<ClientSession, 'call'>,
+  instance: string,
+): Promise<InstanceRootToken>
 
 /** Admit Admin's root token answer; one past its expiry by this machine's clock is refused. */
 export function acceptInstanceRootToken(input: unknown): InstanceRootToken

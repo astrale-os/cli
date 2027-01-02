@@ -13,6 +13,7 @@ export interface Paths {
   readonly exchangeCredentials: string
   readonly sessionRoutes: string
   readonly installations: string
+  readonly adminInstances: string
   idpDir(name: string): string
   idpSession(identityName: string): string
   /** The last instance directory listing read for one identity (`lib/admin/directory-cache.ts`). */
@@ -36,6 +37,7 @@ export function createPaths(): Paths {
     exchangeCredentials: join(base, 'exchange', 'credentials.json'),
     sessionRoutes: join(base, 'session', 'routes.json'),
     installations: join(base, 'session', 'installations.json'),
+    adminInstances: join(base, 'session', 'admin-instances.json'),
     idpDir: (name: string) => join(idpsDir, name),
     idpSession: (identityName: string) => join(idpSessionsDir, `${identityName}.json`),
     instanceDirectoryCache: (identityName: string) =>

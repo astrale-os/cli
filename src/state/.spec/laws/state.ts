@@ -91,6 +91,13 @@ export const CLI_STATE_INSTALLATION_CACHE = defineLaw({
   ],
 })
 
+export const CLI_STATE_ADMIN_INSTANCE_CACHE = defineLaw({
+  id: 'CLI-STATE-ADMIN-INSTANCE-CACHE',
+  statement:
+    'The durable Admin Instance Artifact maps an exact Admin Kernel issuer and Kernel issuer to the id of the Instance that serves it. It carries no credential and names no person, and a record is a hint, never authority. Records older than the maximum age, from the future, or that are no Instance id are misses; publication is owner-private and atomic, and bounded in size.',
+  tests: [{ file: '__tests__/admin-instances.test.ts', id: 'TEST-CLI-ADMIN-INSTANCE-CACHE' }],
+})
+
 export const CLI_STATE_SAVED_REQUESTS = defineLaw({
   id: 'CLI-STATE-SAVED-REQUESTS',
   statement:

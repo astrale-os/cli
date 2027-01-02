@@ -22,7 +22,6 @@ import {
   instanceAmbiguous,
   type InvitationInfo,
   type InstanceInfo,
-  type InstanceRootToken,
   type InstanceState,
 } from './model'
 
@@ -49,8 +48,6 @@ export interface AdminInstanceApi {
    * `OwnInstanceOrAdministerAdminInstance` for all of them in one batch.
    */
   owns(instances: readonly InstanceInfo[]): Promise<readonly boolean[]>
-  /** A short-lived root token of one exact Instance (`@<id>`), issued only to its owner. */
-  retrieveRootToken(instance: string): Promise<InstanceRootToken>
   statusInvitation(invitation: string): Promise<InvitationInfo>
   reconcileInvitation(invitation: string): Promise<InvitationInfo>
 }
@@ -243,18 +240,6 @@ export async function connectAdminInstances(
       }
       return decisions
     },
-    async retrieveRootToken(instance: string) {
-      const receiver = directNodePath(instance)
-      if (receiver === undefined) throw new TypeError('Admin Instance id is invalid.')
-      return acceptInstanceRootToken(
-        await callAdminMethod(
-          context.session,
-          receiver,
-          MethodKey.of(AdminContract.classes.Instance, 'retrieveRootToken'),
-          {},
-        ),
-      )
-    },
     async statusInvitation(invitation: string) {
       const receiver = invitationReceiver(invitation)
       return instanceInvitationFromSummary(
@@ -420,29 +405,6 @@ function instanceNodeId(id: string): NodeId {
   const anchor = directNodePath(id)?.ast.anchor
   if (anchor?.kind !== 'id') throw new TypeError('Admin Instance id is invalid.')
   return anchor.id
-}
-
-/** Admit Admin's root token answer; a token past its expiry is refused here, not at the Kernel. */
-export function acceptInstanceRootToken(input: unknown): InstanceRootToken {
-  const value = record(input, 'Admin root token')
-  const expiresAt = value.expiresAt
-  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt)) {
-    throw new TypeError('Admin root token expiration is invalid.')
-  }
-  if (expiresAt <= Date.now() / 1_000) {
-    throw new AstraleError(
-      'ROOT_TOKEN_INVALID',
-      "Admin answered with a root token that is already expired by this machine's clock.",
-      "This request was not sent to the instance. Check this machine's clock, then retry.",
-    )
-  }
-  const issuer = optionalHttpUrl(value.issuer, 'Admin root token issuer')
-  if (issuer === undefined) throw new TypeError('Admin root token issuer is invalid.')
-  return Object.freeze({
-    token: requiredString(value.token, 'Admin root token'),
-    issuer,
-    expiresAt,
-  })
 }
 
 function instanceFromNode(node: Node): InstanceInfo {
