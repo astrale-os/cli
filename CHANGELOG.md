@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.257](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.256...cli/v1.0.0-beta.257) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **connection:** replace instance root import with --root ([#1335](https://github.com/astrale-os/cli/issues/1335))
+
+### Features
+
+* **connection:** replace instance root import with --root ([#1335](https://github.com/astrale-os/cli/issues/1335)) ([724c0f8](https://github.com/astrale-os/cli/commit/724c0f896ae4769fb5c9b674ee5ae1c7bb4397a4))
+* **skills:** design applications made for phones ([#1271](https://github.com/astrale-os/cli/issues/1271)) ([85230a2](https://github.com/astrale-os/cli/commit/85230a204a1c37b28c183d3a420a99f7f5f64ae5))
+
+
+### Bug Fixes
+
+* **commands:** let admin use select a bookmark ([#1334](https://github.com/astrale-os/cli/issues/1334)) ([0f47e2a](https://github.com/astrale-os/cli/commit/0f47e2ae1eae6f58e0553eec78de8d587078fdc3))
+* **skills:** ask which agents get the skills right after a macOS install ([#1332](https://github.com/astrale-os/cli/issues/1332)) ([14163f1](https://github.com/astrale-os/cli/commit/14163f1e8a09bcc4763f826291624914cfacc6f0))
+
 ## [1.0.0-beta.256](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.255...cli/v1.0.0-beta.256) (2026-12-31)
 
 
