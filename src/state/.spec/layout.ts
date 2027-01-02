@@ -3,6 +3,7 @@ import { defineLayout } from '@astrale-os/spec/authoring'
 export default defineLayout({
   entries: [
     '__tests__/',
+    'admin-instances.ts',
     'exchange-credentials.ts',
     'files.ts',
     'identities.ts',

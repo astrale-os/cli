@@ -14,6 +14,7 @@ export interface Paths {
   readonly exchangeCredentials: string
   readonly sessionRoutes: string
   readonly installations: string
+  readonly adminInstances: string
   idpDir(name: string): string
   idpSession(identityName: string): string
   /** The last instance directory listing read for one identity: no credential, ever. */
@@ -57,6 +58,16 @@ export class InstallationCache {
 }
 
 export const INSTALLATION_CACHE: InstallationCache
+
+/** Which Instance of one Admin serves one Kernel: neither secret nor authority. */
+export class AdminInstanceCache {
+  constructor(path?: string, lock?: FileLockOptions)
+  get(admin: string, kernel: string, now?: number): Promise<string | undefined>
+  /** Remember the Instance, or forget it when there is none. */
+  set(admin: string, kernel: string, instance: string | undefined, now?: number): Promise<void>
+}
+
+export const ADMIN_INSTANCE_CACHE: AdminInstanceCache
 
 interface ExchangeKey {
   readonly kernelIssuer: string

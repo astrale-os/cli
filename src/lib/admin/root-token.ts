@@ -1,11 +1,13 @@
-import type { InstanceRootToken } from '../../admin/instance'
+import type { InstanceRootToken } from '../../admin/instance/model'
 import type { AdminConnectionOptions } from '../../connection'
 
-import { acceptInstanceRootToken } from '../../admin/instance'
+import { acceptInstanceRootToken, retrieveRootToken } from '../../admin/instance/root-token'
+import { withAdminClientSession } from '../../connection'
 import { resolveCredential } from '../../connection/auth'
 import { resolveTimeoutMs } from '../../connection/session'
 import { AstraleError } from '../../errors'
 import { getDefault, getIdentity, readIdentities } from '../../identity/registry'
+import { ADMIN_INSTANCE_CACHE } from '../../state/admin-instances'
 import { fetchWithCaFile } from '../ca-fetch'
 import { readConfig } from '../config'
 import { remainingCredentialLifetimeSeconds } from '../credential-lifetime'
@@ -51,6 +53,36 @@ export async function rootAccount(
   }
   const admin = await resolveAdminTarget(options, await readConfig())
   return admin.defaultIdentity ?? (await getDefault()).name
+}
+
+/**
+ * A short-lived root token of the Admin Instance whose Kernel issuer is `kernel`. Admin issues it
+ * only while the caller owns that Instance, so every renewal re-checks ownership. `instance` tells
+ * its id, and is asked only when the Admin call needs it: the route finds the Instance by itself.
+ */
+export function retrieveInstanceRootToken(
+  options: AdminConnectionOptions,
+  kernel: string,
+  instance: () => Promise<string>,
+): Promise<InstanceRootToken> {
+  return requestRootToken(options, kernel, async () => {
+    const id = await instance()
+    return withAdminClientSession(options, ({ session }) => retrieveRootToken(session, id))
+  })
+}
+
+/**
+ * The id of the Instance that serves `kernel` in the selected Admin, as an earlier command read it.
+ * It is no proof of anything: Admin decides who gets a token, and for which Instance.
+ */
+export async function rememberedInstance(options: AdminConnectionOptions, kernel: string) {
+  const admin = (await resolveAdminTarget(options, await readConfig())).kernelIssuer
+  return {
+    id: await ADMIN_INSTANCE_CACHE.get(admin, kernel),
+    /** Keep the id read now, or forget the one kept. Failing to only costs a later lookup. */
+    keep: (id: string | undefined) =>
+      ADMIN_INSTANCE_CACHE.set(admin, kernel, id).catch(() => undefined),
+  }
 }
 
 /**

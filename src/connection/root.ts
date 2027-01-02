@@ -1,7 +1,9 @@
 import { credential, type IssuerId } from '@astrale-os/sdk/auth'
+import { ResponseError } from '@astrale-os/sdk/client'
 
 import type { InstanceRootToken } from '../admin/instance'
 import type { InstanceOwnership, KernelLocation } from '../lib/admin/ownership'
+import type { rememberedInstance } from '../lib/admin/root-token'
 import type { resolveCredential } from './auth'
 
 import { AstraleError } from '../errors'
@@ -22,7 +24,7 @@ export const ROOT_LABEL = 'root (--root)'
 const ROOT_TOKEN_SECONDS = 300
 const CLOCK_TOLERANCE_SECONDS = 30
 
-/** The account `--root` asks Admin with, and the two calls made as it. */
+/** The account `--root` asks Admin with, the calls made as it, and what an earlier command read. */
 export interface RootAccessDependencies {
   readonly account: (admin: AdminConnectionOptions, bookmarked?: string) => Promise<string>
   readonly ownership: (
@@ -31,9 +33,10 @@ export interface RootAccessDependencies {
   ) => Promise<InstanceOwnership>
   readonly rootToken: (
     admin: AdminConnectionOptions,
-    instance: string,
     kernel: IssuerId,
+    instance: () => Promise<string>,
   ) => Promise<InstanceRootToken>
+  readonly remembered: typeof rememberedInstance
 }
 
 // Loaded on use: these Admin calls open sessions of their own, through the module that opens this one.
@@ -42,14 +45,16 @@ const ADMIN: RootAccessDependencies = Object.freeze<RootAccessDependencies>({
     (await import('../lib/admin/root-token')).rootAccount(admin, bookmarked),
   ownership: async (admin, kernel) =>
     (await import('../lib/admin/instances')).resolveInstanceOwnership(admin, kernel),
-  rootToken: async (admin, instance, kernel) =>
-    (await import('../lib/admin/instances')).retrieveInstanceRootToken(admin, instance, kernel),
+  rootToken: async (admin, kernel, instance) =>
+    (await import('../lib/admin/root-token')).retrieveInstanceRootToken(admin, kernel, instance),
+  remembered: async (admin, kernel) =>
+    (await import('../lib/admin/root-token')).rememberedInstance(admin, kernel),
 })
 
 interface RootAccess {
   /** The account Admin is asked with, chosen once. */
   account?: string
-  /** The Admin Instance, resolved once; Admin checks the person's rights again at each token. */
+  /** The Admin Instance, looked up once; Admin checks the person's rights again at each token. */
   instance?: string
   held?: InstanceRootToken
   pending?: Promise<InstanceRootToken>
@@ -75,15 +80,47 @@ export function rootCredential(
   const access = accesses.get(key) ?? {}
   accesses.set(key, access)
 
+  /**
+   * Ask for the token first, and look the Instance up in Admin only when that takes its id and no
+   * earlier command left it, or when Admin refuses: the lookup then says why, or finds the Instance
+   * that serves this Kernel now.
+   */
+  const obtain = async (asking: AdminConnectionOptions & { readonly as: string }) => {
+    let remembered: Awaited<ReturnType<typeof rememberedInstance>> | undefined
+    const lookUp = async () => {
+      access.instance = await ownedInstance(target, asking, dependencies)
+      await remembered?.keep(access.instance)
+      return access.instance
+    }
+    const request = async () => {
+      const token = await dependencies.rootToken(asking, target.kernelIssuer, async () => {
+        if (access.instance !== undefined) return access.instance
+        remembered ??= await dependencies.remembered(asking, target.kernelIssuer)
+        return remembered.id ?? lookUp()
+      })
+      requireRootOf(token, target.kernelIssuer)
+      return token
+    }
+    try {
+      return await request()
+    } catch (refusal) {
+      if (access.instance !== undefined || !answeredByAdmin(refusal)) throw refusal
+      const tried = remembered?.id
+      if (tried !== undefined) await remembered!.keep(undefined)
+      const current = await lookUp().catch((cause: unknown) => {
+        throw cause instanceof AstraleError && cause.code === 'INSTANCE_NOT_OWNED' ? cause : refusal
+      })
+      if (tried === undefined || tried === current) throw refusal
+      return request()
+    }
+  }
+
   const ask = async (): Promise<InstanceRootToken> => {
     try {
+      connectAhead(target)
       access.account ??= await dependencies.account(admin, target.defaultIdentity)
-      const asking = Object.freeze({ ...admin, as: access.account })
-      access.instance ??= await ownedInstance(target, asking, dependencies)
-      const token = await dependencies.rootToken(asking, access.instance, target.kernelIssuer)
-      requireRootOf(token, target.kernelIssuer)
-      access.held = token
-      return token
+      access.held = await obtain(Object.freeze({ ...admin, as: access.account }))
+      return access.held
     } catch (cause) {
       access.held = undefined
       throw rootAccessFailure(cause, target, access.account)
@@ -101,6 +138,21 @@ export function rootCredential(
     if (covers(token)) return token.token
     throw lifetimeInsufficient(token, minimumRemainingSeconds, options.timeout)
   }
+}
+
+/** Open the connection the request will need while Admin answers. Nothing is sent on it. */
+function connectAhead({ kernelIssuer, caFile }: ConnectionTarget): void {
+  if (caFile === undefined) globalThis.fetch.preconnect?.(new URL(kernelIssuer).origin)
+}
+
+/** Whether Admin itself refused, or answered a token not used: a lost request explains nothing. */
+function answeredByAdmin(failure: unknown): boolean {
+  return (
+    failure instanceof ResponseError ||
+    (failure instanceof AstraleError &&
+      (failure.code === 'ROOT_TOKEN_INVALID' ||
+        (failure.code === 'ROOT_ACCESS_REFUSED' && failure.details !== undefined)))
+  )
 }
 
 /** A fresh token that does not cover the request: this machine's clock, or too long a request. */

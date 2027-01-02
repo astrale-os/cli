@@ -99,10 +99,11 @@ export const CLI_CONNECTION_SOURCE_CREDENTIAL = defineLaw({
 export const CLI_CONNECTION_ROOT = defineLaw({
   id: 'CLI-CONNECTION-ROOT',
   statement:
-    'A --root session presents only a root token that Admin issued to the selected person and whose issuer, audience and expiry match the exact target Kernel. The token is renewed once it no longer covers the next request and, like every route and exchanged credential derived from it, is never written to disk; a refusal by Admin fails the command as its own failure, before the request is sent. --root is rejected with --creds, with --anonymous and on the Admin kernel, and reads the receipts of Executions started with it.',
+    'A --root session presents only a root token that Admin issued to the selected person and whose issuer, audience and expiry match the exact target Kernel. The token is renewed once it no longer covers the next request and, like every route and exchanged credential derived from it, is never written to disk; a refusal by Admin fails the command as its own failure, before the request is sent. Only the id of the Admin Instance is remembered across commands: when Admin refuses it, or answers with the token of another Kernel, that token is not used and the Instance is looked up again. --root is rejected with --creds, with --anonymous and on the Admin kernel, and reads the receipts of Executions started with it.',
   tests: [
     { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-TOKEN-RENEWED' },
     { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-TOKEN-VERIFIED' },
+    { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-INSTANCE-REMEMBERED' },
     { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-REFUSAL-NAMES-ADMIN' },
     { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-EXCLUSIVE' },
     { file: '__tests__/root.test.ts', id: 'TEST-CLI-CONNECTION-ROOT-LEAVES-NOTHING-ON-DISK' },

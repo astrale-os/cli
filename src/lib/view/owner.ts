@@ -24,8 +24,9 @@ import {
 import { resolveConnectionTarget } from '../../connection/target'
 import { decodingKernelAnswers } from '../../connection/unreadable'
 import { AstraleError } from '../../errors'
-import { resolveInstanceOwnership, retrieveInstanceRootToken } from '../admin/instances'
+import { resolveInstanceOwnership } from '../admin/instances'
 import { kernelKey } from '../admin/ownership'
+import { retrieveInstanceRootToken } from '../admin/root-token'
 import { fetchWithCaFile } from '../ca-fetch'
 import { readConfig } from '../config'
 import { fetchKernelBehind } from '../meta'
@@ -124,7 +125,7 @@ export interface OwnerAccessDependencies {
 
 const DEFAULT_DEPENDENCIES: OwnerAccessDependencies = Object.freeze<OwnerAccessDependencies>({
   rootToken: (owner, kernel) =>
-    retrieveInstanceRootToken(owner.admin, owner.instance, kernel.issuer),
+    retrieveInstanceRootToken(owner.admin, kernel.issuer, async () => owner.instance),
   open: (kernel, auth) => {
     const fetch = kernel.caFile === undefined ? globalThis.fetch : fetchWithCaFile(kernel.caFile)
     const target = { url: kernel.url, kernelIssuer: issuer.accept(kernel.issuer) }

@@ -6,7 +6,6 @@ import { resolveAdminFleet } from '../../admin/selection'
 import { withAdminClientSession } from '../../connection'
 import { AstraleError } from '../../errors'
 import { type InstanceOwnership, type KernelLocation, matchAdminInstance } from './ownership'
-import { requestRootToken } from './root-token'
 
 /** Resolve the Admin target and read only the caller-visible Instance inventory. */
 export function listOwnedInstances(options: AdminConnectionOptions, includeRetired = false) {
@@ -62,20 +61,6 @@ export function resolveInstanceOwnership(
       instance: match.id,
     })
   })
-}
-
-/**
- * A short-lived root token of one exact Admin Instance. Admin issues it only while the caller owns
- * that Instance, so every renewal re-checks ownership. `kernel` is the Instance's Kernel issuer.
- */
-export function retrieveInstanceRootToken(
-  options: AdminConnectionOptions,
-  instance: string,
-  kernel: string,
-) {
-  return requestRootToken(options, kernel, () =>
-    withAdminInstances(options, (instances) => instances.retrieveRootToken(instance)),
-  )
 }
 
 /** Read caller-visible inventory together with the exact local identity used for the Admin call. */
