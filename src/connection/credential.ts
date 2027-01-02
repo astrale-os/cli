@@ -19,6 +19,7 @@ import {
   explicitCredentialTtlSeconds,
   invocationCredentialTtlSeconds,
   nestedCredentialCarrierTtlSeconds,
+  unpersistedExchangeCredentialTtlSeconds,
 } from './lifetime'
 import { rootCredential } from './root'
 import { registrationKeyForTarget } from './target'
@@ -128,13 +129,17 @@ export function createCliCredential(
         ? invocationCredentialTtlSeconds(timeoutMs)
         : explicitCredentialTtlSeconds(timeoutMs)
       : nestedCredentialCarrierTtlSeconds(timeoutMs, intent.nestedTtlSeconds)
+  // Root's exchange ends with this process: asking it for more than the command needs would only
+  // refuse a machine whose clock is a little ahead.
+  const exchangeTtlSeconds =
+    options.root === true
+      ? unpersistedExchangeCredentialTtlSeconds(timeoutMs)
+      : exchangeCredentialTtlSeconds(timeoutMs)
   const authOptions = Object.freeze({
     ...(options.as === undefined ? {} : { as: options.as }),
     ...(options.creds === undefined ? {} : { creds: options.creds }),
     ...(target.defaultIdentity === undefined ? {} : { defaultIdentity: target.defaultIdentity }),
-    minimumRemainingSeconds: useDomainPrincipal
-      ? exchangeCredentialTtlSeconds(timeoutMs)
-      : ttlSeconds,
+    minimumRemainingSeconds: useDomainPrincipal ? exchangeTtlSeconds : ttlSeconds,
   })
   const source: SourceCredentialResolver = {
     async cacheIdentity() {
@@ -165,6 +170,7 @@ export function createCliCredential(
           options.root === true ? new MemoryExchangeCredentialCache() : undefined,
           installed,
           selectedPrincipal,
+          exchangeTtlSeconds,
         )
       : {
           ...source,

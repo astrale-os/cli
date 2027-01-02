@@ -77,8 +77,8 @@ To act as the instance's root, its owner passes `--root` to the command itself:
 astrale domain install <url> -i acme.on.astrale.cloud --root
 ```
 
-The CLI asks Admin for a root token of a few minutes, as the account `--as` names or the one a
-command without `--as` uses on Admin. It checks that the token is for that instance, keeps it in
+The CLI asks Admin for a root token of a few minutes, as the account `--as` names, else the signed-in
+one the instance's bookmark names, else the one a command without `--as` uses on Admin. It checks that the token is for that instance, keeps it in
 memory only, and asks again when it runs out, so withdrawn ownership stops root access within
 minutes. A command that needs more than that at once, such as a `--timeout` of five minutes, is
 refused: keep it shorter and repeat `execution result --wait`. Git commands act as root only in a

@@ -3,7 +3,7 @@
  * a Domain that answer over a fake network, one callable of that Domain and one as root itself, then
  * one with an explicit credential to show what an ordinary session leaves on disk.
  *
- * Env: ASTRALE_HOME (required). Stdout: every bearer each host received and every file of the home.
+ * Env: ASTRALE_HOME (required), ROOT_TOKEN_LEFT (seconds by this machine's clock, 300 by default). Stdout: every bearer each host received and every file of the home.
  */
 import { issuer } from '@astrale-os/sdk/auth'
 import { Path } from '@astrale-os/sdk/graph/path'
@@ -15,7 +15,7 @@ const KERNEL = issuer.accept('https://kernel.example')
 const DOMAIN = issuer.accept('https://jobs-issuer.example')
 const WORKER = 'https://jobs-worker.example/invoke'
 const CALLABLE = Path.parse('/:jobs.example:function.run')
-const expiresAt = Math.floor(Date.now() / 1_000) + 300
+const expiresAt = Math.floor(Date.now() / 1_000) + Number(process.env.ROOT_TOKEN_LEFT ?? 300)
 
 const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const jwt = (claims: object, name: string) =>

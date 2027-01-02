@@ -41,6 +41,7 @@ function access(
     TARGET,
     options,
     {
+      account: async ({ as }, bookmarked) => as ?? bookmarked ?? 'default',
       ownership: async (...input) => (asked.ownership.push(input), ownership),
       rootToken: async (...input) => {
         const answer = tokens[Math.min(asked.tokens.push(input), tokens.length) - 1]!
@@ -72,6 +73,28 @@ describe('root access', () => {
         [{ as: 'owner' }, '@demo', KERNEL],
       ],
     })
+  })
+
+  test("asks Admin as the account the Instance's bookmark names, and names it in a refusal", async () => {
+    const asked: unknown[] = []
+    const source = rootCredential(
+      { ...TARGET, defaultIdentity: 'bob' },
+      { url: KERNEL, root: true },
+      {
+        account: async ({ as }, bookmarked) => as ?? bookmarked ?? 'default',
+        ownership: async (admin) => (asked.push(admin), { status: 'owned', instance: '@demo' }),
+        rootToken: async (admin) => {
+          asked.push(admin)
+          throw new Error('permission denied')
+        },
+      },
+      new Map(),
+    )
+    await expect(source({}, {} as AstraleConfig)).rejects.toMatchObject({
+      code: 'ROOT_ACCESS_REFUSED',
+      hint: expect.stringContaining('Admin was asked as bob.'),
+    })
+    expect(asked).toEqual([{ as: 'bob' }, { as: 'bob' }])
   })
 
   test('refuses a request longer than a fresh token lives, and says which --timeout fits', async () => {
@@ -140,7 +163,7 @@ describe('root access', () => {
     await expect(resolve()).rejects.toMatchObject({
       code: 'INSTANCE_NOT_OWNED',
       message: expect.stringContaining(why),
-      hint: expect.stringContaining('--as <identity>'),
+      hint: expect.stringMatching(/asked as owner\. --as <identity>/u),
     })
     expect(asked.tokens).toEqual([])
   })
@@ -171,59 +194,65 @@ describe('root access', () => {
   })
 
   /** @evidence TEST-CLI-CONNECTION-ROOT-LEAVES-NOTHING-ON-DISK */
-  test('runs a Domain callable through its exchange, and writes no token, route or exchange', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'astrale-root-'))
-    try {
-      const child = Bun.spawn(
-        [process.execPath, join(import.meta.dir, 'fixtures/root-session.ts')],
-        {
-          env: { ...process.env, ASTRALE_HOME: home },
-          stdout: 'pipe',
-          stderr: 'pipe',
-        },
-      )
-      const [exit, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ])
-      expect(exit, stderr).toBe(0)
-      const { callable, caller, afterRoot, ordinary } = JSON.parse(stdout)
-      const common = { value: 'ran', self: 'root-node', identity: 'root (--root)' }
-      expect(callable).toEqual({ ...common, principal: 'domain' })
-      expect(caller).toEqual({ ...common, principal: 'caller' })
-      // The root token reaches its own Kernel alone; the Domain's issuer gets a delegation.
-      expect(afterRoot.sent).toContainEqual({
-        to: 'https://jobs-issuer.example',
-        bearer: 'kernel-destination-envelope',
-      })
-      expect(afterRoot.sent).toContainEqual({
-        to: 'https://kernel.example',
-        bearer: 'domain-token',
-      })
-      expect(
-        new Set(
-          afterRoot.sent
-            .filter(({ bearer }: { bearer?: string }) => bearer === 'root-token')
-            .map(({ to }: { to: string }) => to),
-        ),
-      ).toEqual(new Set(['https://kernel.example']))
-      // Every session of the process shares one ownership check and one token.
-      expect(afterRoot.admin).toEqual([
-        {
-          ownership: { url: 'https://kernel.example', issuer: 'https://kernel.example' },
-          options: { as: 'owner' },
-        },
-        { rootToken: '@instance', options: { as: 'owner' } },
-      ])
-      // Only where the Domain is installed, which the fixture itself recorded.
-      expect(Object.keys(afterRoot.files)).toEqual(['session/installations.json'])
-      expect(JSON.stringify(afterRoot.files)).not.toMatch(/token|proof|envelope|owner/)
-      // The same command with another credential does leave a route.
-      expect(ordinary.files).toContain('session/routes.json')
-      expect(ordinary.admin).toEqual([])
-    } finally {
-      await rm(home, { recursive: true, force: true })
-    }
-  })
+  test.each([
+    ['', '300'],
+    [', on a machine a minute ahead', '238'],
+  ])(
+    'runs a Domain callable through its exchange%s, and writes no token, route or exchange',
+    async (_clock, left) => {
+      const home = await mkdtemp(join(tmpdir(), 'astrale-root-'))
+      try {
+        const child = Bun.spawn(
+          [process.execPath, join(import.meta.dir, 'fixtures/root-session.ts')],
+          {
+            env: { ...process.env, ASTRALE_HOME: home, ROOT_TOKEN_LEFT: left },
+            stdout: 'pipe',
+            stderr: 'pipe',
+          },
+        )
+        const [exit, stdout, stderr] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ])
+        expect(exit, stderr).toBe(0)
+        const { callable, caller, afterRoot, ordinary } = JSON.parse(stdout)
+        const common = { value: 'ran', self: 'root-node', identity: 'root (--root)' }
+        expect(callable).toEqual({ ...common, principal: 'domain' })
+        expect(caller).toEqual({ ...common, principal: 'caller' })
+        // The root token reaches its own Kernel alone; the Domain's issuer gets a delegation.
+        expect(afterRoot.sent).toContainEqual({
+          to: 'https://jobs-issuer.example',
+          bearer: 'kernel-destination-envelope',
+        })
+        expect(afterRoot.sent).toContainEqual({
+          to: 'https://kernel.example',
+          bearer: 'domain-token',
+        })
+        expect(
+          new Set(
+            afterRoot.sent
+              .filter(({ bearer }: { bearer?: string }) => bearer === 'root-token')
+              .map(({ to }: { to: string }) => to),
+          ),
+        ).toEqual(new Set(['https://kernel.example']))
+        // Every session of the process shares one ownership check and one token.
+        expect(afterRoot.admin).toEqual([
+          {
+            ownership: { url: 'https://kernel.example', issuer: 'https://kernel.example' },
+            options: { as: 'owner' },
+          },
+          { rootToken: '@instance', options: { as: 'owner' } },
+        ])
+        // Only where the Domain is installed, which the fixture itself recorded.
+        expect(Object.keys(afterRoot.files)).toEqual(['session/installations.json'])
+        expect(JSON.stringify(afterRoot.files)).not.toMatch(/token|proof|envelope|owner/)
+        // The same command with another credential does leave a route.
+        expect(ordinary.files).toContain('session/routes.json')
+        expect(ordinary.admin).toEqual([])
+      } finally {
+        await rm(home, { recursive: true, force: true })
+      }
+    },
+  )
 })

@@ -5,11 +5,12 @@ import { acceptInstanceRootToken } from '../../admin/instance'
 import { resolveCredential } from '../../connection/auth'
 import { resolveTimeoutMs } from '../../connection/session'
 import { AstraleError } from '../../errors'
-import { getDefault, getIdentity } from '../../identity/registry'
+import { getDefault, getIdentity, readIdentities } from '../../identity/registry'
 import { fetchWithCaFile } from '../ca-fetch'
 import { readConfig } from '../config'
 import { remainingCredentialLifetimeSeconds } from '../credential-lifetime'
 import { decodeTokenClaims } from '../idp/provider'
+import { kernelKey } from './ownership'
 import { resolveAdminTarget } from './target'
 
 /** Served by the Admin Worker at the Admin Domain issuer's origin. */
@@ -25,16 +26,38 @@ type Fetch = (input: URL, init: RequestInit) => Promise<Response>
 interface Asking {
   /** The Admin Domain issuer, whose origin alone receives the sign-in. */
   readonly domainIssuer: string
-  readonly identity: { readonly source?: string; readonly subject: string }
+  /** The Kernel Admin itself runs on. */
+  readonly adminKernel: string
+  readonly identity: { readonly name: string; readonly source?: string; readonly subject: string }
   readonly signIn: (minimumRemainingSeconds: number) => Promise<string>
   readonly fetch: Fetch
 }
 
 /**
+ * The account `--root` asks Admin with: the one `--as` names, else the signed-in one the Instance's
+ * bookmark names, else the one a command without `--as` uses on Admin. A key the bookmark names is
+ * no account of Admin: an earlier CLI saved the Instance's own root there.
+ */
+export async function rootAccount(
+  options: AdminConnectionOptions,
+  bookmarked?: string,
+): Promise<string> {
+  if (options.as !== undefined) return options.as
+  if (bookmarked !== undefined) {
+    const { identities } = await readIdentities()
+    if (Object.hasOwn(identities, bookmarked) && identities[bookmarked]!.source === 'idp') {
+      return bookmarked
+    }
+  }
+  const admin = await resolveAdminTarget(options, await readConfig())
+  return admin.defaultIdentity ?? (await getDefault()).name
+}
+
+/**
  * The root token of the Instance whose Kernel is `kernel`, asked of Admin with the person's own
  * sign-in. `byMethod` asks it as an Admin call instead: for an account without such a sign-in, a
- * Kernel the route cannot name, and an Admin that does not serve the route (404). Any other refusal
- * stands.
+ * Kernel the route cannot name, an Admin that does not serve the route (404), and Admin's own
+ * Instance, which operators administer and nobody owns. Any other refusal stands.
  */
 export async function requestRootToken(
   options: AdminConnectionOptions,
@@ -46,7 +69,8 @@ export async function requestRootToken(
   if (instance.protocol !== 'https:' || instance.href !== `${instance.origin}/api`) {
     return byMethod()
   }
-  const { domainIssuer, identity, signIn, fetch } = await asking(options)
+  const { domainIssuer, adminKernel, identity, signIn, fetch } = await asking(options)
+  if (kernelKey(kernel) === kernelKey(adminKernel)) return byMethod()
   if (identity.source !== 'idp' || !WORKOS_USER.test(identity.subject)) return byMethod()
   const endpoint = rootTokenEndpoint(domainIssuer)
   const ask = async (token: string): Promise<Answer> => {
@@ -80,7 +104,7 @@ export async function requestRootToken(
     answer = await ask(await signIn(Math.max(1, remainingCredentialLifetimeSeconds(expiresAt) + 1)))
   }
   if (answer.status === 404) return byMethod()
-  if (answer.status !== 200) throw refusal(kernel, answer)
+  if (answer.status !== 200) throw refusal(kernel, answer, identity.name)
   return acceptInstanceRootToken(answer.body)
 }
 
@@ -96,6 +120,7 @@ async function askingAdmin(options: AdminConnectionOptions): Promise<Asking> {
   const identity = name === undefined ? await getDefault() : { ...(await getIdentity(name)), name }
   return {
     domainIssuer: admin.domainIssuer,
+    adminKernel: admin.kernelIssuer,
     identity,
     signIn: (minimumRemainingSeconds) =>
       resolveCredential({ as: identity.name, minimumRemainingSeconds }, config, admin.kernelIssuer),
@@ -139,7 +164,7 @@ const REFUSALS: Readonly<Record<string, readonly [why: string, hint: string]>> =
   ],
 }
 
-function refusal(kernel: string, answer: Answer): AstraleError {
+function refusal(kernel: string, answer: Answer, account: string): AstraleError {
   const { status } = answer
   const code = codeOf(answer)
   const [why, hint] =
@@ -151,7 +176,11 @@ function refusal(kernel: string, answer: Answer): AstraleError {
         : status >= 500
           ? ['it cannot issue root tokens right now', 'Retry in a moment.']
           : ['it refused the request', OTHER_ACCOUNT])
-  const error = refused(kernel, `${why} (${code ?? `HTTP ${status}`})`, hint)
+  const error = refused(
+    kernel,
+    `${why} (${code ?? `HTTP ${status}`})`,
+    `Admin was asked as ${account}. ${hint}`,
+  )
   error.details = { status, ...(code === undefined ? {} : { code }) }
   return error
 }

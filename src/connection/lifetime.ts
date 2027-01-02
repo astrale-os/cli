@@ -35,8 +35,13 @@ export function nestedCredentialCarrierTtlSeconds(
 export function exchangeCredentialTtlSeconds(timeoutMs: number): number {
   return Math.max(
     MINIMUM_CACHEABLE_EXCHANGE_TTL_SECONDS,
-    invocationCredentialTtlSeconds(timeoutMs) + TOKEN_EXCHANGE_SETTLEMENT_MARGIN_SECONDS,
+    unpersistedExchangeCredentialTtlSeconds(timeoutMs),
   )
+}
+
+/** What an exchange that no later command reuses needs: the command alone. */
+export function unpersistedExchangeCredentialTtlSeconds(timeoutMs: number): number {
+  return invocationCredentialTtlSeconds(timeoutMs) + TOKEN_EXCHANGE_SETTLEMENT_MARGIN_SECONDS
 }
 
 /** What to ask of an exchange when the source allows it: the needed window and a slow upload. */

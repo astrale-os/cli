@@ -36,11 +36,11 @@ function adminWorker(...answers: Response[]) {
   return { requests, url: `http://127.0.0.1:${server.port}` }
 }
 
-const PERSON = { source: 'idp', subject: 'user_01' }
+const PERSON = { name: 'alice', source: 'idp', subject: 'user_01' }
 
 async function ask(
   domainIssuer: string,
-  identity: { readonly source?: string; readonly subject: string } = PERSON,
+  identity: { readonly name: string; readonly source?: string; readonly subject: string } = PERSON,
   kernel = KERNEL,
 ) {
   const byMethod = mock(async () => BY_METHOD)
@@ -50,6 +50,7 @@ async function ask(
   )
   const answer = await requestRootToken({}, kernel, byMethod, async () => ({
     domainIssuer,
+    adminKernel: ADMIN_KERNEL,
     identity,
     signIn,
     fetch: globalThis.fetch,
@@ -102,6 +103,7 @@ describe('the root token of an Instance', () => {
       details: { status, code },
     })
     expect((answer as Error).message).toContain(why)
+    expect((answer as { hint?: string }).hint).toContain('asked as alice')
     expect(byMethod).not.toHaveBeenCalled()
     expect(admin.requests).toHaveLength(1)
   })
@@ -135,9 +137,11 @@ describe('the root token of an Instance', () => {
   })
 
   test.each([
-    ['a key', { subject: 'ci' }, KERNEL],
-    ['a service account', { source: 'idp', subject: 'client_01' }, KERNEL],
+    ['a key', { name: 'ci', subject: 'ci' }, KERNEL],
+    ['a service account', { name: 'robot', source: 'idp', subject: 'client_01' }, KERNEL],
     ['a Kernel the route cannot name', PERSON, 'https://host.test/kernel/demo'],
+    // Its operators are not its owners, and the route knows owners alone.
+    ["Admin's own Instance", PERSON, ADMIN_KERNEL],
   ])(
     'is asked by the Admin call for %s, and nothing is sent to the route',
     async (_, who, kernel) => {
@@ -153,6 +157,50 @@ describe('the root token of an Instance', () => {
     const { answer, signIn } = await ask('http://admin.example')
     expect(answer).toMatchObject({ code: 'ROOT_ACCESS_REFUSED' })
     expect(signIn).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['the one --as names', 'carol', 'bob', 'carol'],
+    ["the signed-in one the Instance's bookmark names", undefined, 'bob', 'bob'],
+    ['the default one when the bookmark names a key', undefined, 'demo-root', 'alice'],
+    ['the default one when the bookmark names a lost account', undefined, 'gone', 'alice'],
+    ['the default one', undefined, undefined, 'alice'],
+  ])('the account is %s', async (_case, as, bookmarked, expected) => {
+    const home = await mkdtemp(join(tmpdir(), 'astrale-root-account-'))
+    try {
+      const createdAt = '2026-01-01T00:00:00.000Z'
+      const person = (subject: string) => ({ subject, createdAt, source: 'idp', idp: 'workos' })
+      await writeFile(
+        join(home, 'identities.json'),
+        JSON.stringify({
+          version: 1,
+          default: 'alice',
+          identities: {
+            alice: person('user_01'),
+            bob: person('user_02'),
+            'demo-root': { subject: 'root', createdAt, source: 'key' },
+          },
+        }),
+      )
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          '-e',
+          `const { rootAccount } = await import(${JSON.stringify(join(import.meta.dir, '../admin/root-token.ts'))})
+           process.stdout.write(await rootAccount(${JSON.stringify({ as })}, ${JSON.stringify(bookmarked)}))`,
+        ],
+        { env: { ...process.env, ASTRALE_HOME: home }, stdout: 'pipe', stderr: 'pipe' },
+      )
+      const [exit, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ])
+      expect(exit, stderr).toBe(0)
+      expect(stdout).toBe(expected)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
   })
 
   test("uses the sign-in the CLI home holds for Admin's Kernel, never another", async () => {

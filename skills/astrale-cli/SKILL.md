@@ -51,7 +51,7 @@ rules that hold across commands, and the traps.
 - **Identity.** `--as <identity>` picks a local identity; `--creds <token>` presents a token;
   `--anonymous` sends none. They exclude each other. `--root` acts as the instance's root, for its
   owner in Admin: the CLI asks Admin for a token of a few minutes, kept in memory, as the account
-  `--as` names or the CLI default. Use it only when root is needed.
+  `--as` names, else the instance bookmark's, else the CLI default. Use it only when root is needed.
   Without them the command takes the instance bookmark's identity, else the CLI default, which any `astrale use` changes for every terminal and
   agent at once. As an agent, pass `-i <instance> --as <identity>` on every command that reaches an
   instance as soon as `astrale identity list` shows more than one signed-in account, and never run

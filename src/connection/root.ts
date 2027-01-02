@@ -22,8 +22,9 @@ export const ROOT_LABEL = 'root (--root)'
 const ROOT_TOKEN_SECONDS = 300
 const CLOCK_TOLERANCE_SECONDS = 30
 
-/** The Admin calls behind `--root`, both made as the person who runs the command. */
+/** The account `--root` asks Admin with, and the two calls made as it. */
 export interface RootAccessDependencies {
+  readonly account: (admin: AdminConnectionOptions, bookmarked?: string) => Promise<string>
   readonly ownership: (
     admin: AdminConnectionOptions,
     kernel: KernelLocation,
@@ -37,6 +38,8 @@ export interface RootAccessDependencies {
 
 // Loaded on use: these Admin calls open sessions of their own, through the module that opens this one.
 const ADMIN: RootAccessDependencies = Object.freeze<RootAccessDependencies>({
+  account: async (admin, bookmarked) =>
+    (await import('../lib/admin/root-token')).rootAccount(admin, bookmarked),
   ownership: async (admin, kernel) =>
     (await import('../lib/admin/instances')).resolveInstanceOwnership(admin, kernel),
   rootToken: async (admin, instance, kernel) =>
@@ -44,6 +47,8 @@ const ADMIN: RootAccessDependencies = Object.freeze<RootAccessDependencies>({
 })
 
 interface RootAccess {
+  /** The account Admin is asked with, chosen once. */
+  account?: string
   /** The Admin Instance, resolved once; Admin checks the person's rights again at each token. */
   instance?: string
   held?: InstanceRootToken
@@ -55,7 +60,8 @@ const ACCESSES = new Map<string, RootAccess>()
 
 /**
  * The source credential of `--root`: the Instance's root token, which Admin issues for at most 300
- * seconds to the person `--as` names, else to the account a command without `--as` uses on Admin.
+ * seconds to the person `--as` names, else to the one the Instance's bookmark names, else to the
+ * account a command without `--as` uses on Admin.
  * It stays in this process's memory and is asked again once it no longer covers the next request.
  */
 export function rootCredential(
@@ -65,20 +71,22 @@ export function rootCredential(
   accesses: Map<string, RootAccess> = ACCESSES,
 ): typeof resolveCredential {
   const admin = adminSessionOptions(options)
-  const key = JSON.stringify([target.kernelIssuer, admin])
+  const key = JSON.stringify([target.kernelIssuer, admin, target.defaultIdentity])
   const access = accesses.get(key) ?? {}
   accesses.set(key, access)
 
   const ask = async (): Promise<InstanceRootToken> => {
     try {
-      access.instance ??= await ownedInstance(target, admin, dependencies)
-      const token = await dependencies.rootToken(admin, access.instance, target.kernelIssuer)
+      access.account ??= await dependencies.account(admin, target.defaultIdentity)
+      const asking = Object.freeze({ ...admin, as: access.account })
+      access.instance ??= await ownedInstance(target, asking, dependencies)
+      const token = await dependencies.rootToken(asking, access.instance, target.kernelIssuer)
       requireRootOf(token, target.kernelIssuer)
       access.held = token
       return token
     } catch (cause) {
       access.held = undefined
-      throw rootAccessFailure(cause, target)
+      throw rootAccessFailure(cause, target, access.account)
     }
   }
 
@@ -124,7 +132,7 @@ function lifetimeInsufficient(
 
 async function ownedInstance(
   target: ConnectionTarget,
-  admin: AdminConnectionOptions,
+  admin: AdminConnectionOptions & { readonly as: string },
   dependencies: RootAccessDependencies,
 ): Promise<string> {
   const ownership = await dependencies.ownership(admin, {
@@ -138,7 +146,7 @@ async function ownedInstance(
       : ''
   throw notOwnerError(
     ownership,
-    `--root needs the account that owns the instance. ${CHOOSE_ACCOUNT}${local}`,
+    `--root needs the account that owns the instance; Admin was asked as ${admin.as}. ${CHOOSE_ACCOUNT}${local}`,
   )
 }
 
@@ -184,13 +192,17 @@ function requireRootOf(token: InstanceRootToken, kernelIssuer: IssuerId): void {
  * A failure met in Admin, told apart from one of the instance: left as it is, a refusal by Admin
  * reads as the instance refusing its own root.
  */
-function rootAccessFailure(cause: unknown, target: ConnectionTarget): AstraleError {
+function rootAccessFailure(
+  cause: unknown,
+  target: ConnectionTarget,
+  account: string | undefined,
+): AstraleError {
   if (cause instanceof AstraleError) return cause
   const message = cause instanceof Error ? cause.message : String(cause)
   return new AstraleError(
     'ROOT_ACCESS_REFUSED',
     `Admin did not give root access to ${target.url}: ${message}`,
-    `This request was not sent to the instance. Root access needs the account that owns it. ${CHOOSE_ACCOUNT}`,
+    `This request was not sent to the instance. Root access needs the account that owns it${account === undefined ? '' : `; Admin was asked as ${account}`}. ${CHOOSE_ACCOUNT}`,
     { cause },
   )
 }
