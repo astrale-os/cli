@@ -149,12 +149,53 @@ export function shouldRunStartupMaintenance(
   // way of its own machinery: the update re-exec, a bare or help/version
   // invocation, and the commands that own updating.
   const args = argv.slice(2)
-  if (!canPrompt({ argv: args, env: environment, tty })) return false
+  return canPrompt({ argv: args, env: environment, tty }) && isOrdinaryCommand(args, environment)
+}
+
+function isOrdinaryCommand(args: readonly string[], environment: NodeJS.ProcessEnv): boolean {
   if (environment[REEXEC_ENV] || args.length === 0) return false
   if (args.some((arg) => ['--help', '-h', '--version', '--cli-version', '-V'].includes(arg))) {
     return false
   }
   return !['update', 'skills', 'setup'].includes(args[0] ?? '')
+}
+
+/** Set by a coding agent on the commands it runs; `AI_AGENT` is the name they share. */
+const AGENT_VARIABLES = [
+  'AI_AGENT',
+  'CLAUDECODE',
+  'CODEX_CI',
+  'CODEX_SANDBOX',
+  'CODEX_THREAD_ID',
+  'COPILOT_CLI',
+  'CURSOR_AGENT',
+  'GEMINI_CLI',
+  'OPENCODE',
+  'PI_CODING_AGENT',
+] as const
+
+/**
+ * Whether to tell a coding agent that a release is available. It cannot answer the question a person
+ * gets, so it reads a line instead. A script, a CI job and any other caller without a terminal are
+ * told nothing: they did not choose to read notices.
+ */
+export function shouldNotifyAgent(
+  argv: readonly string[],
+  environment: NodeJS.ProcessEnv = process.env,
+  tty = process.stdin.isTTY === true && process.stdout.isTTY === true,
+): boolean {
+  const args = argv.slice(2)
+  if (environment.CI || environment.CONTINUOUS_INTEGRATION || args.includes('--ci')) return false
+  if (!AGENT_VARIABLES.some((name) => environment[name])) return false
+  return !canPrompt({ argv: args, env: environment, tty }) && isOrdinaryCommand(args, environment)
+}
+
+/** The one line an agent reads, with the exact command that applies the release. */
+export function agentReleaseNotice(
+  release: Pick<AvailableRelease, 'channel' | 'currentVersion' | 'latestVersion'>,
+): string {
+  const command = ['astrale', ...releaseUpdateArgs(release)].join(' ')
+  return `Astrale CLI ${release.latestVersion} is available (current: ${release.currentVersion}). Run \`${command}\` to update it.`
 }
 
 /**
@@ -273,8 +314,16 @@ async function offerSkillMaintenance(): Promise<void> {
   }
 }
 
-/** Interactive, cached startup maintenance. Returns true after re-executing the command. */
+/**
+ * Cached startup maintenance: questions for a person, one line on stderr for a coding agent, on every
+ * command until it updates. Returns true after re-executing the command.
+ */
 export async function maybeRunStartupMaintenance(argv: readonly string[]): Promise<boolean> {
+  if (shouldNotifyAgent(argv)) {
+    const release = await availableRelease()
+    if (release && !release.dismissed) process.stderr.write(`${agentReleaseNotice(release)}\n`)
+    return false
+  }
   if (!shouldRunStartupMaintenance(argv)) return false
   if (await offerReleaseUpdate(argv)) return true
   await offerSkillMaintenance()
