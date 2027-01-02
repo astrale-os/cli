@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.258](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.257...cli/v1.0.0-beta.258) (2027-01-02)
+
+
+### Bug Fixes
+
+* **studio:** embed Studio 0.1.0-beta.24 ([#1338](https://github.com/astrale-os/cli/issues/1338)) ([8e696a2](https://github.com/astrale-os/cli/commit/8e696a274f3f64a86faa62871bd71b63ff2bbfd3))
+
+
+### Performance Improvements
+
+* **connection:** ask for the root token first, and open root sessions for Studio ([#1336](https://github.com/astrale-os/cli/issues/1336)) ([b89372f](https://github.com/astrale-os/cli/commit/b89372f2f39cd26ba16bae60bcb4947c2638cace))
+
 ## [1.0.0-beta.257](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.256...cli/v1.0.0-beta.257) (2027-01-02)
 
 
