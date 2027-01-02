@@ -103,6 +103,21 @@ test("a Kernel session presents the identity's own credential, outliving each on
   expect(handed).toEqual({ target, session: 'session', graph: 'graph', auth: 'auth' } as never)
 })
 
+test("a root session is the instance's root, which the account named asks Admin for: no local identity signs it", async () => {
+  opened.length = 0
+  const handed = await cliStudioHost.sessions.withRootSession(
+    { instance: 'beta', as: 'owner', nestedTtlSeconds: 120 },
+    async (session) => session,
+  )
+  expect(opened).toEqual([
+    {
+      options: { instance: 'beta', as: 'owner', root: true },
+      credential: { principal: 'caller', nestedTtlSeconds: 120 },
+    },
+  ])
+  expect(handed).toEqual({ target, session: 'session', graph: 'graph', auth: 'auth' } as never)
+})
+
 test("a session Studio serves holds its routes in memory: nothing of it reaches the CLI's state on disk", () => {
   const auth = { ttlSeconds: 60, resolve: async () => ({ kind: 'anonymous' }) } as SessionAuth
   const options = cliStudioHost.sessions.ephemeralOptions(target, auth)

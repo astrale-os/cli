@@ -4,7 +4,7 @@
  * plain data and SDK types, never a CLI class.
  */
 
-import type { StudioHost } from '@astrale-os/studio/host'
+import type { HostSessions, StudioHost } from '@astrale-os/studio/host'
 
 import { STUDIO_HOST_VERSION } from '@astrale-os/studio/host'
 
@@ -27,6 +27,39 @@ import { checkIssuerReachability } from '../lib/meta'
 import { SCAFFOLDER } from '../lib/scaffolder'
 import { registry } from './registry'
 import { views } from './views'
+
+/** Kernel sessions as Studio opens them, each presenting its principal's own credential. */
+const sessions = {
+  withSession: ({ instance, as, nestedTtlSeconds }, work) =>
+    withClientSession(
+      { instance, as },
+      ({ target, session, graph, auth }) => work({ target, session, graph, auth }),
+      // the identity's own credential, outliving each one the session mints by the margin asked
+      { principal: 'caller', nestedTtlSeconds },
+    ),
+  /**
+   * `withSession` as the instance's root, as `--root --as <as>`: `as` names the account that asks
+   * Admin for it. The root token is held in this process's memory alone and asked again before it
+   * expires, so Admin checks the account's rights at each renewal.
+   */
+  withRootSession: ({ instance, as, nestedTtlSeconds }, work) =>
+    withClientSession(
+      { instance, as, root: true },
+      ({ target, session, graph, auth }) => work({ target, session, graph, auth }),
+      { principal: 'caller', nestedTtlSeconds },
+    ),
+  ephemeralOptions(target, auth) {
+    const fetch = target.caFile === undefined ? globalThis.fetch : fetchWithCaFile(target.caFile)
+    // its routes stay in memory: nothing of a session Studio serves reaches the CLI's state on disk
+    const { routeStore: _persisted, ...options } = createClientSessionOptions(
+      target,
+      fetch,
+      auth,
+      resolveTimeoutMs(undefined),
+    )
+    return options
+  },
+} satisfies HostSessions & { readonly withRootSession: HostSessions['withSession'] }
 
 export const cliStudioHost = {
   version: STUDIO_HOST_VERSION,
@@ -73,26 +106,7 @@ export const cliStudioHost = {
     matchAdmin: matchAdminInstance,
     ownershipReason,
   },
-  sessions: {
-    withSession: ({ instance, as, nestedTtlSeconds }, work) =>
-      withClientSession(
-        { instance, as },
-        ({ target, session, graph, auth }) => work({ target, session, graph, auth }),
-        // the identity's own credential, outliving each one the session mints by the margin asked
-        { principal: 'caller', nestedTtlSeconds },
-      ),
-    ephemeralOptions(target, auth) {
-      const fetch = target.caFile === undefined ? globalThis.fetch : fetchWithCaFile(target.caFile)
-      // its routes stay in memory: nothing of a session Studio serves reaches the CLI's state on disk
-      const { routeStore: _persisted, ...options } = createClientSessionOptions(
-        target,
-        fetch,
-        auth,
-        resolveTimeoutMs(undefined),
-      )
-      return options
-    },
-  },
+  sessions,
   registry,
   releases: {
     published: publishedRelease,
