@@ -10,6 +10,8 @@ export interface ConnectionOptions {
   readonly instance?: string
   readonly timeout?: string
   readonly as?: string
+  /** Act as the Instance's root; `as` then names the person who asks Admin for it. */
+  readonly root?: boolean
   readonly creds?: string
   /** Omit caller credentials even when local or bookmark defaults exist. */
   readonly anonymous?: boolean
@@ -55,8 +57,8 @@ export function registrationKeyForTarget(target: ConnectionTarget): string
 
 /**
  * The options of an Admin session opened beside a command's own target: the Admin selection, the
- * caller's identity (--as) and the session settings. Never -i/--url, --creds or --anonymous, which
- * select and authenticate that target.
+ * caller's identity (--as) and the session settings. Never -i/--url, --root, --creds or --anonymous,
+ * which select and authenticate that target.
  */
 export function adminSessionOptions(options: AdminConnectionOptions): AdminConnectionOptions
 
@@ -172,7 +174,7 @@ export interface PendingFollowUp {
  * explicit credential is never printed: its flag names a placeholder the caller supplies again.
  */
 export function targetFlags(
-  opts: Pick<ConnectionOptions, 'url' | 'instance' | 'as' | 'creds' | 'anonymous'>,
+  opts: Pick<ConnectionOptions, 'url' | 'instance' | 'as' | 'root' | 'creds' | 'anonymous'>,
 ): readonly string[]
 
 /** Run one command through the canonical progress, connection, presentation, and error boundary. */

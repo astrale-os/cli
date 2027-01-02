@@ -4,11 +4,6 @@ import type { NodeId } from '@astrale-os/sdk/graph/node'
 import type { JWK } from 'jose'
 
 import type {
-  RootIdentityClassicRecipient,
-  RootIdentityHybridRecipient,
-  RootIdentityTransfer,
-} from '../../admin/instance/.spec/api.js'
-import type {
   Identity,
   IdentityMode,
   IdentityProfile,
@@ -166,47 +161,3 @@ export function importIdentity(
 
 /** Atomically publish one explicit private export file with mode 0600. */
 export function writeIdentityExport(path: string, content: string): Promise<void>
-
-/** Version 1 recipient context: one ephemeral P-256 key. */
-export interface RootIdentityClassicRecipientContext {
-  readonly recipient: RootIdentityClassicRecipient
-  readonly privateKey: CryptoKey
-}
-
-/** Version 2 recipient context: ephemeral X25519 + ML-KEM-1024 keys. */
-export interface RootIdentityHybridRecipientContext {
-  readonly recipient: RootIdentityHybridRecipient
-  readonly privateKey: { readonly x25519: CryptoKey; readonly mlkem: CryptoKey }
-}
-
-/** One-use recipient of an Instance root transfer; its private half never leaves this process. */
-export type RootIdentityRecipientContext =
-  | RootIdentityClassicRecipientContext
-  | RootIdentityHybridRecipientContext
-
-export type RootIdentityTransferFormat = 'hybrid' | 'classic'
-
-/** The exact Admin request and Instance a root transfer must be bound to. */
-export interface RootIdentityTransferScope {
-  readonly instance: string
-  readonly issuer: string
-  readonly requestId: string
-  readonly recipientThumbprint: string
-  readonly subject: string
-}
-
-/** Hybrid (version 2) by default where the runtime supports ML-KEM-1024, else classic. */
-export function createRootIdentityRecipient(
-  format?: RootIdentityTransferFormat,
-): Promise<RootIdentityRecipientContext>
-
-export function isHybridRecipient(
-  context: RootIdentityRecipientContext,
-): context is RootIdentityHybridRecipientContext
-
-/** Decrypt and bind a Host-sealed export to the exact Admin request and Instance. */
-export function decodeRootIdentityTransfer(
-  transfer: RootIdentityTransfer,
-  recipient: RootIdentityRecipientContext,
-  scope: RootIdentityTransferScope,
-): Promise<IdentityExport>

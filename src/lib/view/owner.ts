@@ -36,7 +36,7 @@ import { reresolveView } from './refresh'
  * Owner mode of a View session: the Admin back-office mechanism, run by the CLI.
  *
  * The session holds the instance root token Admin issues to the Instance's owner
- * (`Instance.retrieveRootToken`), resolves Views as root, and runs the View as root or as any
+ * (`retrieveInstanceRootToken`), resolves Views as root, and runs the View as root or as any
  * Identity of the instance through `impersonate`. Resolution belongs to the owner: a View opened
  * "as" an Identity never requires that Identity to be allowed to discover it. The root token and
  * the impersonation token stay in this process; the page only receives the grants derived from
@@ -117,12 +117,14 @@ interface OwnedSession {
 export interface OwnerAccessDependencies {
   readonly rootToken: (
     owner: Pick<ViewOwnerConfig, 'instance' | 'admin'>,
+    kernel: OwnerKernel,
   ) => Promise<InstanceRootToken>
   readonly open: (kernel: OwnerKernel, auth: SessionAuth) => OwnedSession
 }
 
 const DEFAULT_DEPENDENCIES: OwnerAccessDependencies = Object.freeze<OwnerAccessDependencies>({
-  rootToken: (owner) => retrieveInstanceRootToken(owner.admin, owner.instance),
+  rootToken: (owner, kernel) =>
+    retrieveInstanceRootToken(owner.admin, owner.instance, kernel.issuer),
   open: (kernel, auth) => {
     const fetch = kernel.caFile === undefined ? globalThis.fetch : fetchWithCaFile(kernel.caFile)
     const target = { url: kernel.url, kernelIssuer: issuer.accept(kernel.issuer) }
@@ -154,7 +156,7 @@ export function createOwnerAccess(
     credentials({
       ttlSeconds: ROOT_COVERAGE_TTL_SECONDS,
       mint: async () => {
-        const next = await rootToken(owner)
+        const next = await rootToken(owner, kernel)
         if (kernelKey(next.issuer) !== kernelKey(kernel.issuer)) {
           throw new AstraleError(
             'VIEW_OWNER_TARGET_CHANGED',

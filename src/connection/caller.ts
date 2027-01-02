@@ -12,21 +12,22 @@ import { isMachine } from '../lib/terminal/output'
  * the first call, so a person or an agent always sees the account at work. An account picked by a
  * default, on a machine holding several accounts, is a warning for an agent: it names `--as`.
  */
-export type CallerSource = 'as' | 'bookmark' | 'default' | 'creds' | 'anonymous'
+export type CallerSource = 'as' | 'root' | 'bookmark' | 'default' | 'creds' | 'anonymous'
 
 export interface CallerChoice {
-  /** The local identity the command signs as; absent for a raw credential or no credential. */
+  /** The local identity the command signs as; absent for root, a raw credential or no credential. */
   readonly identity?: string
   readonly source: CallerSource
 }
 
 /** The account `options` select on `target`, in the order the credential resolves it. */
 export async function callerChoice(
-  options: Pick<ConnectionOptions, 'as' | 'creds' | 'anonymous'>,
+  options: Pick<ConnectionOptions, 'as' | 'root' | 'creds' | 'anonymous'>,
   target: Pick<ConnectionTarget, 'defaultIdentity'>,
   readDefault: () => Promise<{ readonly name: string }> = getDefault,
 ): Promise<CallerChoice> {
   if (options.anonymous === true) return { source: 'anonymous' }
+  if (options.root === true) return { source: 'root' }
   if (options.creds !== undefined) return { source: 'creds' }
   if (options.as !== undefined) return { identity: options.as, source: 'as' }
   if (target.defaultIdentity !== undefined) {
@@ -56,6 +57,8 @@ export function callerLine(
   switch (choice.source) {
     case 'anonymous':
       return `→ ${instance} · anonymous (--anonymous)`
+    case 'root':
+      return `→ ${instance} · as root (--root)`
     case 'creds':
       return `→ ${instance} · as the holder of --creds`
     case 'as':
@@ -93,7 +96,10 @@ export async function announceCaller(
   const machine = isMachine(options)
   const named = scope.admin === true || options.instance !== undefined || options.url !== undefined
   const explicit =
-    choice.source === 'as' || choice.source === 'creds' || choice.source === 'anonymous'
+    choice.source === 'as' ||
+    choice.source === 'root' ||
+    choice.source === 'creds' ||
+    choice.source === 'anonymous'
   if (machine && named && explicit) return
   const line = callerLine(target, choice)
   if (announced.has(line)) return

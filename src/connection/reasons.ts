@@ -1031,9 +1031,9 @@ function requirementsRefusal(input: unknown): SchemaRefusal {
   ])
   if (facts.length === 0) return { facts }
   if (edges.some(({ edge }) => edge.startsWith(SCOPE_CLASS))) {
-    return { facts, hint: 'Only Root may do this (`--as root`).' }
+    return { facts, hint: 'Only Root may do this (`--root`).' }
   }
-  if (operations.length > 0) return { facts, hint: 'Root may do this (`--as root`).' }
+  if (operations.length > 0) return { facts, hint: 'Root may do this (`--root`).' }
   const held = [
     ...(edges.some(({ kind }) => kind === 'create') ? ['can_grant_extension'] : []),
     ...(edges.some(({ kind }) => kind === 'delete') ? ['can_revoke_extension'] : []),
@@ -1041,7 +1041,7 @@ function requirementsRefusal(input: unknown): SchemaRefusal {
   return {
     facts,
     hint:
-      `Root may do this (\`--as root\`), or an Identity that holds ${held} toward each denied ` +
+      `Root may do this (\`--root\`), or an Identity that holds ${held} toward each denied ` +
       'Role, which only installing a Domain that names it granter of that Role gives.',
   }
 }

@@ -42,10 +42,3 @@ export const CLI_KEYS_CREDENTIAL_GRANT_PROFILE = defineLaw({
     },
   ],
 })
-
-export const CLI_KEYS_HYBRID_KEM = defineLaw({
-  id: 'CLI-KEYS-HYBRID-KEM',
-  statement:
-    'Hybrid X25519 + ML-KEM-1024 ciphertexts open only for their one recipient and label, with an authenticated header.',
-  tests: [{ file: '__tests__/hybrid-kem.test.ts', id: 'TEST-CLI-KEYS-HYBRID-KEM' }],
-})

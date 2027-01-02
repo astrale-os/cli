@@ -79,7 +79,10 @@ export function ownershipReason(status: InstanceOwnership['status']): string {
  * Refuse an operation reserved to the Instance's owner. The Admin root token behind it would be
  * refused anyway; this says why before any session starts.
  */
-export function notOwnerError(ownership: Exclude<InstanceOwnership, { status: 'owned' }>) {
+export function notOwnerError(
+  ownership: Exclude<InstanceOwnership, { status: 'owned' }>,
+  hint = 'Views open as the instance owner only on an Admin instance you own. Switch to one of yours.',
+) {
   const detail = {
     'not-owner': 'Admin does not record you as its owner.',
     'not-managed': 'No Admin instance you can see serves this Kernel (a local or foreign Kernel).',
@@ -88,6 +91,6 @@ export function notOwnerError(ownership: Exclude<InstanceOwnership, { status: 'o
   return new AstraleError(
     'INSTANCE_NOT_OWNED',
     `You are not the owner of this instance in Admin: ${detail}`,
-    'Views open as the instance owner only on an Admin instance you own. Switch to one of yours.',
+    hint,
   )
 }

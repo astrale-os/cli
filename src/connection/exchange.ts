@@ -82,6 +82,7 @@ export function createExchangeCredentialResolver(
   cache = new ExchangeCredentialCache(),
   installed?: ExchangeIssuer,
   selectedPrincipal?: (principal: CredentialPrincipal) => void,
+  exchangeTtlSeconds = exchangeCredentialTtlSeconds(timeoutMs),
 ): SourceCredentialResolver {
   const select = (token: string, principal: CredentialPrincipal) => {
     selectedPrincipal?.(principal)
@@ -92,7 +93,6 @@ export function createExchangeCredentialResolver(
   requireExchangeTransport(target.kernelIssuer, target.domainIssuer)
   const cacheTtlSeconds = cachedCredentialTtlSeconds(timeoutMs)
   const reuseTtlSeconds = reusableCredentialTtlSeconds(timeoutMs)
-  const exchangeTtlSeconds = exchangeCredentialTtlSeconds(timeoutMs)
   const preferredTtlSeconds = preferredExchangeCredentialTtlSeconds(timeoutMs)
   const needs = Object.freeze({ reused: reuseTtlSeconds, fresh: cacheTtlSeconds })
   return Object.freeze({

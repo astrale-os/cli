@@ -38,6 +38,7 @@ function deps(overrides: Partial<CloneDependencies> = {}) {
     directory: string
     path: string | undefined
     identity: string | undefined
+    root: boolean | undefined
   }[] = []
   const located: { options: object; path: string }[] = []
   const value: CloneDependencies = {
@@ -48,8 +49,8 @@ function deps(overrides: Partial<CloneDependencies> = {}) {
       return 'https://marc.eu.astrale.ai/api'
     },
     installHelper: async () => ({ directory: '/home/me/.astrale/git', onPath: false }),
-    clone: async (url, directory, env, identity) => {
-      clones.push({ url, directory, path: env.PATH, identity })
+    clone: async (url, directory, env, identity, root) => {
+      clones.push({ url, directory, path: env.PATH, identity, root })
       return 0
     },
     ...overrides,
@@ -71,6 +72,13 @@ test('clones the Domains repository of the named instance with its astrale:: URL
   expect(clones[0]!.url).toBe(plan.url)
   expect(clones[0]!.identity).toBeUndefined()
   expect(clones[0]!.path?.startsWith('/home/me/.astrale/git:')).toBe(true)
+})
+
+test('with --root, the clone keeps acting as root, asked for by the same account', async () => {
+  const { value, clones, located } = deps()
+  await repoCloneCommand('marc', undefined, { root: true, as: 'owner' }, value)
+  expect(located[0]!.options).toEqual({ instance: 'marc', root: true, as: 'owner' })
+  expect(clones).toMatchObject([{ identity: 'owner', root: true }])
 })
 
 test.each([

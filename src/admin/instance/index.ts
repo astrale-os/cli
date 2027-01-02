@@ -1,4 +1,4 @@
-export { connectAdminInstances, type AdminInstanceApi } from './client'
+export { acceptInstanceRootToken, connectAdminInstances, type AdminInstanceApi } from './client'
 export {
   AdminInstanceNotFoundError,
   findOwnedInstance,
@@ -9,9 +9,4 @@ export {
   type InstanceInfo,
   type InstanceRootToken,
   type InstanceState,
-  type RetrievedRootIdentity,
-  type RootIdentityClassicRecipient,
-  type RootIdentityHybridRecipient,
-  type RootIdentityRecipient,
-  type RootIdentityTransfer,
 } from './model'

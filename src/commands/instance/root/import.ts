@@ -1,113 +1,43 @@
-import chalk from 'chalk'
-
 import type { KernelCommandOpts } from '../../../connection'
 import type { AdminTargetCommandOpts } from '../../../lib/admin/target'
 import type { CommandDefinition } from '../../../program'
 
-import { nameOfInstance, type InstanceInfo } from '../../../admin/instance'
 import { formatKernelError } from '../../../connection/errors'
 import { AstraleError } from '../../../errors'
-import { resolveOwnedInstance } from '../../../lib/admin/instances'
 import { ADMIN_TARGET_OPTIONS } from '../../../lib/admin/target'
-import { importInstanceRootIdentity } from '../../../lib/instance/root-identity'
-import { canPrompt } from '../../../lib/terminal/interactive'
-import { log, withSpinner } from '../../../lib/terminal/log'
-import { isMachine, outputForMachine } from '../../../lib/terminal/output'
-import { dangerPanel } from '../../../lib/terminal/panel'
-import { confirmWithInput } from '../../../lib/terminal/prompt'
+import { shellCommand } from '../../../lib/shell-command'
+import { isMachine } from '../../../lib/terminal/output'
 
-type ImportRootOpts = KernelCommandOpts & AdminTargetCommandOpts & { readonly yes?: boolean }
-
+/** Kept, with the arguments it took, only to send who still runs it to `--root`. */
 export default {
   name: 'import',
-  description: 'Retrieve and import an owned Instance root identity',
-  arguments: [{ name: 'instance', description: 'Owned Instance domain or id', required: true }],
+  description: 'Removed: pass --root to a command to act as the instance root',
+  arguments: [{ name: 'instance', description: 'Instance domain or id', required: true }],
   options: [
     ...ADMIN_TARGET_OPTIONS,
-    { flags: '--yes', description: 'Skip the typed recovery confirmation' },
+    { flags: '--yes', description: 'Accepted for older scripts; has no effect' },
   ],
   afterHelpText: `
 Behavior:
-  Retrieves the exact root signing identity from an owned Admin Instance over
-  an end-to-end encrypted, one-use transfer. It is installed locally as
-  <slug>-root. An existing local identity with that name is replaced; an
-  IdP-backed identity is never overwritten. The Instance bookmark keeps the
-  human Admin identity as its default and is not made active.
+  Always fails: an instance's root private key never leaves the platform. To act
+  as root, pass --root to the command itself. The CLI asks Admin for a token
+  of a few minutes, as the account that owns the instance, and keeps it in memory.
 
 Examples:
-  $ astrale instance root import demo.on.astrale.cloud
-  $ astrale instance root import demo.eu.astrale.ai --yes
+  $ astrale get @self -i demo.on.astrale.cloud --root
+  $ astrale domain install <url> -i demo.on.astrale.cloud --root
 `,
-  action: async (identifier: string, opts: ImportRootOpts) => {
-    try {
-      const instance = await resolveOwnedInstance(opts, identifier)
-      if (instance === undefined) {
-        throw new AstraleError(
-          'INSTANCE_NOT_FOUND',
-          `No owned Admin Instance matches ${JSON.stringify(identifier)}.`,
-          'Run `astrale instance list` to see your instances.',
-        )
-      }
-      await confirmRecovery(instance, opts)
-
-      const imported = await withSpinner(
-        `Retrieving root identity for ${nameOfInstance(instance)}`,
-        !isMachine(opts),
-        () => importInstanceRootIdentity(opts, instance.id),
-      )
-      const result = Object.freeze({
-        instance: imported.instance.id,
-        slug: imported.instance.slug,
-        identity: imported.name,
-        subject: imported.identity.subject,
-        issuer: imported.identity.issuer,
-        replaced: imported.replaced,
-        verification: imported.verification,
-        bookmarked: imported.bookmarkError === undefined,
-      })
-      if (imported.bookmarkError !== undefined) {
-        const message =
-          imported.bookmarkError instanceof Error
-            ? imported.bookmarkError.message
-            : String(imported.bookmarkError)
-        log.warn(`Root identity imported, but the Instance bookmark was not updated: ${message}`)
-      }
-      if (outputForMachine(result, opts)) return
-      log.success(`Imported Instance root identity: ${imported.name}`)
-      log.dim(`  subject: ${imported.identity.subject}`)
-      log.dim(`  issuer: ${imported.identity.issuer}`)
-      log.dim(
-        `  verification: ${imported.verification === 'live-jwks' ? 'live JWKS' : 'sealed root transfer'}`,
-      )
-    } catch (error) {
-      await formatKernelError(error, isMachine(opts), undefined, opts.debug)
-      process.exit(1)
-    }
+  action: async (instance: string, opts: KernelCommandOpts & AdminTargetCommandOpts) => {
+    await formatKernelError(
+      new AstraleError(
+        'ROOT_IMPORT_REMOVED',
+        'Root identities are no longer imported: the root key of an instance never leaves the platform.',
+        `Pass --root to the command that needs it: ${shellCommand(['astrale', '<command>', '-i', instance, '--root'])}`,
+      ),
+      isMachine(opts),
+      undefined,
+      opts.debug,
+    )
+    process.exit(1)
   },
 } satisfies CommandDefinition
-
-async function confirmRecovery(instance: InstanceInfo, opts: ImportRootOpts): Promise<void> {
-  const domain = nameOfInstance(instance)
-  if (opts.yes) return
-  if (!canPrompt(opts)) {
-    throw new AstraleError(
-      'CONFIRMATION_REQUIRED',
-      `Importing the root identity for Instance "${domain}" requires explicit confirmation.`,
-      `Re-run with --yes: astrale instance root import ${domain} --yes`,
-    )
-  }
-  const warning = dangerPanel('ROOT IDENTITY RECOVERY', [
-    `instance   ${chalk.bold(domain)}`,
-    `identity   ${chalk.bold(`${instance.slug}-root`)}`,
-    '',
-    'This retrieves the Instance root private signing key.',
-    'An existing local key-backed identity with this name will be replaced.',
-    'IdP-backed identities are protected and cannot be replaced.',
-  ])
-  if (!(await confirmWithInput(warning, domain, opts))) {
-    throw new AstraleError(
-      'ROOT_IDENTITY_IMPORT_CANCELLED',
-      `Root identity import cancelled for Instance "${domain}".`,
-    )
-  }
-}

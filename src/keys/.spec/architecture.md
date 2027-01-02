@@ -17,6 +17,3 @@ keys get. That default never follows what the runtime or the Astrale SDK can do,
 Kernel refuses an identity whose algorithm it does not know; a newer algorithm is used only when it
 is asked for. Existing keys keep signing with their own algorithm, which always comes from the key,
 never from a caller.
-
-`hybrid-kem.ts` owns hybrid X25519 + ML-KEM-1024 public-key encryption (HKDF-SHA-384,
-AES-256-GCM), used by the version 2 Instance root identity transfer.

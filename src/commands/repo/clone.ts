@@ -10,7 +10,12 @@ import type { CommandDefinition } from '../../program/index'
 import { withClientSession } from '../../connection/session'
 import { AstraleError } from '../../errors'
 import { gitFailure } from '../../git-remote/failure'
-import { accountFor, GIT_IDENTITY_KEY, underEitherName } from '../../git-remote/helper'
+import {
+  accountFor,
+  GIT_IDENTITY_KEY,
+  GIT_ROOT_KEY,
+  underEitherName,
+} from '../../git-remote/helper'
 import { ensureGitRemoteHelper, type HelperInstallation } from '../../git-remote/install'
 import {
   DEFAULT_REPOSITORY_ORIGIN,
@@ -57,12 +62,13 @@ export interface CloneDependencies {
   ) => Promise<string>
   readonly account: (options: ConnectionOptions) => Promise<string | undefined>
   readonly installHelper: () => Promise<HelperInstallation>
-  /** Run `git clone`; `identity` is kept in the clone's configuration for later pulls and pushes. */
+  /** Run `git clone`; `identity` and `root` are kept in the clone's configuration for later pulls and pushes. */
   readonly clone: (
     url: string,
     directory: string,
     env: NodeJS.ProcessEnv,
     identity?: string,
+    root?: boolean,
   ) => Promise<number>
 }
 
@@ -126,8 +132,12 @@ function runClone(
   directory: string,
   env: NodeJS.ProcessEnv,
   identity?: string,
+  root?: boolean,
 ): Promise<number> {
-  const config = identity === undefined ? [] : ['--config', `${GIT_IDENTITY_KEY}=${identity}`]
+  const config = [
+    ...(identity === undefined ? [] : ['--config', `${GIT_IDENTITY_KEY}=${identity}`]),
+    ...(root === true ? ['--config', `${GIT_ROOT_KEY}=true`] : []),
+  ]
   return new Promise((resolve, reject) => {
     const child = spawn('git', ['clone', ...config, url, directory], { stdio: 'inherit', env })
     child.once('error', reject)
@@ -203,7 +213,7 @@ export async function repoCloneCommand(
     ? process.env
     : { ...process.env, PATH: [helper.directory, process.env.PATH].filter(Boolean).join(':') }
   if (!isMachine(opts)) log.step(`git clone ${plan.url} ${plan.directory}`)
-  const code = await deps.clone(plan.url, plan.directory, env, opts.as)
+  const code = await deps.clone(plan.url, plan.directory, env, opts.as, opts.root)
   if (code !== 0) {
     fatal(
       new AstraleError(
@@ -237,7 +247,8 @@ Behavior:
   git clone 'astrale::https://<instance>/:repositories.astrale.app~"repositories.astrale.app:class.repository"(domains)'
   git-remote-astrale, installed with the CLI, carries git through your
   Astrale session: git pull and git push work in the clone as usual.
-  With --as, the clone keeps that identity (git config astrale.identity).
+  With --as, the clone keeps that identity (git config astrale.identity); with
+  --root, it keeps acting as root (git config astrale.root), never a credential.
   Without <instance>, the current instance (astrale use) is cloned.
 
 Examples:

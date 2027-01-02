@@ -16,6 +16,7 @@ export default defineLayout({
     'outcome.ts',
     'reasons.ts',
     'resend.ts',
+    'root.ts',
     'self.ts',
     'session.ts',
     'target.ts',

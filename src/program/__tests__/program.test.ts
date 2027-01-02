@@ -1,7 +1,8 @@
 import type { Command } from 'commander'
 
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, DEFAULT_WAIT_MS } from '../../connection/timeouts'
@@ -114,6 +115,77 @@ test('builds a fresh Commander root for each consumer', async () => {
   expect(second.commands.some((command) => command.name() === '__temporary-test-command')).toBe(
     false,
   )
+})
+
+test('--root is offered where a command reaches an instance, never where it calls Admin alone', async () => {
+  const program = await buildProgram()
+  const offers = (path: string) =>
+    find(program, path).options.some((option) => option.long === '--root')
+  for (const path of [
+    'call',
+    'get',
+    'query',
+    'mutate',
+    'introspect',
+    'upload',
+    'download',
+    'token',
+    'logs',
+    'view',
+    'execution status',
+    'execution result',
+    'execution signal',
+    'repo clone',
+    'domain list',
+    'domain install',
+    'domain uninstall',
+    'domain installation apply',
+    'instance invite',
+    'identity register',
+  ]) {
+    expect([path, offers(path)]).toEqual([path, true])
+  }
+  for (const path of [
+    'instance list',
+    'instance create',
+    'instance delete',
+    'instance status',
+    'instance root import',
+    'domain versions',
+    'admin hosts',
+    'issue report',
+    'issue list',
+  ]) {
+    expect([path, offers(path)]).toEqual([path, false])
+  }
+})
+
+test('instance root import fails and names --root, without reading or writing anything', () => {
+  const home = mkdtempSync(join(tmpdir(), 'astrale-root-import-'))
+  try {
+    const run = Bun.spawnSync(
+      [
+        process.execPath,
+        join(cliRoot, 'bin/astrale.ts'),
+        'instance',
+        'root',
+        'import',
+        'demo.on.astrale.cloud',
+        '--yes',
+        '--json',
+      ],
+      { env: { ...process.env, ASTRALE_HOME: home, NO_UPDATE_NOTIFIER: '1' } },
+    )
+    expect(run.exitCode).toBe(1)
+    expect(run.stdout.toString()).toBe('')
+    expect(JSON.parse(run.stderr.toString().trim().split('\n').at(-1)!)).toMatchObject({
+      error: 'ROOT_IMPORT_REMOVED',
+      hint: expect.stringContaining('-i demo.on.astrale.cloud --root'),
+    })
+    expect(existsSync(join(home, 'identities.json'))).toBe(false)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 test('--timeout says what it bounds: the request, and the wait of a command that waits', async () => {

@@ -36,13 +36,26 @@ export class ExchangeCredentialCache {
 
   constructor(private readonly path = EXCHANGE_CREDENTIALS_PATH) {}
 
+  protected read(): Promise<Record<string, ExchangeEntry>> {
+    return readPrivateStore<ExchangeEntry>(this.path, VERSION)
+  }
+
+  /** One read-modify-write of the entries. */
+  protected update<Value>(
+    transition: (
+      entries: Record<string, ExchangeEntry>,
+    ) => Promise<{ readonly value: Value; readonly changed: boolean }>,
+  ): Promise<Value> {
+    return updatePrivateStore<ExchangeEntry, Value>(this.path, VERSION, transition)
+  }
+
   async get(
     key: ExchangeKey,
     minimumRemainingSeconds: number,
     now = () => Math.floor(Date.now() / 1_000),
   ): Promise<string | undefined> {
     requireMinimumRemainingSeconds(minimumRemainingSeconds)
-    const cached = (await readPrivateStore<ExchangeEntry>(this.path, VERSION))[encodeKey(key)]
+    const cached = (await this.read())[encodeKey(key)]
     return cached !== undefined && validEntry(key, cached, now(), minimumRemainingSeconds)
       ? cached.credential
       : undefined
@@ -101,7 +114,7 @@ export class ExchangeCredentialCache {
     refresh: () => Promise<ExchangeEntry>,
     now: () => number,
   ): Promise<string> {
-    return updatePrivateStore<ExchangeEntry, string>(this.path, VERSION, async (entries) => {
+    return this.update<string>(async (entries) => {
       const changed = scrub(entries, now())
       const cached = entries[encoded]
       if (cached !== undefined && validEntry(key, cached, now(), needs.reused)) {
@@ -122,10 +135,27 @@ export class ExchangeCredentialCache {
   private async transition(
     change: (entries: Record<string, ExchangeEntry>) => void,
   ): Promise<void> {
-    await updatePrivateStore<ExchangeEntry, void>(this.path, VERSION, async (entries) => {
+    await this.update<void>(async (entries) => {
       change(entries)
       return { value: undefined, changed: true }
     })
+  }
+}
+
+/** The same cache, held by this process alone: nothing it holds is ever written. */
+export class MemoryExchangeCredentialCache extends ExchangeCredentialCache {
+  private readonly entries: Record<string, ExchangeEntry> = {}
+
+  protected override async read(): Promise<Record<string, ExchangeEntry>> {
+    return this.entries
+  }
+
+  protected override async update<Value>(
+    transition: (
+      entries: Record<string, ExchangeEntry>,
+    ) => Promise<{ readonly value: Value; readonly changed: boolean }>,
+  ): Promise<Value> {
+    return (await transition(this.entries)).value
   }
 }
 

@@ -22,13 +22,7 @@ export {
   isEncryptedIdentityExport,
   writeIdentityExport,
 } from './transfer'
-export {
-  createRootIdentityRecipient,
-  decodeRootIdentityTransfer,
-  isHybridRecipient,
-} from './root-transfer'
 export { submitIdentityRegistration } from './registration'
 export type { IdentityRegistrationResult } from './registration'
 export type { Identity, IdentityProfile, IdentityStore } from './registry'
 export type { IdentityExport, IdentityImportOptions } from './transfer'
-export type { RootIdentityRecipientContext, RootIdentityTransferFormat } from './root-transfer'

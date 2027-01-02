@@ -91,6 +91,25 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
     expect(git(['fetch', 'origin'], work).out).not.toContain('git-remote-astrale')
   }, 60_000)
 
+  test('only the configuration of the repository itself makes it act as root, said at each command', () => {
+    const cloned = git(['clone', '--config', 'astrale.root=true', GIT_URL, 'as-root'])
+    expect(cloned.status).toBe(0)
+    expect(cloned.out).toContain('git-remote-astrale: fetching as root\n')
+    const work = join(root, 'as-root')
+    expect(git(['fetch', 'origin'], work).out.match(/fetching as root\n/gu)).toHaveLength(1)
+    git(['checkout', '-qb', 'rooted'], work)
+    expect(git(['push', 'origin', 'rooted'], work).out).toContain('pushing as root\n')
+
+    const global = join(root, 'root-gitconfig')
+    writeFileSync(global, '[astrale]\n\troot = true\n')
+    const elsewhere = git(['clone', GIT_URL, 'not-root'], root, { GIT_CONFIG_GLOBAL: global })
+    expect(elsewhere.status).toBe(0)
+    expect(elsewhere.out).not.toContain('as root')
+    const given = git(['-c', 'astrale.root=true', 'fetch', 'origin'], join(root, 'not-root'))
+    expect(given.status).toBe(0)
+    expect(given.out).not.toContain('as root')
+  }, 60_000)
+
   test('clones an empty repository and pushes to it, every answer streamed as the Kernel does', () => {
     const stream = { LOCAL_GIT_STREAM: '1', LOCAL_GIT_REPOSITORY: join(root, 'empty.git') }
     git(['init', '-q', '--bare', 'empty.git'])
@@ -179,6 +198,24 @@ test('the helper reads the URL of a configured remote when git passes only its n
   })
   expect(code).toBe(128)
   expect(errors.join('')).toContain('"astrale::ftp://nowhere" is not an Astrale Git URL')
+})
+
+test('a repository cloned with --root opens its session as root', async () => {
+  const opened: unknown[] = []
+  const code = await runGitRemoteHelper(['origin', GIT_URL], {
+    connection: async () => ({ instance: 'marc' }),
+    configuredIdentity: async () => 'owner',
+    configuredRoot: async () => true,
+    account: async (options) => void opened.push(options),
+    withRelay: async (options) => (opened.push(options), 0 as never),
+    runGitHttp: async () => 0,
+    remoteUrl: async () => undefined,
+    stderr: () => {},
+  })
+  expect(code).toBe(0)
+  const options = { instance: 'marc', as: 'owner', root: true }
+  expect(opened).toEqual([options, options])
+  expect(await accountFor({ as: 'owner', root: true })).toBe('root')
 })
 
 test('a session failure before git starts is worded too', async () => {

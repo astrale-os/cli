@@ -84,9 +84,11 @@ Behavior:
   one you cannot read is reported as not found. The version becomes its
   Publication's deployment URL and release digest: the CLI checks that the
   deployment still serves that release, and the Kernel refuses any other.
-  An instance Root (--as <name>-root) has no account there: the registry is
-  then read as the account a command without --as uses on Admin, which the CLI
-  names, and the Root only installs. --registry-as <identity> names the reader.
+  With --root, the registry is read as the account that asks for root access:
+  the one --as names, else the one a command without --as uses on Admin. The
+  Root only installs. An old saved root identity (--as <name>-root) has no
+  account there: the registry is then read as that same default account, which
+  the CLI names. --registry-as <identity> names the reader.
   Versions and URLs mix in one atomic install. If Admin cannot answer, a
   version reference fails before any install. URLs alone read Admin only to
   propose a compatible version of a dependent the pre-check finds broken.
@@ -125,9 +127,9 @@ Behavior:
   deployment claims the origin, unverified.
 
 Examples:
-  $ astrale execution status <execution-id> -i staging.on.astrale.cloud --as root --json
-  $ astrale domain installation apply <execution-id> -i staging.on.astrale.cloud --as root --json
-  $ astrale execution result <execution-id> --wait -i staging.on.astrale.cloud --as root --json
+  $ astrale execution status <execution-id> -i staging.on.astrale.cloud --root --json
+  $ astrale domain installation apply <execution-id> -i staging.on.astrale.cloud --root --json
+  $ astrale execution result <execution-id> --wait -i staging.on.astrale.cloud --root --json
   $ astrale domain install issues.astrale.app@1.5 -i acme.on.astrale.cloud        # highest stable 1.5.x
   $ astrale domain install crm.acme.dev@1.5.0 -i acme.on.astrale.cloud --dry-run  # would it be accepted?
   $ astrale domain install crm.acme.dev@1.5.0 https://employees.example -i staging.on.astrale.cloud  # mixed, atomic

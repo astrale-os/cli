@@ -11,6 +11,7 @@ import type { ConnectionOptions, ConnectionTarget } from './target'
 
 import { AstraleError } from '../errors'
 import { remainingCredentialLifetimeSeconds } from '../lib/credential-lifetime'
+import { MemoryExchangeCredentialCache } from '../state/exchange-credentials'
 import { resolveCredential, resolvePersistedIdpSourceIdentity, type SourceIdentity } from './auth'
 import { createExchangeCredentialResolver, requireLive } from './exchange'
 import {
@@ -18,7 +19,9 @@ import {
   explicitCredentialTtlSeconds,
   invocationCredentialTtlSeconds,
   nestedCredentialCarrierTtlSeconds,
+  unpersistedExchangeCredentialTtlSeconds,
 } from './lifetime'
+import { rootCredential } from './root'
 import { registrationKeyForTarget } from './target'
 
 const DELEGATION_TTL_SECONDS = 60
@@ -101,7 +104,9 @@ export function createCliCredential(
   fetch: Fetch = globalThis.fetch,
   timeoutMs = 30_000,
   intent: CredentialIntent = {},
-  resolveSource: CredentialResolver = resolveCredential,
+  resolveSource: CredentialResolver = options.root === true
+    ? rootCredential(target, options)
+    : resolveCredential,
   installed?: ExchangeIssuer,
   selectedPrincipal?: (principal: CredentialPrincipal) => void,
 ): SessionAuth | undefined {
@@ -124,16 +129,22 @@ export function createCliCredential(
         ? invocationCredentialTtlSeconds(timeoutMs)
         : explicitCredentialTtlSeconds(timeoutMs)
       : nestedCredentialCarrierTtlSeconds(timeoutMs, intent.nestedTtlSeconds)
+  // Root's exchange ends with this process: asking it for more than the command needs would only
+  // refuse a machine whose clock is a little ahead.
+  const exchangeTtlSeconds =
+    options.root === true
+      ? unpersistedExchangeCredentialTtlSeconds(timeoutMs)
+      : exchangeCredentialTtlSeconds(timeoutMs)
   const authOptions = Object.freeze({
     ...(options.as === undefined ? {} : { as: options.as }),
     ...(options.creds === undefined ? {} : { creds: options.creds }),
     ...(target.defaultIdentity === undefined ? {} : { defaultIdentity: target.defaultIdentity }),
-    minimumRemainingSeconds: useDomainPrincipal
-      ? exchangeCredentialTtlSeconds(timeoutMs)
-      : ttlSeconds,
+    minimumRemainingSeconds: useDomainPrincipal ? exchangeTtlSeconds : ttlSeconds,
   })
   const source: SourceCredentialResolver = {
     async cacheIdentity() {
+      // Root is no local identity: a credential persisted for the person is never used for it.
+      if (options.root === true) return undefined
       return resolvePersistedIdpSourceIdentity(authOptions)
     },
     async resolve(audience, signal) {
@@ -155,9 +166,11 @@ export function createCliCredential(
           source,
           fetch,
           timeoutMs,
-          undefined,
+          // What root exchanges for stays in memory, as the root token does.
+          options.root === true ? new MemoryExchangeCredentialCache() : undefined,
           installed,
           selectedPrincipal,
+          exchangeTtlSeconds,
         )
       : {
           ...source,
@@ -181,6 +194,12 @@ function exchangeTarget(target: ConnectionTarget): ExchangeTarget | undefined {
 export function validateCredentialSelection(options: ConnectionOptions): void {
   if (options.as !== undefined && options.creds !== undefined) {
     throw new AstraleError('INVALID_FLAG', '--as cannot be combined with --creds.')
+  }
+  if (options.root === true && (options.creds !== undefined || options.anonymous === true)) {
+    throw new AstraleError(
+      'INVALID_FLAG',
+      `--root cannot be combined with ${options.creds === undefined ? '--anonymous' : '--creds'}.`,
+    )
   }
   if (options.anonymous !== true) return
   const conflicting = [

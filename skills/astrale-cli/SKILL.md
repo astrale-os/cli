@@ -49,8 +49,10 @@ rules that hold across commands, and the traps.
   never reach the Admin kernel: Admin operations take `--admin [<bookmark>]` or `--admin-url`, and
   refuse `-i`.
 - **Identity.** `--as <identity>` picks a local identity; `--creds <token>` presents a token;
-  `--anonymous` sends none. They exclude each other. Without them the command takes the instance
-  bookmark's identity, else the CLI default, which any `astrale use` changes for every terminal and
+  `--anonymous` sends none. They exclude each other. `--root` acts as the instance's root, for its
+  owner in Admin: the CLI asks Admin for a token of a few minutes, kept in memory, as the account
+  `--as` names, else the instance bookmark's, else the CLI default. Use it only when root is needed.
+  Without them the command takes the instance bookmark's identity, else the CLI default, which any `astrale use` changes for every terminal and
   agent at once. As an agent, pass `-i <instance> --as <identity>` on every command that reaches an
   instance as soon as `astrale identity list` shows more than one signed-in account, and never run
   `astrale use` to switch for one command.
@@ -113,8 +115,8 @@ astrale call /:blog.example:class.Author:list limit=10
   the same identity, or `call --wait`. Do not repeat a call to learn its outcome.
 - After an unknown outcome (no answer, or an error that cannot tell), check what the call changes
   before repeating it.
-- `execution resume` and `execution signal` are Root only from the CLI; `cancel` is open to who
-  started the Execution.
+- `execution resume` and `execution signal` are Root only from the CLI (`--root`); `cancel` is open
+  to who started the Execution.
 - Files go to the Kernel first and travel as a receipt. `call --file <field>=<file>` uploads right
   before the call. A receipt lasts one hour and serves whoever presents it on that instance: keep
   it private, upload just before use. Expired or refused: upload again.
@@ -133,9 +135,8 @@ instance runs. Reinstalling the running release changes nothing.
 - References: a deployment URL, `<origin>@1.5.0` (exactly that version, pre-release or yanked
   included) or `<origin>@1.5` (highest stable, not yanked). Several references install in one
   atomic operation: install Domains that depend on each other together.
-- A version reference reads the Admin registry as you. Under an instance Root (`--as`), which has no
-  Admin account, your default account reads it and the Root installs; `--registry-as` names another
-  reader.
+- A version reference reads the Admin registry as you. With `--root`, the account that asks for root
+  (`--as`, else your default) reads it and the Root installs; `--registry-as` names another reader.
 - A new issuer needs consent: `--allow-issuer-change` for a new deployment of the same line (the
   development loop), `--allow-issuer-change=<origin>` for any other change.
 - The compatibility pre-check is advisory: it proposes the grouped install that fixes broken
@@ -181,8 +182,8 @@ instance runs. Reinstalling the running release changes nothing.
 - `astrale studio [path]` opens a Project's folder (a git repository) in the person's browser, with
   the cloud Studio's interface: its branches, local and remote, and the Domains of the branch
   picked, read without changing the folder (another branch is read from a copy of its last
-  commit); Instance mode shows what an instance runs, read as its root where this machine holds its root key. `--no-browser` prints
-  its URL. The person also has the instance's own Studio at `https://<instance>/builder`.
+  commit); Instance mode shows what an instance runs, read as its root only where this machine
+  still holds a root key an earlier CLI saved. `--no-browser` prints its URL. The person also has the instance's own Studio at `https://<instance>/builder`.
 - Start a Studio only when the person asks for it. From an agent: `astrale studio <project>
   --background` (it prints the URL once ready; `--at <place>` points at one Class, Action, Policy or
   View), and stop it when done if you started it (`"started": true` under `--json`):
@@ -197,9 +198,9 @@ instance runs. Reinstalling the running release changes nothing.
   identity sees only its bookmarks. It shows the name people read, the domain they
   open and the permanent domain; `--details` adds the region and organization. `instance forget` drops a bookmark only; `instance delete`
   deletes the instance.
-- `instance root import <domain>` imports the instance's Root as `<slug>-root`, without making it
-  the default: select it with `--as <slug>-root`. Root success proves execution, not a user's
-  access.
+- Root keys are never retrieved: `instance root import` fails and points to `--root`. A
+  `<slug>-root` identity an earlier CLI saved works only while the instance accepts its key. Root
+  success proves execution, not a user's access.
 - `instance invite` runs through the instance's Shell as you: you need the Shell `workspace.admin`
   profile there. Running it again finishes an interrupted invitation.
 - `auth login` stores an IdP-backed identity; `identity create` a local key identity.

@@ -40,7 +40,7 @@ describe('identity transfer', () => {
   })
 
   /** Import options over this test's registry and keys. */
-  const into = (options: { name?: string; replace?: true | 'same-issuer' } = {}) => ({
+  const into = (options: { name?: string; replace?: true } = {}) => ({
     ...options,
     state: { path: statePath, now },
     keysDir,
@@ -197,70 +197,6 @@ describe('identity transfer', () => {
       ),
     ).rejects.toThrow(/IdP-backed/)
     await expect(absent('remote-user')).rejects.toThrow()
-  })
-
-  test.each(['https://other.example/api', undefined])(
-    'same-issuer recovery preserves the registry and key when the existing issuer differs or is unknown (%s)',
-    async (issuer) => {
-      const original = await envelope('original-root', 'old-issuer')
-      await importIdentity({ ...original, issuer }, into({ name: 'prod-root' }))
-      const registryBefore = await readFile(statePath, 'utf8')
-      const originalPath = keypairPaths(original.subject, keysDir).privatePath
-      const keyBefore = await readFile(originalPath, 'utf8')
-      await expect(
-        importIdentity(
-          await envelope('new-root', 'new-issuer'),
-          into({ name: 'prod-root', replace: 'same-issuer' }),
-        ),
-      ).rejects.toMatchObject({ code: 'IDENTITY_ISSUER_CONFLICT' })
-      expect(await readFile(statePath, 'utf8')).toBe(registryBefore)
-      expect(await readFile(originalPath, 'utf8')).toBe(keyBefore)
-      await expect(absent('new-root')).rejects.toThrow()
-    },
-  )
-
-  test('same-issuer recovery replaces the same owner key but treats trailing-slash claims as distinct', async () => {
-    const original = await envelope('original-root', 'same-issuer')
-    const replacement = await envelope('new-root', 'same-issuer')
-    const issuer = 'https://identity.example/api'
-    await importIdentity({ ...original, issuer }, into({ name: 'prod-root' }))
-    for (const other of [`${issuer}/`, 'https://identity.example/a/../api', undefined]) {
-      await expect(
-        importIdentity(
-          { ...replacement, issuer: other },
-          into({ name: 'prod-root', replace: 'same-issuer' }),
-        ),
-      ).rejects.toMatchObject({ code: 'IDENTITY_ISSUER_CONFLICT' })
-      expect((await readKeypair(original.subject, keysDir)).kid).toBe(original.kid)
-    }
-    await importIdentity(
-      { ...replacement, issuer },
-      into({ name: 'prod-root', replace: 'same-issuer' }),
-    )
-    expect((await store())['prod-root'].subject).toBe('new-root')
-    expect((await readKeypair('new-root', keysDir)).kid).toBe(replacement.kid)
-    await expect(absent(original.subject)).rejects.toThrow()
-  })
-
-  test('same-issuer admission uses the state committed under the identity lock', async () => {
-    const original = await envelope('original-root', 'concurrent')
-    const replacement = await envelope('new-root', 'concurrent')
-    await importIdentity(original, into({ name: 'prod-root' }))
-    let pending: Promise<unknown> | undefined
-    await updateIdentityStore(
-      (current) => {
-        pending = importIdentity(replacement, into({ name: 'prod-root', replace: 'same-issuer' }))
-        const moved = { ...current.identities['prod-root']!, issuer: 'https://other.example/api' }
-        return {
-          next: { ...current, identities: { ...current.identities, 'prod-root': moved } },
-          value: undefined,
-        }
-      },
-      { path: statePath, now },
-    )
-    await expect(pending).rejects.toMatchObject({ code: 'IDENTITY_ISSUER_CONFLICT' })
-    expect((await readKeypair(original.subject, keysDir)).kid).toBe(original.kid)
-    await expect(absent(replacement.subject)).rejects.toThrow()
   })
 
   /** @evidence TEST-CLI-IDENTITY-TRANSFER-REGISTRATIONS */

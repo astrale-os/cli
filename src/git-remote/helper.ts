@@ -63,6 +63,12 @@ export async function connectionFor(
 export const GIT_IDENTITY_KEY = 'astrale.identity'
 
 /**
+ * Git configuration of a repository cloned with `--root`: its git commands act as the instance's
+ * root. Only the repository's own configuration is read, so that no other repository ever does.
+ */
+export const GIT_ROOT_KEY = 'astrale.root'
+
+/**
  * The account a git command runs as, worded for a person: the identity git's configuration names,
  * else the instance's own, else the active one, as every CLI command picks it.
  */
@@ -70,6 +76,7 @@ export async function accountFor(
   options: ConnectionOptions,
   read: typeof readInstances = readInstances,
 ): Promise<string | undefined> {
+  if (options.root === true) return 'root'
   try {
     const bookmark =
       options.as === undefined && options.instance !== undefined
@@ -200,6 +207,8 @@ export interface HelperDependencies {
   readonly connection: (instanceUrl: string) => Promise<ConnectionOptions>
   /** The identity git's configuration names for this repository, when it names one. */
   readonly configuredIdentity: () => Promise<string | undefined>
+  /** Whether the repository's own configuration makes it act as the instance's root. */
+  readonly configuredRoot?: () => Promise<boolean>
   readonly account: (options: ConnectionOptions) => Promise<string | undefined>
   /** Run `action` with a relay bound to the repository for the whole git command. */
   readonly withRelay: <Value>(
@@ -272,9 +281,10 @@ export function remoteUrl(remote: string): Promise<string | undefined> {
   return gitConfig(`remote.${remote}.url`)
 }
 
-export function gitConfig(key: string): Promise<string | undefined> {
+export function gitConfig(key: string, scope?: '--local'): Promise<string | undefined> {
   return new Promise((resolve) => {
-    const child = spawn('git', ['config', '--get', key], {
+    const args = ['config', ...(scope === undefined ? [] : [scope]), '--get', key]
+    const child = spawn('git', args, {
       stdio: ['ignore', 'pipe', 'ignore'],
     })
     let out = ''
@@ -284,9 +294,15 @@ export function gitConfig(key: string): Promise<string | undefined> {
   })
 }
 
+/** Whether this repository was cloned with `--root`, which no other configuration can say. */
+export async function configuredRoot(): Promise<boolean> {
+  return (await gitConfig(GIT_ROOT_KEY, '--local')) === 'true'
+}
+
 const dependencies: HelperDependencies = {
   connection: (instanceUrl) => connectionFor(instanceUrl),
   configuredIdentity: () => gitConfig(GIT_IDENTITY_KEY),
+  configuredRoot,
   account: (options) => accountFor(options),
   withRelay: withSessionRelay,
   runGitHttp,
@@ -332,15 +348,18 @@ export async function runGitRemoteHelper(
     const options: ConnectionOptions = {
       ...(await deps.connection(target.instanceUrl)),
       ...(as === undefined ? {} : { as }),
+      ...((await deps.configuredRoot?.()) === true ? { root: true } : {}),
     }
     account = await deps.account(options)
     let announced = false
     return await deps.withRelay(options, target, async (relay) => {
       const proxy = await startGitProxy({
         relay: (request) => {
-          if (request.service === 'receive-pack' && !announced && account !== undefined) {
+          const pushing = request.service === 'receive-pack'
+          // A fetch only reads, so it says nothing of an ordinary account.
+          if ((pushing || options.root === true) && !announced && account !== undefined) {
             announced = true
-            deps.stderr(`git-remote-astrale: pushing as ${account}\n`)
+            deps.stderr(`git-remote-astrale: ${pushing ? 'pushing' : 'fetching'} as ${account}\n`)
           }
           return relay(request)
         },

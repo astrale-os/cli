@@ -13,6 +13,7 @@ import type { ViewOwnerConfig, ViewServeConfig, ViewSessionRecord } from '../lib
 import type { CommandDefinition } from '../program/index'
 
 import { withClientSession } from '../connection'
+import { validateCredentialSelection } from '../connection/credential'
 import { AgentBrowserMissingError, AstraleError, InternalError } from '../errors'
 import { notOwnerError } from '../lib/admin/ownership'
 import {
@@ -163,16 +164,19 @@ function ownerKernel(target: ConnectionTarget): OwnerKernel {
 }
 
 /**
- * `--as-owner`: establish that the caller owns, in Admin, the instance this View session reaches.
- * Owner mode replaces the local identity entirely, so it combines with no identity selection.
+ * `--as-owner`, or `--root`: establish that the caller owns, in Admin, the instance this View session
+ * reaches. Owner mode replaces the local identity entirely, so it combines with no identity
+ * selection; with `--root`, `--as` names the account that asks Admin.
  */
 export async function establishViewOwner(
   opts: ViewOpts,
 ): Promise<Pick<ViewOwnerConfig, 'instance' | 'admin'>> {
-  if (opts.as !== undefined || opts.creds !== undefined || opts.allowIdentity?.length) {
+  validateCredentialSelection(opts)
+  const account = opts.root === true ? undefined : opts.as
+  if (account !== undefined || opts.creds !== undefined || opts.allowIdentity?.length) {
     throw new AstraleError(
       'INVALID_OPTION',
-      '--as-owner runs the View as the instance root or an impersonated Identity; it cannot be combined with --as, --creds or --allow-identity.',
+      `${opts.root === true ? '--root' : '--as-owner'} runs the View as the instance root or an impersonated Identity; it cannot be combined with ${opts.root === true ? '' : '--as, '}--creds or --allow-identity.`,
     )
   }
   const { ownership, admin } = await resolveViewOwnership(opts)
@@ -378,12 +382,14 @@ export function createViewServeConfig(
     | 'idleMs'
     | 'instance'
     | 'owner'
+    | 'root'
     | 'timeout'
     | 'url'
   >,
   kernelTarget: { url: string; kernelIssuer: string; caFile?: string },
 ): ViewServeConfig {
-  if (opts.owner !== undefined && (opts.allowIdentity?.length || opts.creds || opts.as)) {
+  const account = opts.root === true ? undefined : opts.as
+  if (opts.owner !== undefined && (opts.allowIdentity?.length || opts.creds || account)) {
     throw new AstraleError(
       'INVALID_OPTION',
       'An owner-mode View runs as the instance root or an impersonated Identity, not as a CLI identity.',
@@ -678,6 +684,7 @@ What it does:
   reloads the View. Root and impersonation tokens never reach the browser, and
   every renewal asks Admin again, so a revoked ownership stops the session
   within minutes. It cannot be combined with --as, --creds or --allow-identity.
+  --root is the same mode; --as then names the account that owns the instance.
 
 Examples:
   $ astrale view crm.example.dev
@@ -725,7 +732,7 @@ Examples:
       )
     }
 
-    if (opts.asOwner) {
+    if (opts.asOwner || opts.root) {
       opts = { ...opts, owner: await establishViewOwner(opts) }
     }
     const { view, candidates } = await resolveSession(spec, opts)

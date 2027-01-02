@@ -1,7 +1,7 @@
 import type { CommandDefinition } from '../../program'
 
 import { ADMIN_TARGET_OPTIONS } from '../../lib/admin/target'
-import { withKernelOptions } from '../../program/options'
+import { withAdminOptions } from '../../program/options'
 
 /** Issue commands always target Admin: no direct Kernel URL, no anonymous call. */
 const NOT_ADMIN_FLAGS = ['--url <url>', '--anonymous']
@@ -13,7 +13,7 @@ export function withIssueAdminOptions(
   definition: CommandDefinition,
   { affectedInstance = false } = {},
 ): CommandDefinition {
-  const command = withKernelOptions({
+  const command = withAdminOptions({
     ...definition,
     options: [...ADMIN_TARGET_OPTIONS, ...(definition.options ?? [])],
   })

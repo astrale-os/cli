@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import type { AstraleConfig } from '../../lib/config'
 import type { ConnectionContext, ConnectionFactory } from '../session'
+import type { ConnectionOptions } from '../target'
 
 import { InstallationCache } from '../../state/installations'
 import { acceptExecutionReceipt } from '../execution'
@@ -24,6 +25,7 @@ const receipt = acceptExecutionReceipt({
 
 function harness() {
   const opened: { principal: string | undefined; issuer: string | undefined }[] = []
+  const openedAs: unknown[] = []
   const calls: {
     principal: string | undefined
     issuer: string | undefined
@@ -35,7 +37,8 @@ function harness() {
   let inspections = 0
   let closes = 0
   let terminal = false
-  const open: ConnectionFactory = (selected, _timeout, _options, _config, credential) => {
+  const open: ConnectionFactory = (selected, _timeout, options, _config, credential) => {
+    openedAs.push(options)
     const principal = credential?.principal
     opened.push({ principal, issuer: selected.domainIssuer })
     const context = {
@@ -76,10 +79,15 @@ function harness() {
       },
     }
   }
-  const observe = (operation: 'status' | 'result', selected = target, recorded = receipt) =>
+  const observe = (
+    operation: 'status' | 'result',
+    selected = target,
+    recorded = receipt,
+    options: ConnectionOptions = { as: 'alice' },
+  ) =>
     withResolvedClientSession(
       selected,
-      { as: 'alice' },
+      options,
       {} as AstraleConfig,
       async ({ session }) =>
         operation === 'status'
@@ -99,6 +107,7 @@ function harness() {
     )
   return {
     opened,
+    openedAs,
     calls,
     observe,
     rotate: (value: string) => {
@@ -151,6 +160,14 @@ test('issuer rotation reads only the current installed pin; transition to caller
   h.rotate(kernel)
   await expect(h.observe('status')).rejects.toMatchObject({ code: 'EXECUTION_PRINCIPAL_CHANGED' })
   expect(h.calls).toHaveLength(2)
+})
+
+/** @evidence TEST-CLI-CONNECTION-ROOT-READS-EXECUTION-RECEIPT */
+test('a receipt of a call made as root is read as root, its Domain rediscovered as root too', async () => {
+  const h = harness()
+  await h.observe('status', target, receipt, { root: true })
+  expect(h.calls).toMatchObject([{ principal: 'domain', issuer: 'https://old-domain.example' }])
+  expect(h.openedAs).toEqual([{ root: true }, { root: true }])
 })
 
 test('receipt observation cannot use raw credentials or anonymous fallback', async () => {

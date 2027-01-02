@@ -308,41 +308,6 @@ describe('Admin Instance adapter', () => {
     expect(first).not.toEqual(second)
   })
 
-  test('retrieves a root identity transfer scoped to the exact Instance and recipient', async () => {
-    const recipient = {
-      kty: 'EC',
-      crv: 'P-256',
-      x: 'x'.repeat(43),
-      y: 'y'.repeat(43),
-      kid: 'r'.repeat(43),
-    } as const
-    const transfer = (requestId: string) => ({
-      format: 'astrale.instance-root-transfer',
-      version: 1,
-      requestId,
-      instance: '@instance-node',
-      issuer: 'https://demo.eu.astrale.ai',
-      subject: 's'.repeat(43),
-      recipientThumbprint: recipient.kid,
-      jwe: 'a.b.c.d.e',
-    })
-    const fixture = admin({
-      instances: [instance({ issuer: 'https://demo.eu.astrale.ai' })],
-      invoke: (_target, value) => transfer((value as { requestId: string }).requestId),
-    })
-    const retrieved = await (
-      await fixture.connect()
-    ).retrieveRootIdentity('demo.eu.astrale.ai', recipient)
-    expect(retrieved.instance.id).toBe('@instance-node')
-    expect(retrieved.transfer).toEqual(transfer(retrieved.transfer.requestId) as never)
-    expect(fixture.calls).toEqual([
-      {
-        target: `${INSTANCE}.retrieveRootIdentity`,
-        value: { requestId: generated('retrieve-root'), recipient },
-      },
-    ])
-  })
-
   test("decides the caller's Admin ownership of every Instance in one ordered batch", async () => {
     const decisions = mock(async (_checks: unknown) => [true, false])
     const remote = adminSession()
@@ -385,8 +350,12 @@ describe('Admin Instance adapter', () => {
     await expect(api.retrieveRootToken('demo.eu.astrale.ai')).rejects.toThrow(
       'Admin Instance id is invalid.',
     )
+    answer = { ...(answer as object), expiresAt: expiresAt - 600 }
+    await expect(api.retrieveRootToken('@instance-node')).rejects.toMatchObject({
+      code: 'ROOT_TOKEN_INVALID',
+      hint: expect.stringContaining('clock'),
+    })
     for (const invalid of [
-      { token: 'root-token', issuer: 'https://demo.eu.astrale.ai/api', expiresAt: expiresAt - 600 },
       { token: '', issuer: 'https://demo.eu.astrale.ai/api', expiresAt },
       { token: 'root-token', issuer: 'not a url', expiresAt },
       { token: 'root-token', expiresAt },

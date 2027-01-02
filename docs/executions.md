@@ -28,8 +28,8 @@ running when the wait ends, it prints the receipt and exits 75; follow it with
 
 ```sh
 astrale execution cancel receipt.json --url https://example/api --as alice
-astrale execution resume "$EXECUTION" --url https://example/api --as root
-astrale execution signal "$EXECUTION" approval --value '{"by":"billing"}' --url https://example/api --as root
+astrale execution resume "$EXECUTION" --url https://example/api --root
+astrale execution signal "$EXECUTION" approval --value '{"by":"billing"}' --url https://example/api --root
 ```
 
 Each command sends one `K.Execution` Method once and never starts the Execution again. `cancel` is
@@ -43,7 +43,7 @@ it, and a name it never waits for is never read. Drive a repair session with
 The Kernel decides who may do what. `status`, `result` and a cooperative `cancel` are open to the
 identity that started the Execution. `resume` and `signal` are open only to Root and to the owning
 Domain acting as itself, never to the caller who started it, so a requester cannot approve their own
-request: from the CLI, that means Root.
+request: from the CLI, that means `--root`.
 
 ## Execution ID or receipt
 
@@ -90,5 +90,5 @@ revoked access, or a changed owner can still make observation unavailable.
 Receipts describe context and grant no authority. They are not signed capabilities: a modified or
 manually reconstructed receipt still has to pass the Kernel's immutable execution owner, principal,
 and caller access checks. `--creds` and `--anonymous` are not supported here; select a local
-identity or its configured default so the CLI can reconstruct the authenticated Domain-for-caller
-session without retaining a bearer credential.
+identity, its configured default, or `--root` for a call made with `--root`, so the CLI can
+reconstruct the authenticated Domain-for-caller session without retaining a bearer credential.

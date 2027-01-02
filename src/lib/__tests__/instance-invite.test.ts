@@ -620,6 +620,22 @@ describe('instance invite path selection', () => {
     expect(old.mutations).toEqual([])
   })
 
+  test('--root invites as root through the Shell, and never as the person through Admin', async () => {
+    const { outcome, opened, admin } = await invite(
+      fixture({ bundle: shellBundle({}) }),
+      { email: 'person@example.com', profile: 'member' },
+      { as: 'alice', root: true },
+    )
+    expect(opened.map(({ options }) => options)).toEqual([
+      { as: 'alice', root: true, instance: 'demo' },
+    ])
+    expect(admin).toEqual([])
+    expect((outcome as { error: AstraleError }).error).toMatchObject({
+      code: 'SHELL_UPGRADE_REQUIRED',
+      hint: expect.stringContaining('without --root'),
+    })
+  })
+
   test('the Admin path omits expiresInDays when it is not given', async () => {
     const { outcome, admin } = await invite(fixture({ bundle: shellBundle({}) }), {
       email: 'person@example.com',

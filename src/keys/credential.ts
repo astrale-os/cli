@@ -18,8 +18,7 @@ async function loadSigningMaterial(
   return { ...pair, kid: pair.kid ?? `${subject}-key` }
 }
 
-/** Sign as an identity whose key need not be stored here, as one an import still verifies. */
-export async function signIdentityCredential(options: {
+async function signIdentityCredential(options: {
   readonly privateJwk: JWK
   readonly kid: string
   readonly issuer: string

@@ -19,12 +19,17 @@ test('the account resolves as the credential does: --as, then the bookmark, then
   expect(await callerChoice({}, {}, readDefault)).toEqual({ identity: 'marc', source: 'default' })
   expect(await callerChoice({ creds: 'jwt' }, {}, readDefault)).toEqual({ source: 'creds' })
   expect(await callerChoice({ anonymous: true }, {}, readDefault)).toEqual({ source: 'anonymous' })
+  // With --root, --as is who asks Admin, never who calls the instance.
+  expect(await callerChoice({ root: true, as: 'owner' }, {}, readDefault)).toEqual({
+    source: 'root',
+  })
 })
 
 test('the line names the instance, the account and where the choice came from', () => {
   expect(callerLine(target, { identity: 'bot', source: 'as' })).toBe(
     '→ erp-demo.eu.astrale.ai · as bot (--as)',
   )
+  expect(callerLine(target, { source: 'root' })).toBe('→ erp-demo.eu.astrale.ai · as root (--root)')
   expect(callerLine(target, { identity: 'owner', source: 'bookmark' })).toBe(
     '→ erp-demo.eu.astrale.ai · as owner (default of the erp-demo.eu.astrale.ai bookmark)',
   )

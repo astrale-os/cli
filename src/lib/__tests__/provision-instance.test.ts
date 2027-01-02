@@ -55,10 +55,6 @@ function journey(overrides: Partial<Parameters<typeof provisionInstance>[2]> = {
       events.push('bookmark')
       return { name: 'demo', entry: { url: ready.url } }
     }),
-    importInstanceRootIdentity: mock(async () => {
-      events.push('root')
-      return { name: 'demo-root' } as never
-    }),
     ...overrides,
   }
   return { events, dependencies }
@@ -72,34 +68,16 @@ const provision = (opts: Partial<Parameters<typeof provisionInstance>[1]>, run =
   )
 
 describe('instance creation journey', () => {
-  test('activates the owner, then bookmarks, then imports the root; a root failure is not fatal', async () => {
+  test('activates the owner, then bookmarks; no root key is asked for', async () => {
     const run = journey()
     const result = await provision({}, run)
-    expect(run.events).toEqual(['activate', 'bookmark', 'root'])
+    expect(run.events).toEqual(['activate', 'bookmark'])
     expect(result.access).toEqual({ status: 'completed', user: 'owner' })
     expect(run.dependencies.bookmarkCreatedInstance).toHaveBeenCalledWith({
       slug: 'demo',
       url: ready.url,
       organizationId: ready.organizationId,
     })
-    expect(run.dependencies.importInstanceRootIdentity).toHaveBeenCalledWith(
-      expect.objectContaining({ creds: 'admin-credential', timeout: '120000' }),
-      ready.id,
-      { bookmark: false, replace: 'same-issuer' },
-    )
-
-    const warnings: string[] = []
-    console.error = (...values: unknown[]) => void warnings.push(values.map(String).join(' '))
-    const failure = new Error('retained material temporarily unavailable')
-    const failing = journey({
-      importInstanceRootIdentity: async () => {
-        throw failure
-      },
-    })
-    const recovered = await provision({}, failing)
-    expect(recovered.created).toBe(ready)
-    expect(recovered.rootIdentityError).toBe(failure)
-    expect(warnings.join('\n')).toContain('astrale instance root import demo')
   })
 
   test('an owner activation still unavailable after its retries leaves access pending, with the rerun warning', async () => {

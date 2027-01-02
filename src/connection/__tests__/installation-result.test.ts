@@ -1221,7 +1221,7 @@ describe('a refusal says what its details state, whatever its message', () => {
       },
       lines: [
         'denied: create kernel.astrale.ai:class.scope_call toward kernel.astrale.ai:function.mutate',
-        'Only Root may do this (`--as root`).',
+        'Only Root may do this (`--root`).',
       ],
     },
     {
@@ -1243,7 +1243,7 @@ describe('a refusal says what its details state, whatever its message', () => {
       },
       lines: [
         'denied: create kernel.astrale.ai:class.extends_with toward crm.test:core.editor',
-        'Root may do this (`--as root`), or an Identity that holds can_grant_extension toward each denied Role',
+        'Root may do this (`--root`), or an Identity that holds can_grant_extension toward each denied Role',
       ],
     },
     {
@@ -1254,7 +1254,7 @@ describe('a refusal says what its details state, whatever its message', () => {
         'Domain installation requirements are not satisfied.',
       ],
       details: { denials: [{ kind: 'grant', operations: ['use', 'edit'] }] },
-      lines: ['denied: grant use, edit', 'Root may do this (`--as root`).'],
+      lines: ['denied: grant use, edit', 'Root may do this (`--root`).'],
     },
     {
       name: 'a moved revision: which Domain, the expected and the actual one',
